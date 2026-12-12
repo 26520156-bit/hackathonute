@@ -123,6 +123,17 @@ import {
   prodTelemetryWal,
   renderInteractiveDocsHtml,
 } from "../production-lab/scam-prod-ops.js";
+import {
+  type PdfSummonsForensicsRequest,
+  type PdfSummonsForensicsResult,
+  PdfFormatError,
+  analyzePdfSummonsRequest,
+} from "../forensics-v2/pdf-summons-forensics.js";
+import {
+  type CccdMathValidationResult,
+  type CccdVerifyRequest,
+  verifyCccdMathLogic,
+} from "../forensics-v2/cccd-math-validator.js";
 
 /**
  * MÁY 3 (QUÂN) — ANTI-SCAM SERVICE (Port 4002)
@@ -151,7 +162,8 @@ function isUploadPath(pathname: string): boolean {
     pathname === "/api/v1/scam/analyze-receipt" ||
     pathname === "/api/v1/scam/analyze-receipt-deep" ||
     pathname === "/api/v1/scam/omega/binary-forensics" ||
-    pathname === "/api/v1/scam/prod/analyze-audio-wav"
+    pathname === "/api/v1/scam/prod/analyze-audio-wav" ||
+    pathname === "/api/v1/scam/v2/analyze-pdf-document"
   );
 }
 
@@ -273,6 +285,8 @@ const server = createServer(async (req, res) => {
           "POST /api/v1/scam/prod/analyze-audio-wav",
           "POST /api/v1/scam/prod/inspect-domain-live",
           "POST /api/v1/scam/prod/verify-ecommerce",
+          "POST /api/v1/scam/v2/analyze-pdf-document",
+          "POST /api/v1/scam/v2/verify-cccd-logic",
           "GET /openapi.json",
           "GET /docs",
           "GET /metrics",
@@ -382,7 +396,7 @@ const server = createServer(async (req, res) => {
       rawBody = await readLimitedBody(req, maxBodyBytes);
     }
   } catch (err) {
-    if (err instanceof WavFormatError) {
+    if (err instanceof WavFormatError || err instanceof PdfFormatError) {
       sendJson(err.statusCode, {
         success: false,
         error: {
@@ -1419,6 +1433,101 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    // 24. POST /api/v1/scam/v2/analyze-pdf-document (Fake Police Summons / Court Order PDF Binary Forensics)
+    if (req.method === "POST" && pathname === "/api/v1/scam/v2/analyze-pdf-document") {
+      const body = parseJsonBody<PdfSummonsForensicsRequest>(rawBody);
+      const data: PdfSummonsForensicsResult = analyzePdfSummonsRequest(body);
+      const latencyMs = Math.round(performance.now() - started);
+      const blocked = data.verdict === "HIGH_FORGERY_RISK";
+      const auditHash = recordAudit("V2_PDF_SUMMONS_FORENSICS", {
+        verdict: data.verdict,
+        riskScore: data.riskScore,
+        eofCount: data.structure.eofCount,
+        suspiciousTool: data.metadata.suspiciousToolDetected ?? "none",
+        signed: data.structure.hasValidDigitalSignatureStructure,
+      });
+      trackTelemetry({
+        endpoint: pathname,
+        category: blocked ? "FAKE_RECEIPT_FORGERY" : "NONE",
+        blocked,
+        latencyMs,
+        protectedAmountVnd: blocked ? 50_000_000 : null,
+      });
+      if (blocked) {
+        broadcastBlockedScamEvent({
+          endpoint: pathname,
+          category: "FAKE_RECEIPT_FORGERY",
+          verdict: data.verdict,
+          riskScore: data.riskScore,
+          riskLevel: data.riskLevel,
+          summary: data.findings[0]?.title ?? "Chặn tệp PDF Giấy triệu tập / Lệnh bắt giả mạo.",
+          protectedAmountVnd: 50_000_000,
+          latencyMs,
+        });
+      }
+
+      sendJson<PdfSummonsForensicsResult>(200, {
+        success: true,
+        data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs,
+          engine: "deterministic-rules-fallback",
+          auditHash,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 25. POST /api/v1/scam/v2/verify-cccd-logic (63-Province CCCD Math Validator — Zero-Storage Decree 13)
+    if (req.method === "POST" && pathname === "/api/v1/scam/v2/verify-cccd-logic") {
+      const body = parseJsonBody<CccdVerifyRequest>(rawBody);
+      const data: CccdMathValidationResult = verifyCccdMathLogic(body);
+      const latencyMs = Math.round(performance.now() - started);
+      const blocked = data.verdict === "INVALID_OR_FABRICATED_CCCD";
+      // NGHỊ ĐỊNH 13 BẮT BUỘC: Chỉ ghi bản đã che mờ (079******123), KHÔNG BAO GIỜ ghi số CCCD gốc!
+      const auditHash = recordAudit("V2_CCCD_MATH_VERIFY", {
+        maskedCccd: data.maskedCccd,
+        valid: data.valid,
+        verdict: data.verdict,
+        riskScore: data.riskScore,
+      });
+      trackTelemetry({
+        endpoint: pathname,
+        category: blocked ? "FAKE_RECEIPT_FORGERY" : "NONE",
+        blocked,
+        latencyMs,
+      });
+      if (blocked) {
+        broadcastBlockedScamEvent({
+          endpoint: pathname,
+          category: "FAKE_RECEIPT_FORGERY",
+          verdict: data.verdict,
+          riskScore: data.riskScore,
+          riskLevel: data.riskLevel,
+          summary: `Phát hiện số CCCD sai logic toán học (${data.maskedCccd}).`,
+          protectedAmountVnd: 20_000_000,
+          latencyMs,
+        });
+      }
+
+      sendJson<CccdMathValidationResult>(200, {
+        success: true,
+        data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs,
+          engine: "deterministic-rules-fallback",
+          auditHash,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
     sendJson(404, {
       success: false,
       error: { code: "NOT_FOUND", message: `Route ${req.method} ${pathname} không tồn tại.` },
@@ -1431,7 +1540,7 @@ const server = createServer(async (req, res) => {
       },
     });
   } catch (err) {
-    if (err instanceof WavFormatError) {
+    if (err instanceof WavFormatError || err instanceof PdfFormatError) {
       sendJson(err.statusCode, {
         success: false,
         error: {

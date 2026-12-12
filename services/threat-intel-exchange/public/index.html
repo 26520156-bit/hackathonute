@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sàn Trao Đổi Tình Báo Liên Ngân Hàng — OASIS TAXII 2.1 / STIX 2.1 (:4007)</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark">TX</div>
+        <div>
+          <h1 class="brand-title">Sàn Trao Đổi Tình Báo Chống Lừa Đảo Liên Ngân Hàng</h1>
+          <div class="brand-sub">Chuẩn quốc tế OASIS TAXII 2.1 &amp; STIX 2.1 · Đồng thuận Byzantine Quorum · Tuân thủ Nghị định 13 (mô phỏng)</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span class="sse-pill" id="sseStatusBadge"><span class="dot warn" id="sseDot"></span><span id="sseStatusText">Đang kết nối SSE...</span></span>
+        <a class="btn btn-sm" href="/docs" target="_blank" rel="noopener">OpenAPI /docs</a>
+        <a class="btn btn-sm" href="/metrics" target="_blank" rel="noopener">Prometheus /metrics</a>
+        <button class="btn btn-sm" id="btnToggleTheme" type="button">Giao diện tối dịu</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 1. KPI Strip -->
+    <section class="kpi-grid" aria-label="Chỉ số tổng quan Sàn Tình Báo">
+      <article class="kpi-card">
+        <div class="kpi-label">Tổng chỉ báo STIX 2.1</div>
+        <div class="kpi-value tnum" id="kpiTotal">—</div>
+        <div class="kpi-meta">4 bộ sưu tập TAXII 2.1</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Đã đồng thuận chặn</div>
+        <div class="kpi-value tnum" id="kpiConfirmed">—</div>
+        <div class="kpi-meta">Điểm ≥ 0.85 &amp; ≥ 2 tổ chức</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Chờ đồng thuận / Nghi vấn</div>
+        <div class="kpi-value tnum" id="kpiPending">—</div>
+        <div class="kpi-meta">Tự giảm điểm chu kỳ 30 ngày</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Khiếu nại gỡ chặn</div>
+        <div class="kpi-value tnum" id="kpiDisputes">—</div>
+        <div class="kpi-meta" id="kpiAuditMeta">Chuỗi SHA-256: Đang kiểm tra...</div>
+      </article>
+    </section>
+
+    <!-- 2. Byzantine Quorum Simulator + SSE Live Stream -->
+    <section class="two-col">
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Mô phỏng Đồng thuận Liên ngân hàng 1-Click (Byzantine Quorum)</h2>
+            <p class="panel-sub">Ngăn 1 nguồn bị xâm nhập tự ý báo oan: cần ≥ 2 tổ chức độc lập và tổng trọng số ≥ 0.85 để nâng cấp lên Đã xác nhận độc hại.</p>
+          </div>
+          <button class="btn btn-sm" id="btnResetSim" type="button">Tạo tên miền thử mới</button>
+        </div>
+
+        <div class="form-row">
+          <input class="input grow mono" id="simDomainInput" type="text" value="vcb-sinhtrac-demo2026.top" aria-label="Tên miền mô phỏng đồng thuận" />
+          <select class="select" id="simCollectionSelect" aria-label="Bộ sưu tập mô phỏng">
+            <option value="vn-banking-phishing">Phishing Ngân hàng</option>
+            <option value="vn-vneid-malware-apks">Mã độc VNeID .APK</option>
+            <option value="vn-bec-crypto-scams">BEC &amp; Sàn Crypto giả</option>
+          </select>
+        </div>
+
+        <div class="form-row" style="margin-top: 10px;">
+          <button class="btn btn-primary" id="btnVoteVcb" type="button">1. Vietcombank gửi chỉ báo (+0.45)</button>
+          <button class="btn btn-primary" id="btnVoteMb" type="button">2. MBBank xác nhận (+0.45)</button>
+          <button class="btn" id="btnVoteViettel" type="button">3. Viettel xác nhận (+0.30)</button>
+          <button class="btn btn-danger-outline" id="btnTestWhitelistPoison" type="button">Thử đầu độc vietcombank.com.vn</button>
+        </div>
+
+        <div class="progress-box">
+          <div class="progress-meta">
+            <span id="simStatusLabel">Chưa gửi phiếu cho tên miền mô phỏng này</span>
+            <span class="mono" id="simScoreLabel">0.00 / 0.85 · 0/2 tổ chức</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="simProgressFill"></div>
+          </div>
+        </div>
+
+        <div class="feedback-banner" id="simFeedback">
+          Bấm lần lượt từ bước 1 → bước 2 → bước 3 để xem thanh đồng thuận vượt ngưỡng và phát luồng SSE thời gian thực.
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Luồng sự kiện trực tiếp (SSE)</h2>
+            <p class="panel-sub">Cập nhật ngay khi có phiếu đồng thuận, chặn đầu độc hoặc gỡ chặn</p>
+          </div>
+          <button class="btn btn-sm" id="btnClearSse" type="button">Xóa dòng</button>
+        </div>
+        <div class="sse-feed" id="sseFeedList">
+          <div class="sse-item">Đang lắng nghe kênh <span class="mono">/api/exchange/stream</span>...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 1-Click Export Feed Panel -->
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Xuất danh sách chặn 1-Click cho hạ tầng bảo mật thật</h2>
+          <p class="panel-sub">Chỉ xuất các chỉ báo đã đạt đồng thuận CONFIRMED_MALICIOUS, sẵn sàng nạp vào SIEM/WAF/DNS doanh nghiệp</p>
+        </div>
+        <div class="form-row">
+          <button class="btn btn-sm" id="btnExportStix" type="button">Xem STIX 2.1</button>
+          <button class="btn btn-sm" id="btnExportNginx" type="button">Xem NGINX Deny</button>
+          <button class="btn btn-sm" id="btnExportRpz" type="button">Xem DNS RPZ</button>
+          <button class="btn btn-sm" id="btnExportCloudflare" type="button">Xem Cloudflare WAF</button>
+          <button class="btn btn-sm" id="btnExportCsv" type="button">Xem CSV</button>
+          <a class="btn btn-primary btn-sm" id="btnDownloadCurrentExport" href="/api/exchange/export?format=stix&download=1">Tải tệp hiện tại</a>
+        </div>
+      </div>
+      <pre class="code-preview mono" id="exportPreviewBox">Chọn một định dạng phía trên (STIX 2.1, NGINX Deny, DNS RPZ, Cloudflare WAF hoặc CSV) để xem trước và tải xuống.</pre>
+    </section>
+
+    <!-- 4. TAXII 2.1 4-Collection Browser -->
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Trình duyệt 4 bộ sưu tập chuẩn OASIS TAXII 2.1</h2>
+          <p class="panel-sub">Tìm kiếm, lọc mức độ đồng thuận, kiểm tra chu kỳ bán rã 30 ngày và soi chi tiết gói STIX 2.1</p>
+        </div>
+        <div class="form-row">
+          <input class="input" id="searchIndicatorInput" type="search" placeholder="Tìm tên miền, mã băm, nhãn..." aria-label="Tìm kiếm chỉ báo" />
+          <select class="select" id="filterStatusSelect" aria-label="Lọc trạng thái đồng thuận">
+            <option value="">Tất cả trạng thái</option>
+            <option value="CONFIRMED_MALICIOUS">Đã xác nhận độc hại</option>
+            <option value="SUSPICIOUS">Đang nghi vấn</option>
+            <option value="UNVERIFIED">Chưa đủ xác minh</option>
+            <option value="DISPUTED_UNBLOCKED">Đã gỡ chặn khiếu nại</option>
+            <option value="EXPIRED_DECAYED">Đã suy giảm thời gian</option>
+          </select>
+          <select class="select" id="decayPreviewSelect" aria-label="Mô phỏng chu kỳ bán rã">
+            <option value="0">Thời điểm hiện tại</option>
+            <option value="30">Mô phỏng +30 ngày (bán rã 50%)</option>
+            <option value="60">Mô phỏng +60 ngày (bán rã 75%)</option>
+          </select>
+          <button class="btn btn-sm" id="btnRefreshIndicators" type="button">Làm mới</button>
+        </div>
+      </div>
+
+      <div class="tabs" id="collectionTabs">
+        <button class="tab active" data-col="" type="button">Tất cả (4 bộ sưu tập)</button>
+        <button class="tab" data-col="vn-banking-phishing" type="button">Phishing Ngân hàng</button>
+        <button class="tab" data-col="vn-mule-accounts-hashed" type="button">Tài khoản Mule (SHA-256)</button>
+        <button class="tab" data-col="vn-vneid-malware-apks" type="button">Mã độc VNeID .APK</button>
+        <button class="tab" data-col="vn-bec-crypto-scams" type="button">BEC &amp; Crypto</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Chỉ báo (ẩn danh theo NĐ13)</th>
+              <th>Bộ sưu tập</th>
+              <th>Trạng thái</th>
+              <th>Điểm hiệu lực</th>
+              <th>Tổ chức</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="indicatorsTableBody">
+            <tr><td colspan="6">Đang tải danh sách chỉ báo TAXII 2.1...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <pre class="code-preview mono" id="stixDetailBox">Bấm nút "Soi STIX" ở bất kỳ dòng nào để xem toàn bộ đối tượng STIX 2.1 và danh sách phiếu đồng thuận.</pre>
+    </section>
+
+    <!-- 5. Dispute Appeal Panel -->
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Xử lý khiếu nại báo nhầm (Dispute Appeal — Nhật ký SHA-256)</h2>
+          <p class="panel-sub">Quy trình gỡ chặn minh bạch cho tài khoản/tên miền hợp lệ bị báo sai, ghi chuỗi kiểm toán SHA-256 chống chỉnh sửa</p>
+        </div>
+      </div>
+
+      <form id="disputeForm" class="form-row">
+        <input class="input grow mono" id="disputeIndicatorInput" type="text" placeholder="Nhập ID chỉ báo hoặc tên miền cần gỡ chặn..." required />
+        <input class="input" id="disputeOrgInput" type="text" value="Vietcombank Compliance" placeholder="Đơn vị gửi khiếu nại" required />
+        <input class="input grow" id="disputeReasonInput" type="text" value="Khách hàng doanh nghiệp đã xác minh hồ sơ hợp pháp." placeholder="Lý do gỡ chặn" required />
+        <button class="btn btn-primary" id="btnSubmitDispute" type="submit">Xác minh &amp; Gỡ chặn</button>
+      </form>
+
+      <div class="feedback-banner" id="disputeFeedback" style="margin-bottom: 12px;">
+        Mọi quyết định gỡ chặn đều gắn chữ ký băm SHA-256 nối chuỗi (Tamper-Evident Audit Chain).
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Mã khiếu nại</th>
+              <th>Chỉ báo</th>
+              <th>Đơn vị gửi</th>
+              <th>Trạng thái</th>
+              <th>Dấu vết SHA-256</th>
+            </tr>
+          </thead>
+          <tbody id="disputesTableBody">
+            <tr><td colspan="5">Chưa có hồ sơ khiếu nại nào trong phiên này.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="footer-note">
+      Sàn Trao Đổi Tình Báo Chống Lừa Đảo Quốc Gia (:4007) · OASIS TAXII 2.1 &amp; STIX 2.1 · Toàn bộ số liệu hiển thị là dữ liệu mô phỏng an toàn chuẩn Nghị định 13/2023/NĐ-CP.
+    </div>
+  </main>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
