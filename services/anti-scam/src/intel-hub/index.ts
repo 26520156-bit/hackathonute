@@ -3,12 +3,21 @@ import type { ApiEnvelope } from "@hackathon/contracts";
 import { IntelInputError, enableRegistryPersistence, lookupIndicator, reportIndicator } from "./community-threat-registry";
 import { createDossierForDashboard, evaluateTransferForDashboard, lookupForDashboard } from "./dashboard-format";
 import { createEvidenceDossier } from "./evidence-dossier";
+import {
+  assessGuardedRiskFusion,
+  createGuardianChallenge,
+  decideGuardianChallenge,
+  enableGuardianPersistence,
+  panicLockAccount,
+} from "./guardian-escrow";
 import { evaluateTransfer } from "./mule-velocity-shield";
 
 export * from "./community-threat-registry";
 export * from "./dashboard-format";
 export * from "./evidence-dossier";
+export * from "./guardian-escrow";
 export * from "./mule-velocity-shield";
+export * from "./risk-fusion-engine";
 
 const PREFIX = "/api/v1/scam/intel/";
 const MAX_BODY_CHARS = 256 * 1024;
@@ -24,6 +33,10 @@ const ROUTES = new Map<string, (body: any) => unknown>([
     (body) =>
       "incidentTitle" in body || "incidentSummary" in body ? createDossierForDashboard(body) : createEvidenceDossier(body),
   ],
+  ["risk-fusion", (body) => assessGuardedRiskFusion(body)],
+  ["guardian/challenge", (body) => createGuardianChallenge(body)],
+  ["guardian/decide", (body) => decideGuardianChallenge(body)],
+  ["guardian/panic-lock", (body) => panicLockAccount(body)],
 ]);
 
 /** Trả về null khi đường dẫn không thuộc Intel Hub để server xử lý tiếp. */
@@ -62,8 +75,8 @@ export function handleIntelHubRoute(method: string, pathname: string, rawBody: s
 
   try {
     const data = route(body);
-    const sealed = data as { seal?: { sealHash: string }; evidenceSha256?: string };
-    return { success: true, data, meta: meta(sealed.seal?.sealHash ?? sealed.evidenceSha256) };
+    const sealed = data as { seal?: { sealHash: string }; evidenceSha256?: string; auditHash?: string };
+    return { success: true, data, meta: meta(sealed.seal?.sealHash ?? sealed.evidenceSha256 ?? sealed.auditHash) };
   } catch (err) {
     if (err instanceof IntelInputError) return fail(err.code, err.message);
     // Chỉ ghi tên lỗi: message có thể chứa PII từ request.
@@ -75,6 +88,19 @@ export function handleIntelHubRoute(method: string, pathname: string, rawBody: s
 export function intelHubHttpStatus(envelope: ApiEnvelope<unknown>): number {
   if (envelope.success) return 200;
   switch (envelope.error?.code) {
+    case "INVALID_CHALLENGE":
+    case "INVALID_PIN":
+      return 401;
+    case "CHALLENGE_REPLAYED":
+      return 409;
+    case "CHALLENGE_EXPIRED":
+      return 410;
+    case "PANIC_LOCKED":
+      return 423;
+    case "COOLING_OFF_ACTIVE":
+      return 425;
+    case "PIN_LOCKED":
+      return 429;
     case "METHOD_NOT_ALLOWED":
       return 405;
     case "PAYLOAD_TOO_LARGE":
@@ -95,6 +121,7 @@ export function handleIntelHubRequest(
   ctx: { pathname: string; rawBody: string; secHeaders: Record<string, string> },
 ): boolean {
   enableRegistryPersistence();
+  enableGuardianPersistence();
   const envelope = handleIntelHubRoute(req.method ?? "GET", ctx.pathname, ctx.rawBody);
   if (!envelope) return false;
   res.writeHead(intelHubHttpStatus(envelope), { "content-type": "application/json; charset=utf-8", ...ctx.secHeaders });

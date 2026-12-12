@@ -11,7 +11,7 @@ import { IntelInputError, lookupIndicator } from "./community-threat-registry";
 export const BIOMETRIC_THRESHOLD_VND = 10_000_000;
 // Lấy cả mốc đúng 20.000.000đ (>=) để không bỏ lọt biên.
 const DAILY_BIOMETRIC_VND = 20_000_000;
-const VN_UTC_OFFSET_MS = 7 * 3_600_000;
+export const VN_UTC_OFFSET_MS = 7 * 3_600_000;
 const NEAR_THRESHOLD_MIN_VND = 6_000_000;
 const SMURF_WINDOW_MS = 30 * 60_000;
 const SMURF_TOTAL_VND = 15_000_000;
@@ -46,6 +46,11 @@ export interface TransferEvaluateRequest {
   session?: DeviceSessionSignals;
 }
 
+export interface SignalGroup {
+  points: number;
+  signals: string[];
+}
+
 export interface TransferEvaluateResponse {
   verdict: ActionVerdict;
   riskScore: number;
@@ -62,6 +67,8 @@ export interface TransferEvaluateResponse {
   requireBiometricC06: boolean;
   biometricLegalBasis: string[];
   signals: string[];
+  /** Điểm và lý do tách theo nhóm, để risk-fusion-engine giải thích từng yếu tố. */
+  breakdown: { legalLimit: string[]; smurfing: SignalGroup; remoteControl: SignalGroup; threatIntel: SignalGroup };
   coolingOff: { active: boolean; seconds: number; until: string | null };
   guardianAlert: { required: boolean; message: string | null };
   advice: string;
@@ -73,7 +80,7 @@ function assertAmount(value: unknown): asserts value is number {
   }
 }
 
-function parseTime(value: unknown): number {
+export function parseTime(value: unknown): number {
   const time = typeof value === "string" ? Date.parse(value) : Number.NaN;
   if (Number.isNaN(time)) throw new IntelInputError("INVALID_TIMESTAMP", "Thời gian phải là chuỗi ISO 8601 hợp lệ.");
   return time;
@@ -96,6 +103,9 @@ function readSession(raw: unknown): DeviceSessionSignals {
   }
   return session;
 }
+
+export const verdictFromScore = (score: number): ActionVerdict =>
+  score >= 85 ? "BLOCK" : score >= HOLD_SCORE ? "HOLD_GUARDIAN" : score >= 35 ? "WARN" : "ALLOW";
 
 const vnDay = (time: number) => Math.floor((time + VN_UTC_OFFSET_MS) / 86_400_000);
 
@@ -126,31 +136,36 @@ export function evaluateTransfer(req: TransferEvaluateRequest, now: Date = new D
     .reduce((sum, t) => sum + t.amountVnd, 0);
 
   const signals: string[] = [];
-  let score = 0;
-  const add = (weight: number, signal: string) => {
-    score += weight;
+  const group = (): SignalGroup => ({ points: 0, signals: [] });
+  const smurfing = group();
+  const remoteControl = group();
+  const threatIntel = group();
+  const add = (target: SignalGroup, weight: number, signal: string) => {
+    target.points += weight;
+    target.signals.push(signal);
     signals.push(signal);
   };
 
   // Lệnh đang xét phải góp phần vào chuỗi chia nhỏ, tránh giữ oan lệnh nhỏ không liên quan.
   const smurfingDetected = isNear(req.amountVnd) && near.length >= 2 && nearTotal >= SMURF_TOTAL_VND;
   if (smurfingDetected) {
-    add(65, `Smurfing: ${near.length} lệnh sát ngưỡng 10 triệu trong 30 phút, tổng ${vnd(nearTotal)}, né xác thực sinh trắc học.`);
+    add(smurfing, 65, `Smurfing: ${near.length} lệnh sát ngưỡng 10 triệu trong 30 phút, tổng ${vnd(nearTotal)}, né xác thực sinh trắc học.`);
   }
-  if (burstCount >= BURST_COUNT) add(35, `Chuyển dồn dập: ${burstCount} lệnh trong 10 phút.`);
+  if (burstCount >= BURST_COUNT) add(smurfing, 35, `Chuyển dồn dập: ${burstCount} lệnh trong 10 phút.`);
 
   // Vượt hạn mức là nghĩa vụ xác thực, không phải dấu hiệu lừa đảo, nên không cộng điểm rủi ro.
-  const biometricLegalBasis: string[] = [];
+  const legalLimit: string[] = [];
   if (req.amountVnd > BIOMETRIC_THRESHOLD_VND) {
-    biometricLegalBasis.push(
+    legalLimit.push(
       `Lệnh ${vnd(req.amountVnd)} vượt 10.000.000đ/lần: phải xác thực sinh trắc học theo QĐ 2345/QĐ-NHNN và Thông tư 50/2024/TT-NHNN.`,
     );
   }
   if (dailyTotal >= DAILY_BIOMETRIC_VND) {
-    biometricLegalBasis.push(
+    legalLimit.push(
       `Tổng giao dịch trong ngày ${vnd(dailyTotal)} đạt mốc 20.000.000đ/ngày: phải xác thực sinh trắc học theo QĐ 2345/QĐ-NHNN và Thông tư 50/2024/TT-NHNN.`,
     );
   }
+  const biometricLegalBasis = [...legalLimit];
   if (smurfingDetected) {
     biometricLegalBasis.push("Chính sách phòng ngừa của hệ thống: chuỗi lệnh có dấu hiệu chia nhỏ phải xác thực sinh trắc học dù chưa chạm hạn mức.");
   }
@@ -158,12 +173,12 @@ export function evaluateTransfer(req: TransferEvaluateRequest, now: Date = new D
 
   const strangerCall = session.activeCall === true && session.callerInContacts !== true;
   const switches = session.windowSwitchCount ?? 0;
-  if (strangerCall) add(35, "Đang trong cuộc gọi với số lạ khi chuyển tiền.");
+  if (strangerCall) add(remoteControl, 35, "Đang trong cuộc gọi với số lạ khi chuyển tiền.");
   if (switches >= WINDOW_SWITCH_LIMIT) {
-    add(strangerCall ? 30 : 10, `Chuyển qua lại giữa các ứng dụng ${switches} lần trong phiên giao dịch.`);
+    add(remoteControl, strangerCall ? 30 : 10, `Chuyển qua lại giữa các ứng dụng ${switches} lần trong phiên giao dịch.`);
   }
-  if (session.screenSharing) add(65, "Màn hình đang được chia sẻ, kẻ gian có thể thấy mật khẩu và OTP.");
-  if (session.untrustedAccessibilityService) add(65, "Ứng dụng không tin cậy đang giữ quyền Trợ năng (dấu hiệu RAT).");
+  if (session.screenSharing) add(remoteControl, 65, "Màn hình đang được chia sẻ, kẻ gian có thể thấy mật khẩu và OTP.");
+  if (session.untrustedAccessibilityService) add(remoteControl, 65, "Ứng dụng không tin cậy đang giữ quyền Trợ năng (dấu hiệu RAT).");
   const remoteControlSuspected =
     session.screenSharing === true ||
     session.untrustedAccessibilityService === true ||
@@ -174,13 +189,13 @@ export function evaluateTransfer(req: TransferEvaluateRequest, now: Date = new D
     const intel = lookupIndicator({ value: req.recipientAccount, kind: "BANK_ACCOUNT" });
     if (intel.verdict === "KNOWN_MALICIOUS" || intel.verdict === "SUSPECTED") {
       recipientCategory = intel.category;
-      add(intel.verdict === "KNOWN_MALICIOUS" ? 85 : 40, `Tài khoản nhận ${intel.maskedValue} có ${intel.reportCount} báo cáo lừa đảo.`);
+      add(threatIntel, intel.verdict === "KNOWN_MALICIOUS" ? 85 : 40, `Tài khoản nhận ${intel.maskedValue} có ${intel.reportCount} báo cáo lừa đảo.`);
     }
   }
 
-  const riskScore = clampRiskScore(score);
+  const riskScore = clampRiskScore(smurfing.points + remoteControl.points + threatIntel.points);
   const locked = riskScore >= HOLD_SCORE;
-  const verdict: ActionVerdict = riskScore >= 85 ? "BLOCK" : locked ? "HOLD_GUARDIAN" : riskScore >= 35 ? "WARN" : "ALLOW";
+  const verdict = verdictFromScore(riskScore);
 
   return {
     verdict,
@@ -196,6 +211,7 @@ export function evaluateTransfer(req: TransferEvaluateRequest, now: Date = new D
     requireBiometricC06,
     biometricLegalBasis,
     signals,
+    breakdown: { legalLimit, smurfing, remoteControl, threatIntel },
     coolingOff: {
       active: locked,
       seconds: locked ? COOLING_OFF_SECONDS : 0,

@@ -28,7 +28,8 @@ export interface EvidenceDossierRequest {
   victim?: { fullName?: string; phone?: string; cccd?: string; accountNumber?: string; email?: string };
   narrative?: string;
   lossAmountVnd?: number;
-  message?: { text: string; channel?: ScamMessageAnalyzeRequest["channel"]; receivedAt?: string };
+  /** source = VICTIM_STATEMENT khi text là lời kể của người tố giác, không phải tin nhắn của kẻ gian. */
+  message?: { text: string; source?: "MESSAGE" | "VICTIM_STATEMENT"; channel?: ScamMessageAnalyzeRequest["channel"]; receivedAt?: string };
   phishing?: { urlOrText: string; accessedAt?: string };
   /** Kết quả trả về từ /api/v1/scam/analyze-receipt. */
   receipt?: { result: ReceiptForensicsResponse; fileName?: string; receivedAt?: string };
@@ -37,7 +38,7 @@ export interface EvidenceDossierRequest {
   suspectIndicators?: string[];
 }
 
-export type EvidenceKind = "SCAM_MESSAGE" | "TYPOSQUATTING_URL" | "RECEIPT_EXIF_ELA" | "SMURFING_TRANSFER" | "THREAT_INTEL_MATCH";
+export type EvidenceKind = "SCAM_MESSAGE" | "VICTIM_STATEMENT" | "TYPOSQUATTING_URL" | "RECEIPT_EXIF_ELA" | "SMURFING_TRANSFER" | "THREAT_INTEL_MATCH";
 
 export interface EvidenceItem {
   id: string;
@@ -193,10 +194,13 @@ export function createEvidenceDossier(req: EvidenceDossierRequest, now: Date = n
     const text = readText(req.message.text, "message.text");
     const channel = readOptionalText(req.message.channel, "message.channel");
     const result = analyzeScamMessageBaseline(text);
+    const isStatement = req.message.source === "VICTIM_STATEMENT";
     addEvidence(
       {
-        kind: "SCAM_MESSAGE",
-        title: `Nhận tin nhắn nghi lừa đảo${channel ? ` qua ${clean(channel)}` : ""}`,
+        kind: isStatement ? "VICTIM_STATEMENT" : "SCAM_MESSAGE",
+        title: isStatement
+          ? "Lời trình bày của người tố giác"
+          : `Nhận tin nhắn nghi lừa đảo${channel ? ` qua ${clean(channel)}` : ""}`,
         occurredAt: readTime(req.message.receivedAt, "message.receivedAt"),
         riskScore: result.riskScore,
         findings: result.redFlags,

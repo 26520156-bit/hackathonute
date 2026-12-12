@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ApiEnvelope } from "@hackathon/contracts";
+import { verifyAuditChain } from "@hackathon/security-core";
 import {
   type DashboardDossierResponse,
   type DashboardLookupResponse,
@@ -13,19 +14,35 @@ import {
   type EvidenceDossier,
   type EvidenceDossierRequest,
   type IntelLookupResponse,
+  type GuardedRiskFusionResponse,
+  type GuardianChallengeResponse,
+  type GuardianDecision,
   type IntelReportResponse,
+  type RiskFactorId,
+  type RiskFusionRequest,
   type TransferEvaluateResponse,
   IntelInputError,
   SEED_INDICATORS,
+  assessGuardedRiskFusion,
+  assessRiskFusion,
+  createDossierForDashboard,
   createEvidenceDossier,
+  createGuardianChallenge,
+  decideGuardianChallenge,
   dumpRegistry,
+  enableGuardianPersistence,
   enableRegistryPersistence,
   evaluateTransfer,
   evaluateTransferForDashboard,
+  getGuardianAuditChain,
   handleIntelHubRequest,
   handleIntelHubRoute,
+  haversineKm,
   intelHubHttpStatus,
+  lookupForDashboard,
   lookupIndicator,
+  panicLockAccount,
+  registerGuardianPin,
   reportIndicator,
   verifyEvidenceDossier,
 } from "./intel-hub/index";
@@ -33,6 +50,8 @@ import {
 // Bật trước với file tạm để bộ test không chạm vào dữ liệu demo thật.
 const cacheDir = mkdtempSync(join(tmpdir(), "intel-hub-test-"));
 enableRegistryPersistence(join(cacheDir, "main.json"));
+process.env.GUARDIAN_PIN = "135790";
+enableGuardianPersistence(join(cacheDir, "locks", "main.json"));
 process.once("exit", () => rmSync(cacheDir, { recursive: true, force: true }));
 
 /** Nạp một bản module mới, RAM trống như khi server khởi động lại. */
@@ -87,6 +106,30 @@ const sampleDossier: EvidenceDossierRequest = {
   },
   suspectIndicators: ["990000000101"],
 };
+
+const later = (seconds: number) => new Date(NOW.getTime() + seconds * 1000);
+const PIN = "246810";
+const WRONG_PIN = "000000";
+let accountSeq = 0;
+/** Mỗi test một tài khoản riêng để trạng thái khóa không ảnh hưởng nhau. */
+const newAccount = () => {
+  const account = String(880_000_000_000 + ++accountSeq);
+  registerGuardianPin(account, PIN);
+  return account;
+};
+const riskyTransfer = { amountVnd: 9_900_000, recipientAccount: "123456789012", session: { screenSharing: true } };
+const openChallenge = (protectedAccount: string, now = NOW) => {
+  const res = createGuardianChallenge({ protectedAccount, ...riskyTransfer }, now);
+  assert.ok(res.required && res.challengeToken && res.challenge);
+  return { token: res.challengeToken, challenge: res.challenge };
+};
+const decide = (challengeToken: string, decision: GuardianDecision, seconds: number, pin = PIN) =>
+  decideGuardianChallenge({ challengeToken, decision, pin }, later(seconds));
+
+const HANOI = { latitude: 21.0278, longitude: 105.8342 };
+const HCMC = { latitude: 10.8231, longitude: 106.6297 };
+const fuse = (req: Partial<RiskFusionRequest>) => assessRiskFusion({ amountVnd: 1_000_000, ...req }, NOW);
+const factor = (req: Partial<RiskFusionRequest>, id: RiskFactorId) => fuse(req).factors.find((f) => f.id === id)!;
 
 const tests: [string, () => void | Promise<void>][] = [
   ["registry: >= 40 mẫu, tra cứu được hết, không lưu số thô", () => {
@@ -273,6 +316,238 @@ const tests: [string, () => void | Promise<void>][] = [
     );
   }],
 
+  ["guardian: lệnh an toàn không cần duyệt, lệnh cờ đỏ tạo challenge chờ 30 giây", () => {
+    const account = newAccount();
+    const safe = createGuardianChallenge({ protectedAccount: account, amountVnd: 100_000 }, NOW);
+    assert.deepEqual([safe.required, safe.challengeToken], [false, null]);
+    const { challenge } = openChallenge(account);
+    assert.equal(challenge.approvableAt, later(30).toISOString());
+    assert.ok(!JSON.stringify(challenge).includes(account), "lộ số tài khoản");
+  }],
+  ["guardian: smurfing, cuộc gọi lạ + chuyển app, tài khoản mule đều tạo challenge", () => {
+    const account = newAccount();
+    const required = (req: object) => createGuardianChallenge({ protectedAccount: account, amountVnd: 9_000_000, ...req }, NOW).required;
+    assert.equal(required({ recentTransfers: [{ amountVnd: 9_000_000, timestamp: minutesAgo(5) }] }), true);
+    assert.equal(required({ session: { activeCall: true, windowSwitchCount: 5 } }), true);
+    assert.equal(required({ recipientAccount: "990000000101" }), true);
+  }],
+  ["guardian: APPROVE sớm bị chặn tới đúng giây thứ 30, không tốn lượt PIN và không tiêu nonce", () => {
+    const { token } = openChallenge(newAccount());
+    for (const seconds of [0, 1, 29.999]) rejects(() => decide(token, "APPROVE", seconds), "COOLING_OFF_ACTIVE");
+    for (let i = 0; i < 5; i++) rejects(() => decide(token, "APPROVE", 5, WRONG_PIN), "COOLING_OFF_ACTIVE");
+    const approved = decide(token, "APPROVE", 30);
+    assert.deepEqual([approved.decision, approved.transferReleased], ["APPROVE", true]);
+  }],
+  ["guardian: REJECT được phép ngay, lệnh không được giải phóng", () => {
+    const { token } = openChallenge(newAccount());
+    assert.equal(decide(token, "REJECT", 1).transferReleased, false);
+    rejects(() => decide(token, "APPROVE", 31), "CHALLENGE_REPLAYED");
+  }],
+  ["guardian: dùng lại challenge đã quyết định bị từ chối (replay nonce)", () => {
+    const { token } = openChallenge(newAccount());
+    decide(token, "APPROVE", 31);
+    for (const decision of ["APPROVE", "REJECT", "PANIC_LOCK"] as const) {
+      rejects(() => decide(token, decision, 32), "CHALLENGE_REPLAYED");
+    }
+  }],
+  ["guardian: challenge hết hạn sau 10 phút, kể cả khi nonce đã dùng và bị dọn", () => {
+    const account = newAccount();
+    const first = openChallenge(account).token;
+    const used = openChallenge(account).token;
+    decide(used, "APPROVE", 31);
+    rejects(() => decide(first, "APPROVE", 600), "CHALLENGE_EXPIRED");
+    rejects(() => decide(used, "APPROVE", 601), "CHALLENGE_EXPIRED");
+  }],
+  ["guardian: sửa nội dung hoặc chữ ký challenge bị phát hiện", () => {
+    const { token, challenge } = openChallenge(newAccount());
+    const [payload, signature] = token.split(".");
+    const forge = (changes: object) =>
+      `${Buffer.from(JSON.stringify({ ...challenge, ...changes })).toString("base64url")}.${signature}`;
+    const forged = [
+      forge({ approvableAt: NOW.toISOString() }), forge({ amountVnd: 1 }), forge({ nonce: "0".repeat(32) }),
+      payload, `${payload}.`, `${payload}.AAAA`, `${token}.x`, "", ".", `${payload}.${"A".repeat(43)}`,
+    ];
+    for (const bad of forged) rejects(() => decide(bad, "APPROVE", 31), "INVALID_CHALLENGE");
+    rejects(() => decide(undefined as unknown as string, "APPROVE", 31), "INVALID_CHALLENGE");
+  }],
+  ["guardian: sai PIN 3 lần bị khóa 5 phút, PIN đúng cũng không qua được", () => {
+    const { token } = openChallenge(newAccount());
+    rejects(() => decide(token, "APPROVE", 31, WRONG_PIN), "INVALID_PIN");
+    rejects(() => decide(token, "APPROVE", 32, WRONG_PIN), "INVALID_PIN");
+    rejects(() => decide(token, "APPROVE", 33, WRONG_PIN), "PIN_LOCKED");
+    rejects(() => decide(token, "APPROVE", 34), "PIN_LOCKED");
+    rejects(() => decide(token, "APPROVE", 33 + 299), "PIN_LOCKED");
+    assert.equal(decide(token, "APPROVE", 33 + 300).transferReleased, true);
+  }],
+  ["guardian: tạo challenge mới hoặc đổi endpoint không được thêm lượt thử PIN", () => {
+    const account = newAccount();
+    rejects(() => decide(openChallenge(account).token, "REJECT", 1, WRONG_PIN), "INVALID_PIN");
+    rejects(() => panicLockAccount({ protectedAccount: account, pin: WRONG_PIN }, later(2)), "INVALID_PIN");
+    rejects(() => decide(openChallenge(account).token, "REJECT", 3, WRONG_PIN), "PIN_LOCKED");
+    // Khóa theo tài khoản: người khác không bị ảnh hưởng.
+    assert.equal(decide(openChallenge(newAccount()).token, "REJECT", 4).decision, "REJECT");
+  }],
+  ["guardian: nhập đúng xóa bộ đếm sai; hết khóa thì đếm lại từ đầu", () => {
+    const account = newAccount();
+    const attempt = (seconds: number, pin: string) => decide(openChallenge(account).token, "REJECT", seconds, pin);
+    rejects(() => attempt(1, WRONG_PIN), "INVALID_PIN");
+    rejects(() => attempt(2, WRONG_PIN), "INVALID_PIN");
+    attempt(3, PIN);
+    rejects(() => attempt(4, WRONG_PIN), "INVALID_PIN");
+    rejects(() => attempt(5, WRONG_PIN), "INVALID_PIN");
+    rejects(() => attempt(6, WRONG_PIN), "PIN_LOCKED");
+    rejects(() => attempt(306, WRONG_PIN), "INVALID_PIN");
+  }],
+  ["guardian: PIN sai định dạng bị từ chối; tài khoản chưa đăng ký dùng GUARDIAN_PIN", () => {
+    const account = newAccount();
+    for (const pin of ["", "12345", "1234567", "abcdef", "24681０", 246810, null]) {
+      rejects(() => panicLockAccount({ protectedAccount: account, pin: pin as string }, NOW), "INVALID_PIN_FORMAT");
+    }
+    rejects(() => registerGuardianPin(account, "1234"), "INVALID_PIN_FORMAT");
+    const unregistered = openChallenge("870000000001").token;
+    rejects(() => decide(unregistered, "REJECT", 1, PIN), "INVALID_PIN");
+    assert.equal(decide(unregistered, "REJECT", 2, "135790").decision, "REJECT");
+  }],
+  ["guardian: Panic Lock 24h chặn mọi lệnh mới và lệnh đang chờ duyệt", () => {
+    const account = newAccount();
+    const pending = openChallenge(account).token;
+    const lock = panicLockAccount({ protectedAccount: account, pin: PIN }, later(10));
+    assert.equal(lock.panicLockedUntil, later(10 + 86_400).toISOString());
+    const small = { protectedAccount: account, amountVnd: 1_000 };
+    rejects(() => createGuardianChallenge(small, later(11)), "PANIC_LOCKED");
+    rejects(() => decide(pending, "APPROVE", 60), "PANIC_LOCKED");
+    const fused = assessGuardedRiskFusion(small, later(11));
+    assert.deepEqual([fused.verdict, fused.panicLockedUntil], ["BLOCK", lock.panicLockedUntil]);
+    rejects(() => createGuardianChallenge(small, later(10 + 86_399)), "PANIC_LOCKED");
+    assert.equal(createGuardianChallenge(small, later(10 + 86_400)).required, false);
+    assert.equal(createGuardianChallenge({ ...small, protectedAccount: newAccount() }, later(11)).required, false);
+  }],
+  ["guardian: quyết định PANIC_LOCK từ challenge kích hoạt khóa không cần chờ 30 giây", () => {
+    const account = newAccount();
+    const result = decide(openChallenge(account).token, "PANIC_LOCK", 1);
+    assert.deepEqual([result.transferReleased, result.panicLockedUntil], [false, later(1 + 86_400).toISOString()]);
+    rejects(() => openChallenge(account, later(2)), "PANIC_LOCKED");
+  }],
+  ["guardian: khóa khẩn cấp còn hiệu lực sau restart, challenge cũ thì vô hiệu", async () => {
+    const file = join(cacheDir, "locks", "restart.json");
+    const restart = async () => {
+      const url = `./intel-hub/guardian-escrow.ts?restart=${++restarts}`;
+      const mod = (await import(url)) as typeof import("./intel-hub/guardian-escrow");
+      mod.enableGuardianPersistence(file);
+      return mod;
+    };
+    const account = "870000000002";
+    const before = await restart();
+    const { challengeToken } = before.createGuardianChallenge({ protectedAccount: account, ...riskyTransfer });
+    before.panicLockAccount({ protectedAccount: account, pin: "135790" });
+    assert.ok(!readFileSync(file, "utf8").includes(account));
+    const after = await restart();
+    rejects(() => after.createGuardianChallenge({ protectedAccount: account, amountVnd: 1_000 }), "PANIC_LOCKED");
+    rejects(() => after.decideGuardianChallenge({ challengeToken: challengeToken!, decision: "REJECT", pin: "135790" }), "INVALID_CHALLENGE");
+  }],
+  ["guardian: mọi quyết định và lần sai PIN nằm trong chuỗi băm, sửa là lộ", () => {
+    const account = newAccount();
+    const start = getGuardianAuditChain().length;
+    const approved = decide(openChallenge(account).token, "APPROVE", 31);
+    decide(openChallenge(account).token, "REJECT", 32);
+    rejects(() => decide(openChallenge(account).token, "REJECT", 33, WRONG_PIN), "INVALID_PIN");
+    const locked = decide(openChallenge(account).token, "PANIC_LOCK", 34);
+    const chain = getGuardianAuditChain();
+    assert.deepEqual(chain.slice(start).map((e) => e.eventKind), [
+      "GUARDIAN_APPROVE", "GUARDIAN_REJECT", "GUARDIAN_PIN_FAILED", "GUARDIAN_PANIC_LOCK",
+    ]);
+    assert.deepEqual([chain[start].hash, chain.at(-1)!.hash], [approved.auditHash, locked.auditHash]);
+    assert.equal(verifyAuditChain(chain).ok, true);
+    assert.ok(chain.every((e) => Object.values(e.summary).every((v) => ![account, PIN, WRONG_PIN].includes(String(v)))));
+    const tampered = structuredClone([...chain]);
+    tampered[start].eventKind = "GUARDIAN_REJECT";
+    assert.equal(verifyAuditChain(tampered).ok, false);
+  }],
+
+  ["fusion: đủ 7 yếu tố, tổng điểm khớp, thiếu dữ liệu không bị coi là an toàn", () => {
+    const empty = fuse({});
+    assert.equal(empty.factors.length, 7);
+    assert.equal(empty.verdict, "ALLOW");
+    assert.equal(empty.factors.filter((f) => f.status === "NO_DATA").length, 5);
+    assert.match(empty.explanation, /5\/7 yếu tố chưa có dữ liệu/);
+    const all = fuse({
+      amountVnd: 9_900_000,
+      timestamp: "2026-12-12T01:00:00+07:00",
+      recentTransfers: [{ amountVnd: 9_900_000, timestamp: "2026-12-12T00:50:00+07:00" }, { amountVnd: 9_900_000, timestamp: "2026-12-12T00:55:00+07:00" }],
+      recipient: { inTrustedContacts: false, previousTransferCount: 0 },
+      currentLocation: HANOI,
+      previousSession: { ...HCMC, timestamp: "2026-12-12T00:50:00+07:00" },
+      session: { activeCall: true, screenSharing: true },
+      recipientAccount: "990000000101",
+    });
+    assert.ok(all.factors.every((f) => f.status === "TRIGGERED" && f.points > 0 && f.reason), JSON.stringify(all.factors));
+    assert.equal(all.rawScore, all.factors.reduce((sum, f) => sum + f.points, 0));
+    assert.deepEqual([all.riskScore, all.verdict, all.riskLevel], [100, "BLOCK", "CRITICAL"]);
+  }],
+  ["fusion: Haversine đúng khoảng cách thật", () => {
+    assert.ok(Math.abs(haversineKm(HANOI, HCMC) - 1138) < 10, String(haversineKm(HANOI, HCMC)));
+    assert.equal(haversineKm(HANOI, HANOI), 0);
+    assert.ok(Math.abs(haversineKm({ latitude: 0, longitude: 179.5 }, { latitude: 0, longitude: -179.5 }) - 111.2) < 1);
+    assert.ok(Math.abs(haversineKm({ latitude: 90, longitude: 0 }, { latitude: -90, longitude: 0 }) - 20_015) < 1);
+  }],
+  ["fusion: bay khoảng 1.200 km trong 10 phút báo đỏ và cần người giám hộ", () => {
+    // 10,8 độ vĩ tuyến xấp xỉ 1.200 km.
+    const far = { latitude: HANOI.latitude - 10.8, longitude: HANOI.longitude };
+    const req = { currentLocation: HANOI, previousSession: { ...far, timestamp: minutesAgo(10) } };
+    assert.ok(Math.abs(haversineKm(HANOI, far) - 1200) < 5);
+    const result = fuse(req);
+    assert.deepEqual([result.riskLevel, result.verdict], ["HIGH", "HOLD_GUARDIAN"]);
+    assert.match(factor(req, "IMPOSSIBLE_TRAVEL").reason, /720\d km\/h/);
+    assert.equal(createGuardianChallenge({ protectedAccount: newAccount(), amountVnd: 1_000_000, ...req }, NOW).required, true);
+  }],
+  ["fusion: chuyến bay thật, sai số GPS và thứ tự thời gian đảo không gây lỗi", () => {
+    const travel = (from: { latitude: number; longitude: number }, minutes: number) =>
+      factor({ currentLocation: HANOI, previousSession: { ...from, timestamp: minutesAgo(minutes) } }, "IMPOSSIBLE_TRAVEL").status;
+    assert.equal(travel(HCMC, 120), "CLEAR");
+    assert.equal(travel(HCMC, 80), "TRIGGERED");
+    assert.equal(travel({ latitude: 21.05, longitude: 105.9 }, 0), "CLEAR");
+    assert.equal(travel(HCMC, 0), "TRIGGERED");
+    assert.equal(travel(HCMC, -10), "TRIGGERED");
+    for (const latitude of [91, Number.NaN, "21" as unknown as number]) {
+      rejects(() => fuse({ currentLocation: { latitude, longitude: 0 } }), "INVALID_LOCATION");
+    }
+  }],
+  ["fusion: giới nghiêm 00:00-05:00 theo giờ Việt Nam, không theo giờ máy chủ", () => {
+    const status = (timestamp: string) => factor({ timestamp }, "NIGHT_CURFEW").status;
+    assert.equal(status("2026-12-11T16:59:59Z"), "CLEAR"); // 23:59:59
+    assert.equal(status("2026-12-11T17:00:00Z"), "TRIGGERED"); // 00:00:00
+    assert.equal(status("2026-12-11T21:59:59Z"), "TRIGGERED"); // 04:59:59
+    assert.equal(status("2026-12-11T22:00:00Z"), "CLEAR"); // 05:00:00
+    assert.equal(status("2026-12-12T02:00:00Z"), "CLEAR"); // 09:00 Việt Nam, 02:00 UTC
+    assert.match(factor({ timestamp: "2026-12-11T17:00:00Z" }, "NIGHT_CURFEW").reason, /lúc 00:00/);
+  }],
+  ["fusion: người nhận lần đầu bị cộng điểm, danh bạ tin cậy và người quen thì không", () => {
+    const status = (recipient: RiskFusionRequest["recipient"]) => factor({ recipient }, "RECIPIENT_TRUST").status;
+    assert.equal(status({ inTrustedContacts: false, previousTransferCount: 0 }), "TRIGGERED");
+    assert.equal(status({ inTrustedContacts: false, previousTransferCount: 3 }), "CLEAR");
+    assert.equal(status({ inTrustedContacts: true }), "CLEAR");
+    assert.equal(status({}), "NO_DATA");
+    rejects(() => fuse({ recipient: { previousTransferCount: -1 } }), "INVALID_RECIPIENT");
+  }],
+  ["fusion: ngưỡng pháp lý chỉ là yếu tố nhẹ; danh bạ tin cậy không xóa được tín hiệu nặng", () => {
+    const legal = fuse({ amountVnd: 10_000_001 });
+    assert.deepEqual([legal.riskScore, legal.verdict, legal.requireBiometricC06], [10, "ALLOW", true]);
+    assert.equal(fuse({ amountVnd: 10_000_000 }).riskScore, 0);
+    assert.equal(fuse({ recipientAccount: "990000000101", recipient: { inTrustedContacts: true } }).verdict, "BLOCK");
+  }],
+  ["fusion: không bao giờ nhẹ hơn endpoint evaluate-transfer", () => {
+    const cases: RiskFusionRequest[] = [
+      { amountVnd: 9_000_000, recentTransfers: [{ amountVnd: 9_000_000, timestamp: minutesAgo(5) }] },
+      { amountVnd: 1_000, session: { activeCall: true } },
+      { amountVnd: 1_000, session: { untrustedAccessibilityService: true } },
+      { amountVnd: 1_000, recipientAccount: "990000001414" },
+      { amountVnd: 30_000_000 },
+    ];
+    for (const req of cases) {
+      assert.ok(assessRiskFusion(req, NOW).riskScore >= evaluateTransfer(req, NOW).riskScore, JSON.stringify(req));
+    }
+  }],
+
   ["dossier: che toàn bộ PII ở JSON và Markdown, giữ số tiền", () => {
     const d = createEvidenceDossier(sampleDossier, NOW);
     const text = JSON.stringify(d).toLowerCase();
@@ -393,6 +668,77 @@ const tests: [string, () => void | Promise<void>][] = [
     rejects(() => evaluateTransferForDashboard({ transfersVnd: [1, null as unknown as number] }), "INVALID_AMOUNT");
     rejects(() => evaluateTransferForDashboard({ transfersVnd: [1], windowMinutes: -5 }), "INVALID_WINDOW");
   }],
+  ["dashboard: ô nhập tự do không nhận diện được vẫn có kết quả sống, không khẳng định an toàn", () => {
+    for (const identifier of ["", "abc", "STK của anh Nam"]) {
+      const r = lookupForDashboard({ identifier });
+      assert.deepEqual([r.verdict, r.scamTags], ["WARN", ["Chưa tra cứu"]], identifier);
+    }
+    const transfer = evaluateTransferForDashboard({ recipientAccount: "chưa rõ", transfersVnd: [9_000_000, 9_000_000], windowMinutes: 10 }, NOW);
+    assert.equal(transfer.verdict, "HOLD_GUARDIAN");
+    assert.ok(transfer.signals.some((s) => s.includes("chưa tra được")));
+
+    const dossier = createDossierForDashboard({
+      incidentTitle: "Giả danh shipper", incidentSummary: "Bị dụ đọc mã OTP", suspectPhone: "không nhớ số", lossAmountVnd: 1_500_000.4,
+    }, NOW);
+    assert.equal(dossier.maskedSuspectPhone, "(không nhận diện được)");
+    assert.match(dossier.markdownReport, /không nhớ số/);
+    assert.match(dossier.markdownReport, /Lời trình bày của người tố giác/);
+    assert.match(dossier.markdownReport, /1\.500\.000đ/);
+  }],
+  ["dashboard: client thật của M4 nhận dữ liệu sống từ M3 cho cả 3 route", async (): Promise<void> => {
+    const clientUrl = new URL("../../../apps/web-dashboard/src/phase2-client.ts", import.meta.url);
+    assert.ok(existsSync(clientUrl), "không thấy client của M4");
+    const server = createServer(async (req, res) => {
+      let rawBody = "";
+      for await (const chunk of req) rawBody += chunk;
+      handleIntelHubRequest(req, res, { pathname: req.url ?? "/", rawBody, secHeaders: {} });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      process.env.ANTI_SCAM_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      const client = (await import(clientUrl.href)) as Record<string, (body: unknown) => Promise<ApiEnvelope<Record<string, unknown>>>>;
+      const calls: [string, unknown, string[]][] = [
+        ["intelLookupResilient", { identifier: "19038889990011", identifierType: "AUTO" },
+          ["hashedIdentifier", "maskedIdentifier", "matchedInCommunityDb", "reportCount", "scamTags", "advice"]],
+        ["intelLookupResilient", { identifier: "abc", identifierType: "AUTO" }, ["hashedIdentifier", "scamTags"]],
+        ["evaluateTransferResilient", { recipientAccount: "sai", transfersVnd: [9_800_000, 9_500_000], windowMinutes: 15 },
+          ["totalAmountVnd", "transferCount", "smurfingDetected", "biometricThresholdVnd", "signals", "recommendation"]],
+        ["generateEvidenceDossierResilient", { incidentTitle: "Tố giác", incidentSummary: "", lossAmountVnd: 0 },
+          ["dossierId", "authorityTarget", "createdAt", "evidenceSha256", "markdownReport", "structuredJson"]],
+      ];
+      for (const [name, body, fields] of calls) {
+        const res = await client[name](body);
+        assert.equal(res.meta.service, "anti-scam", `${name} rơi về fallback của M4: ${JSON.stringify(body)}`);
+        for (const field of fields) assert.notEqual(res.data?.[field], undefined, `${name} thiếu ${field}`);
+      }
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  }],
+  ["router: guardian và risk-fusion chạy qua HTTP route với mã trạng thái đúng", () => {
+    const post = (name: string, body: unknown) => {
+      const res = handleIntelHubRoute("POST", `/api/v1/scam/intel/${name}`, JSON.stringify(body))!;
+      return { status: intelHubHttpStatus(res), res };
+    };
+    const account = newAccount();
+    const fusion = post("risk-fusion", { amountVnd: 1_000_000, session: { screenSharing: true } });
+    assert.equal((fusion.res.data as GuardedRiskFusionResponse).factors.length, 7);
+
+    const { challengeToken } = post("guardian/challenge", { protectedAccount: account, ...riskyTransfer }).res.data as GuardianChallengeResponse;
+    // Thời gian trong body không được dùng để vượt 30 giây chờ.
+    const early = post("guardian/decide", { challengeToken, decision: "APPROVE", pin: PIN, now: "2099-01-01T00:00:00Z", timestamp: "2099-01-01T00:00:00Z" });
+    assert.deepEqual([early.status, early.res.error?.code], [425, "COOLING_OFF_ACTIVE"]);
+    assert.equal(post("guardian/decide", { challengeToken: "x.y", decision: "REJECT", pin: PIN }).status, 401);
+    assert.equal(post("guardian/decide", { challengeToken, decision: "REJECT", pin: WRONG_PIN }).status, 401);
+    const rejected = post("guardian/decide", { challengeToken, decision: "REJECT", pin: PIN });
+    assert.deepEqual([rejected.status, rejected.res.meta.auditHash], [200, getGuardianAuditChain().at(-1)!.hash]);
+    assert.equal(post("guardian/decide", { challengeToken, decision: "REJECT", pin: PIN }).status, 409);
+    assert.equal(post("guardian/panic-lock", { protectedAccount: account, pin: PIN }).status, 200);
+    assert.equal(post("guardian/challenge", { protectedAccount: account, amountVnd: 1 }).status, 423);
+    for (let i = 0; i < 2; i++) post("guardian/panic-lock", { protectedAccount: account, pin: WRONG_PIN });
+    assert.equal(post("guardian/panic-lock", { protectedAccount: account, pin: WRONG_PIN }).status, 429);
+  }],
   ["router: lỗi đầu vào không làm sập và có mã HTTP đúng", () => {
     const status = (method: string, name: string, body: string) =>
       intelHubHttpStatus(handleIntelHubRoute(method, `/api/v1/scam/intel/${name}`, body)!);
@@ -406,9 +752,17 @@ const tests: [string, () => void | Promise<void>][] = [
     const badBodies: [string, object][] = [
       ["evaluate-transfer", { amountVnd: 1, recentTransfers: [null] }],
       ["evaluate-transfer", { amountVnd: 1, session: null }],
-      ["lookup", { identifier: "" }],
       ["lookup", { identifier: 123 }],
       ["evaluate-transfer", { transfersVnd: "x" }],
+      ["risk-fusion", {}],
+      ["risk-fusion", { amountVnd: 1, recipient: null }],
+      ["risk-fusion", { amountVnd: 1, currentLocation: { latitude: 91, longitude: 0 } }],
+      ["risk-fusion", { amountVnd: 1, protectedAccount: "x" }],
+      ["guardian/challenge", { amountVnd: 1 }],
+      ["guardian/challenge", { protectedAccount: "880000000999" }],
+      ["guardian/decide", {}],
+      ["guardian/panic-lock", { protectedAccount: "880000000999" }],
+      ["guardian/panic-lock", { protectedAccount: "880000000999", pin: 246810 }],
       ["evidence-dossier", { incidentSummary: 1 }],
       ["evidence-dossier", { message: "x" }],
       ["evidence-dossier", { victim: { phone: 912345678 }, message: { text: "x" } }],

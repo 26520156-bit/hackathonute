@@ -63,6 +63,8 @@ export interface DashboardDossierResponse {
   structuredJson: Record<string, unknown>;
 }
 
+const MAX_WINDOW_MINUTES = 30 * 24 * 60;
+
 const CATEGORY_LABEL: Record<ScamCategory, string | null> = {
   NONE: null,
   POLICE_GOV_IMPERSONATION: "Giả danh cơ quan nhà nước",
@@ -82,9 +84,37 @@ function actionFor(intel: IntelLookupResponse): ActionVerdict {
   return intel.riskScore >= 65 ? "BLOCK" : intel.riskScore >= 35 ? "WARN" : "ALLOW";
 }
 
+/**
+ * Các ô nhập trên dashboard là chữ tự do. Trả null khi không nhận diện được thay vì lỗi 400, vì M4 coi
+ * mọi 400 là M3 hỏng: chuyển sang dữ liệu dự phòng và sau 3 lần thì ngắt kết nối M3 trong 10 giây.
+ */
+function tryLookup(value: string, kind?: IndicatorKind): IntelLookupResponse | null {
+  try {
+    return lookupIndicator({ value, kind });
+  } catch (err) {
+    if (err instanceof IntelInputError && (err.code === "UNRECOGNIZED_INDICATOR" || err.code === "INVALID_VALUE")) return null;
+    throw err;
+  }
+}
+
 export function lookupForDashboard(req: DashboardLookupRequest): DashboardLookupResponse {
-  const kind = req.identifierType === "AUTO" ? undefined : req.identifierType;
-  const intel = lookupIndicator({ value: req.identifier, kind });
+  if (typeof req.identifier !== "string") {
+    throw new IntelInputError("INVALID_VALUE", "Trường 'identifier' phải là chuỗi.");
+  }
+  const intel = tryLookup(req.identifier, req.identifierType === "AUTO" ? undefined : req.identifierType);
+  if (!intel) {
+    return {
+      verdict: "WARN",
+      riskScore: 0,
+      riskLevel: "LOW",
+      hashedIdentifier: "",
+      maskedIdentifier: "(không nhận diện được)",
+      matchedInCommunityDb: false,
+      reportCount: 0,
+      scamTags: ["Chưa tra cứu"],
+      advice: "Chưa tra cứu được: hãy chỉ nhập số tài khoản (6-19 số), số điện thoại Việt Nam hoặc đường link.",
+    };
+  }
   const label = CATEGORY_LABEL[intel.category];
   return {
     verdict: actionFor(intel),
@@ -111,11 +141,12 @@ export function evaluateTransferForDashboard(req: DashboardTransferRequest, now:
     throw new IntelInputError("INVALID_HISTORY", "Trường 'transfersVnd' phải là mảng có ít nhất một số tiền.");
   }
   const windowMinutes = req.windowMinutes ?? 15;
-  if (typeof windowMinutes !== "number" || !(windowMinutes >= 0 && windowMinutes <= 1440)) {
-    throw new IntelInputError("INVALID_WINDOW", "Trường 'windowMinutes' phải từ 0 đến 1440 phút.");
+  if (typeof windowMinutes !== "number" || !Number.isFinite(windowMinutes) || windowMinutes < 0) {
+    throw new IntelInputError("INVALID_WINDOW", "Trường 'windowMinutes' phải là số phút không âm.");
   }
+  const recipient = req.recipientAccount ? tryLookup(req.recipientAccount, "BANK_ACCOUNT") : null;
   // Dashboard chỉ gửi tổng thời gian: coi các lệnh cách đều nhau, lệnh cuối là lệnh đang xét.
-  const stepMs = amounts.length > 1 ? (windowMinutes * 60_000) / (amounts.length - 1) : 0;
+  const stepMs = amounts.length > 1 ? (Math.min(windowMinutes, MAX_WINDOW_MINUTES) * 60_000) / (amounts.length - 1) : 0;
   const result = evaluateTransfer(
     {
       amountVnd: amounts[amounts.length - 1],
@@ -123,12 +154,16 @@ export function evaluateTransferForDashboard(req: DashboardTransferRequest, now:
         amountVnd,
         timestamp: new Date(now.getTime() - stepMs * (amounts.length - 1 - i)).toISOString(),
       })),
-      recipientAccount: req.recipientAccount || undefined,
+      recipientAccount: recipient ? req.recipientAccount : undefined,
     },
     now,
   );
   // Dashboard chỉ hiển thị signals và recommendation, nên căn cứ sinh trắc học phải có mặt ở đây.
-  const signals = [...result.signals, ...result.biometricLegalBasis];
+  const signals = [
+    ...result.signals,
+    ...result.biometricLegalBasis,
+    ...(req.recipientAccount && !recipient ? ["Số tài khoản nhận không hợp lệ nên chưa tra được kho tình báo."] : []),
+  ];
   return {
     ...result,
     signals: signals.length > 0 ? signals : [result.advice],
@@ -149,15 +184,28 @@ export function createDossierForDashboard(req: DashboardDossierRequest, now: Dat
   }
   const summary = req.incidentSummary ?? "";
   const url = req.suspectUrl || inspectPhishingUrl(summary).extractedUrl;
-  const masked = (value?: string) => (value ? lookupIndicator({ value }).maskedValue : null);
+  const suspects = { account: req.suspectAccount, phone: req.suspectPhone, url: req.suspectUrl };
+  const masked = (value?: string) => (value ? (tryLookup(value)?.maskedValue ?? "(không nhận diện được)") : null);
+  const recognized = Object.values(suspects).filter((v): v is string => Boolean(v && tryLookup(v)));
+  // Thông tin nghi phạm không tra cứu được vẫn phải nằm trong hồ sơ, không được âm thầm bỏ.
+  const unrecognized = Object.values(suspects).filter((v) => v && !recognized.includes(v));
+  const statement = summary.trim() || req.incidentTitle?.trim();
 
   const dossier = createEvidenceDossier(
     {
       victim: { fullName: req.victimName },
-      narrative: [req.incidentTitle, req.channel && `Kênh tiếp cận: ${req.channel}`, summary].filter(Boolean).join(". "),
-      lossAmountVnd: req.lossAmountVnd,
+      narrative: [
+        req.incidentTitle,
+        req.channel && `Kênh tiếp cận: ${req.channel}`,
+        unrecognized.length > 0 && `Thông tin khác về đối tượng: ${unrecognized.join("; ")}`,
+        summary,
+      ]
+        .filter(Boolean)
+        .join(". "),
+      lossAmountVnd: typeof req.lossAmountVnd === "number" ? Math.round(req.lossAmountVnd) : req.lossAmountVnd,
+      message: statement ? { text: statement, source: "VICTIM_STATEMENT" } : undefined,
       phishing: url ? { urlOrText: url } : undefined,
-      suspectIndicators: [req.suspectAccount, req.suspectPhone, req.suspectUrl].filter((v): v is string => Boolean(v)),
+      suspectIndicators: recognized,
     },
     now,
   );
