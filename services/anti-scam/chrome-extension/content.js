@@ -1,7 +1,9 @@
 /**
- * VN AI Shield — Content Script
+ * VN AI Shield v2.0 — Content Script
  * 1. Tự động kiểm tra URL hiện tại -> Bật thanh cảnh báo ĐỎ toàn màn hình nếu phát hiện Phishing/Giả mạo VNeID/Ngân hàng.
  * 2. Nhận kết quả quét tin nhắn chuột phải -> Bật thẻ nổi góc phải màn hình.
+ * 3. v2.0 AI Paste PII Guard: Tự động bắt sự kiện Paste (Ctrl+V) trên chatgpt.com, claude.ai, gemini.google.com
+ *    -> Nếu sắp dán CCCD 12 số, SĐT VN, API Key (sk-*, AIza*, AKIA*), bật thẻ nổi nút "1-Click Dán Bản Đã Che PII (Nghị định 13)".
  */
 
 (() => {
@@ -10,6 +12,17 @@
 
   const BANNER_ID = "vn-ai-shield-phishing-banner";
   const TOAST_ID = "vn-ai-shield-selection-toast";
+  const PASTE_GUARD_ID = "vn-ai-shield-paste-guard";
+
+  const AI_CHAT_HOSTS = new Set([
+    "chatgpt.com",
+    "chat.openai.com",
+    "claude.ai",
+    "gemini.google.com",
+  ]);
+
+  const QUICK_PII_RE =
+    /(?:\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,})\b|\b\d{12}\b|\b0\d{9}\b)/;
 
   function renderPhishingBanner(data) {
     if (document.getElementById(BANNER_ID)) return;
@@ -114,9 +127,103 @@
     document.body.appendChild(toast);
   }
 
-  // 1. Tự động kiểm tra URL trang hiện tại khi tải xong
-  if (/^https?:\/\//i.test(window.location.href)) {
-    chrome.runtime.sendMessage({ type: "ANALYZE_URL", url: window.location.href }, (resp) => {
+  function insertTextIntoTarget(target, text) {
+    if (!target) return;
+    if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) {
+      const start = target.selectionStart ?? target.value.length;
+      const end = target.selectionEnd ?? target.value.length;
+      target.value = target.value.slice(0, start) + text + target.value.slice(end);
+      target.selectionStart = target.selectionEnd = start + text.length;
+      target.dispatchEvent(new Event("input", { bubbles: true }));
+      target.focus();
+      return;
+    }
+    if (target.isContentEditable) {
+      target.focus();
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0) {
+        const range = sel.getRangeAt(0);
+        range.deleteContents();
+        range.insertNode(document.createTextNode(text));
+        range.collapse(false);
+      } else {
+        target.textContent = (target.textContent || "") + text;
+      }
+      target.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  }
+
+  function localFallbackSanitizePii(rawText) {
+    const kinds = new Set();
+    let out = rawText
+      .replace(/\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,})\b/g, (m) => {
+        kinds.add("API_KEY");
+        return `${m.slice(0, 4)}***REDACTED_KEY***`;
+      })
+      .replace(/\b\d{12}\b/g, (m) => {
+        kinds.add("CCCD");
+        return `${m.slice(0, 3)}******${m.slice(9)}`;
+      })
+      .replace(/\b0\d{9}\b/g, (m) => {
+        kinds.add("PHONE");
+        return `${m.slice(0, 3)}***${m.slice(7)}`;
+      });
+    return { sanitizedPrompt: out, piiKinds: Array.from(kinds) };
+  }
+
+  function renderPastePiiGuard(targetEl, rawText, sanitizedText, piiKinds) {
+    const existing = document.getElementById(PASTE_GUARD_ID);
+    if (existing) existing.remove();
+
+    const card = document.createElement("div");
+    card.id = PASTE_GUARD_ID;
+    card.className = "vn-ai-shield-paste-guard";
+
+    const title = document.createElement("div");
+    title.className = "vn-ai-shield-paste-title";
+    title.textContent = `🛡️ CHẶN LỘ DỮ LIỆU NHẠY CẢM (${piiKinds.join(", ")}) TRƯỚC KHI DÁN VÀO AI`;
+
+    const desc = document.createElement("p");
+    desc.className = "vn-ai-shield-paste-desc";
+    desc.textContent =
+      "Phát hiện CCCD/SĐT/API Key trong clipboard. Theo Nghị định 13/2023/NĐ-CP, không nên dán trực tiếp vào LLM công cộng.";
+
+    const preview = document.createElement("pre");
+    preview.className = "vn-ai-shield-paste-preview";
+    preview.textContent = sanitizedText.slice(0, 220) + (sanitizedText.length > 220 ? "..." : "");
+
+    const actions = document.createElement("div");
+    actions.className = "vn-ai-shield-paste-actions";
+
+    const safePasteBtn = document.createElement("button");
+    safePasteBtn.className = "vn-ai-shield-btn-redact-paste";
+    safePasteBtn.textContent = "🛡️ 1-Click Dán Bản Đã Che PII (Nghị định 13)";
+    safePasteBtn.addEventListener("click", () => {
+      insertTextIntoTarget(targetEl, sanitizedText);
+      card.remove();
+    });
+
+    const cancelBtn = document.createElement("button");
+    cancelBtn.className = "vn-ai-shield-btn-dismiss";
+    cancelBtn.textContent = "Hủy dán";
+    cancelBtn.addEventListener("click", () => card.remove());
+
+    actions.appendChild(safePasteBtn);
+    actions.appendChild(cancelBtn);
+
+    card.appendChild(title);
+    card.appendChild(desc);
+    card.appendChild(preview);
+    card.appendChild(actions);
+
+    document.body.appendChild(card);
+  }
+
+  // 1. Tự động kiểm tra URL trang hiện tại (hoặc meta ai-shield-demo-url trên trang test-phishing-page.html)
+  const demoUrlMeta = document.querySelector('meta[name="ai-shield-demo-url"]');
+  const urlToCheck = demoUrlMeta?.getAttribute("content") || window.location.href;
+  if (/^https?:\/\//i.test(urlToCheck)) {
+    chrome.runtime.sendMessage({ type: "ANALYZE_URL", url: urlToCheck }, (resp) => {
       if (chrome.runtime.lastError || !resp?.ok || !resp.data) return;
       if (resp.data.riskScore >= 60 || resp.data.verdict === "DANGEROUS_PHISHING") {
         renderPhishingBanner(resp.data);
@@ -130,4 +237,37 @@
       renderSelectionToast(msg.selectionPreview || "", msg.result);
     }
   });
+
+  // 3. v2.0 AI Paste PII Guard trên ChatGPT, Claude, Gemini (và ô demo data-ai-paste-demo="true")
+  document.addEventListener(
+    "paste",
+    (event) => {
+      const target = event.target;
+      const host = window.location.hostname.toLowerCase();
+      const isAiHost = AI_CHAT_HOSTS.has(host);
+      const isDemoInput =
+        target instanceof Element && Boolean(target.closest('[data-ai-paste-demo="true"]'));
+
+      if (!isAiHost && !isDemoInput) return;
+
+      const pastedText = event.clipboardData?.getData("text/plain") || "";
+      if (!pastedText || !QUICK_PII_RE.test(pastedText)) return;
+
+      // Chặn dán thô ngay lập tức để không lộ PII lên LLM
+      event.preventDefault();
+      const fallback = localFallbackSanitizePii(pastedText);
+
+      chrome.runtime.sendMessage({ type: "INSPECT_PII", prompt: pastedText }, (resp) => {
+        if (!chrome.runtime.lastError && resp?.ok && resp.data?.sanitizedPrompt) {
+          const kinds = Array.isArray(resp.data.piiDetected) && resp.data.piiDetected.length > 0
+            ? resp.data.piiDetected.map((e) => e.kind)
+            : fallback.piiKinds;
+          renderPastePiiGuard(target, pastedText, resp.data.sanitizedPrompt, kinds);
+        } else {
+          renderPastePiiGuard(target, pastedText, fallback.sanitizedPrompt, fallback.piiKinds);
+        }
+      });
+    },
+    true,
+  );
 })();

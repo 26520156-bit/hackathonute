@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "VN AI Shield — Anti-Scam & PII Guard 2026",
-  "version": "1.0.0",
-  "description": "Bảo vệ thời gian thực chống Phishing ngân hàng VN/VNeID, quét tin nhắn lừa đảo bằng chuột phải và che dữ liệu cá nhân (PII) trước khi dán vào AI.",
+  "version": "2.0.0",
+  "description": "v2.0: Banner ĐỎ chống Phishing ngân hàng/VNeID, chuột phải quét tin nhắn lừa đảo và tự động chặn Paste lộ CCCD/SĐT/API Key trên ChatGPT, Claude, Gemini (Nghị định 13).",
   "permissions": [
     "activeTab",
     "tabs",

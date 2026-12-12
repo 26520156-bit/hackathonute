@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Thẻ meta mô phỏng tên miền Phishing để Chrome Extension v2.0 bật Banner ĐỎ ngay cả khi mở offline -->
+    <meta name="ai-shield-demo-url" content="https://vietcombank.login-verify.top/xacminh-otp" />
+    <title>[DEMO PHISHING] Cổng Xác Minh Ngân Hàng Giả Mạo — Trình Diễn Chrome Extension v2.0</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 90px 20px 40px;
+        background: #0f172a;
+        color: #f8fafc;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      .wrap {
+        max-width: 920px;
+        margin: 0 auto;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+      }
+      @media (max-width: 780px) { .wrap { grid-template-columns: 1fr; } }
+      .box {
+        background: #111827;
+        border: 1px solid #1f2937;
+        border-radius: 14px;
+        padding: 18px;
+      }
+      h1 { margin: 0 0 8px; font-size: 19px; color: #f87171; }
+      h2 { margin: 0 0 8px; font-size: 15px; color: #93c5fd; }
+      p { font-size: 13px; color: #cbd5e1; line-height: 1.5; }
+      input, textarea {
+        width: 100%;
+        box-sizing: border-box;
+        margin-top: 8px;
+        padding: 10px;
+        border-radius: 8px;
+        border: 1px solid #334155;
+        background: #020617;
+        color: #f8fafc;
+      }
+      .scam-sample {
+        background: #1e293b;
+        border-left: 3px solid #f59e0b;
+        padding: 10px 12px;
+        border-radius: 8px;
+        font-size: 13px;
+        color: #fef3c7;
+        margin-bottom: 10px;
+      }
+      .copy-sample {
+        font-family: ui-monospace, SFMono-Regular, monospace;
+        font-size: 12px;
+        background: #020617;
+        padding: 8px;
+        border-radius: 6px;
+        color: #86efac;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <!-- 1. Mock Phishing Login Form -->
+      <div class="box">
+        <h1>⚠️ TRANG MÔ PHỎNG PHISHING (CHỈ DÙNG TRÌNH DIỄN)</h1>
+        <p>
+          URL mô phỏng: <code>https://vietcombank.login-verify.top/xacminh-otp</code>.<br />
+          Khi cài Extension <strong>VN AI Shield v2.0</strong>, thanh <strong>Banner ĐỎ Anti-Phishing</strong> sẽ tự động bật ngay đầu trang!
+        </p>
+        <input placeholder="Tên đăng nhập (Mô phỏng - Không nhập thông tin thật)" />
+        <input placeholder="Mật khẩu / Mã OTP (Mô phỏng)" />
+      </div>
+
+      <!-- 2. Right-Click Scam Scan Demo -->
+      <div class="box">
+        <h2>2. Thử tính năng Chuột phải: "AI Shield: Quét Lừa Đảo"</h2>
+        <p>Bôi đen đoạn tin nhắn bên dưới -> Chuột phải -> chọn <strong>AI Shield: Quét Lừa Đảo</strong>:</p>
+        <div class="scam-sample">
+          Tôi là cán bộ điều tra Bộ Công An. Anh liên quan đường dây rửa tiền và có lệnh bắt tạm giam. Giữ bí mật tuyệt đối, trong vòng 10 phút tải VNeID.apk tại https://vneid.login-verify.top/update.apk và chuyển tiền vào tài khoản tạm giữ!
+        </div>
+      </div>
+
+      <!-- 3. AI Paste PII Guard Demo -->
+      <div class="box" style="grid-column: 1 / -1;">
+        <h2>3. Thử tính năng v2.0: Chặn Paste lộ CCCD / SĐT / API Key vào AI</h2>
+        <p>Sao chép dòng dữ liệu mẫu dưới đây rồi nhấn <strong>Ctrl+V</strong> vào ô chat AI mô phỏng (hoặc trên <code>chatgpt.com</code>, <code>claude.ai</code>, <code>gemini.google.com</code>):</p>
+        <div class="copy-sample">
+          Khách hàng Nguyễn Văn A, CCCD 079201009988, SĐT 0987654321, khóa API sk-proj-99887766554433221100AABB cần tóm tắt hợp đồng.
+        </div>
+        <textarea
+          data-ai-paste-demo="true"
+          rows="3"
+          placeholder="Nhấn Ctrl+V vào đây để kích hoạt thẻ nổi 1-Click Dán Bản Đã Che PII (Nghị định 13)..."
+        ></textarea>
+      </div>
+    </div>
+  </body>
+</html>
