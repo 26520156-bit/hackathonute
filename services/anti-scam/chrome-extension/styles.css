@@ -1,0 +1,248 @@
+/* === Content Script: Full-Width Red Anti-Phishing Banner === */
+.vn-ai-shield-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 20px;
+  background: linear-gradient(90deg, #991b1b 0%, #dc2626 55%, #b91c1c 100%);
+  color: #ffffff;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  border-bottom: 2px solid #fecaca;
+}
+
+.vn-ai-shield-banner-body strong {
+  display: block;
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+
+.vn-ai-shield-banner-body p {
+  margin: 0;
+  font-size: 13px;
+  color: #fee2e2;
+}
+
+.vn-ai-shield-banner-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.vn-ai-shield-btn-safe {
+  background: #ffffff;
+  color: #991b1b;
+  border: none;
+  border-radius: 6px;
+  padding: 8px 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.vn-ai-shield-btn-dismiss {
+  background: transparent;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 6px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+/* === Content Script: Floating Right-Corner Selection Scan Card === */
+.vn-ai-shield-toast {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  width: 360px;
+  max-width: calc(100vw - 36px);
+  z-index: 2147483646;
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: #0f172a;
+  color: #f8fafc;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  border: 2px solid #334155;
+}
+
+.vn-ai-shield-toast.danger { border-color: #ef4444; }
+.vn-ai-shield-toast.warn { border-color: #f59e0b; }
+.vn-ai-shield-toast.safe { border-color: #22c55e; }
+
+.vn-ai-shield-toast-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.vn-ai-shield-badge {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.vn-ai-shield-toast-close {
+  background: transparent;
+  border: none;
+  color: #cbd5e1;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.vn-ai-shield-toast-meta {
+  font-size: 12px;
+  color: #94a3b8;
+  margin-bottom: 8px;
+}
+
+.vn-ai-shield-toast-quote {
+  font-size: 12px;
+  font-style: italic;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 6px 8px;
+  border-radius: 6px;
+  margin-bottom: 8px;
+}
+
+.vn-ai-shield-toast-flags {
+  margin: 0 0 8px 18px;
+  padding: 0;
+  font-size: 12px;
+  color: #fca5a5;
+}
+
+.vn-ai-shield-toast-advice {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #fde68a;
+}
+
+/* === Popup UI === */
+.popup-body {
+  width: 380px;
+  margin: 0;
+  padding: 12px;
+  background: #0b1120;
+  color: #f1f5f9;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.popup-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.popup-header h1 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.subtitle {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.pill {
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.pill-safe { background: #14532d; color: #86efac; }
+.pill-warn { background: #78350f; color: #fde68a; }
+.pill-neutral { background: #1e293b; color: #cbd5e1; }
+
+.card {
+  background: #111827;
+  border: 1px solid #1f2937;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.card h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: #93c5fd;
+}
+
+.mono-box {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 11px;
+  color: #cbd5e1;
+  word-break: break-all;
+  margin-bottom: 6px;
+}
+
+textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 6px;
+  border: 1px solid #334155;
+  background: #0f172a;
+  color: #f8fafc;
+  padding: 8px;
+  font-size: 12px;
+  resize: vertical;
+}
+
+.btn-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.btn-primary, .btn-secondary, .btn-danger {
+  border: none;
+  border-radius: 6px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-primary { background: #2563eb; color: #ffffff; flex: 1; }
+.btn-secondary { background: #334155; color: #f8fafc; }
+.btn-danger { background: #dc2626; color: #ffffff; width: 100%; margin-top: 8px; }
+
+.result-box {
+  font-size: 12px;
+  white-space: pre-line;
+  padding: 8px;
+  border-radius: 6px;
+  background: #1e293b;
+  margin-top: 6px;
+}
+
+.box-danger { background: #450a0a; border: 1px solid #ef4444; color: #fecaca; }
+.box-warn { background: #451a03; border: 1px solid #f59e0b; color: #fde68a; }
+.box-safe { background: #052e16; border: 1px solid #22c55e; color: #bbf7d0; }
+
+.hint-text {
+  font-size: 11.5px;
+  color: #93c5fd;
+  margin-top: 6px;
+}
+
+.clean-output {
+  margin: 6px 0 0;
+  padding: 8px;
+  background: #020617;
+  border: 1px solid #1e3a8a;
+  border-radius: 6px;
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: #a7f3d0;
+}

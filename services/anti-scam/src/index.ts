@@ -48,6 +48,17 @@ import {
   broadcastBlockedScamEvent,
   getSseClientCount,
 } from "./advanced/scam-sse-stream.js";
+import {
+  type DeepReceiptAnalyzeRequest,
+  type DeepReceiptAnalyzeResponse,
+  analyzeReceiptDeepTemplate,
+} from "./heavy-lab/vn-bank-receipt-templates.js";
+import {
+  type GraphInvestigateRequest,
+  type GraphInvestigateResponse,
+  investigateScamGraph,
+  listScamGraphCampaigns,
+} from "./heavy-lab/scam-knowledge-graph.js";
 
 /**
  * MÁY 3 (QUÂN) — ANTI-SCAM SERVICE (Port 4002)
@@ -145,10 +156,13 @@ const server = createServer(async (req, res) => {
           "POST /api/v1/scam/analyze-message",
           "POST /api/v1/scam/analyze-url",
           "POST /api/v1/scam/analyze-receipt",
+          "POST /api/v1/scam/analyze-receipt-deep",
           "POST /api/v1/scam/inspect-vietqr",
           "POST /api/v1/scam/analyze-deepfake-call",
           "POST /api/v1/scam/analyze-apk",
           "POST /api/v1/scam/format-bot-reply",
+          "POST /api/v1/scam/graph/investigate",
+          "GET /api/v1/scam/graph/campaigns",
           "GET /api/v1/scam/stream",
           "GET /api/v1/scam/metrics",
           "GET /api/v1/scam/demo-scenarios",
@@ -602,6 +616,128 @@ const server = createServer(async (req, res) => {
       const body = parseJsonBody<BotAlertFormatRequest>(rawBody);
       const data: BotAlertFormatResponse = formatBotAlert(body);
       sendJson<BotAlertFormatResponse>(200, {
+        success: true,
+        data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs: Math.round(performance.now() - started),
+          engine: "deterministic-rules-fallback",
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 10. POST /api/v1/scam/analyze-receipt-deep (12-Bank Receipt Template + Pixel ELA)
+    if (req.method === "POST" && pathname === "/api/v1/scam/analyze-receipt-deep") {
+      const body = parseJsonBody<DeepReceiptAnalyzeRequest>(rawBody);
+      const result = await analyzeReceiptDeepTemplate({
+        ...body,
+        fileName: body.fileName ?? "receipt.jpg",
+        mimeType: body.mimeType ?? "image/jpeg",
+        imageBase64: body.imageBase64 ?? "",
+      });
+      const latencyMs = Math.round(performance.now() - started);
+      const blocked = result.data.verdict === "HIGH_FORGERY_RISK";
+      const protectedAmt = body.claimedAmountVnd ?? result.data.ocrExtracted.amountVnd ?? 15_000_000;
+      const auditHash = recordAudit("RECEIPT_DEEP_TEMPLATE_ANALYZED", {
+        verdict: result.data.verdict,
+        suspicionScore: result.data.suspicionScore,
+        bankId: result.data.matchedBankTemplate?.bankId ?? "unknown",
+        deviationsCount: result.data.templateDeviations.length,
+        exifStripped: result.data.exifStrippedDetected,
+      });
+      recordScamTelemetry({
+        endpoint: pathname,
+        category: blocked ? "FAKE_RECEIPT_FORGERY" : "NONE",
+        blocked,
+        latencyMs,
+        protectedAmountVnd: protectedAmt,
+      });
+      if (blocked) {
+        broadcastBlockedScamEvent({
+          endpoint: pathname,
+          category: "FAKE_RECEIPT_FORGERY",
+          verdict: result.data.verdict,
+          riskScore: result.data.suspicionScore,
+          riskLevel: result.data.riskLevel,
+          summary:
+            result.data.templateDeviations[0]?.explanation ??
+            result.data.forensicSignals[0] ??
+            "Chặn biên lai giả sai lệch khuôn mẫu ngân hàng VN.",
+          protectedAmountVnd: protectedAmt,
+          latencyMs,
+        });
+      }
+
+      sendJson<DeepReceiptAnalyzeResponse>(200, {
+        success: true,
+        data: result.data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs,
+          engine: result.engine,
+          auditHash,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 11. POST /api/v1/scam/graph/investigate (BFS Multi-Hop & Mule Ring Risk Propagation)
+    if (req.method === "POST" && pathname === "/api/v1/scam/graph/investigate") {
+      const body = parseJsonBody<GraphInvestigateRequest>(rawBody);
+      const data: GraphInvestigateResponse = investigateScamGraph({
+        query: typeof body.query === "string" ? body.query : "",
+        maxHops: body.maxHops,
+      });
+      const latencyMs = Math.round(performance.now() - started);
+      const blocked = data.verdict === "BLOCK";
+      const auditHash = recordAudit("SCAM_GRAPH_INVESTIGATED", {
+        matchedSeed: data.matchedSeedNodeId ?? "none",
+        nodesFound: data.nodes.length,
+        propagatedRiskScore: data.propagatedRiskScore,
+      });
+      recordScamTelemetry({
+        endpoint: pathname,
+        category: blocked ? "MULE_SMURFING" : "NONE",
+        blocked,
+        latencyMs,
+      });
+      if (blocked) {
+        broadcastBlockedScamEvent({
+          endpoint: pathname,
+          category: "MULE_SMURFING",
+          verdict: data.verdict,
+          riskScore: data.propagatedRiskScore,
+          riskLevel: data.riskLevel,
+          summary: data.investigationNotes[0] ?? `Phát hiện cụm mạng lưới Mule liên đới '${data.query}'.`,
+          protectedAmountVnd: 25_000_000,
+          latencyMs,
+        });
+      }
+
+      sendJson<GraphInvestigateResponse>(200, {
+        success: true,
+        data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs,
+          engine: "deterministic-rules-fallback",
+          auditHash,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 12. GET /api/v1/scam/graph/campaigns
+    if (req.method === "GET" && pathname === "/api/v1/scam/graph/campaigns") {
+      const data = listScamGraphCampaigns();
+      sendJson(200, {
         success: true,
         data,
         meta: {
