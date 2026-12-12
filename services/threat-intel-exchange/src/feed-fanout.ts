@@ -11,6 +11,7 @@ import {
   type IndicatorView,
   type ThreatExchangeStore,
 } from "./quorum-engine.js";
+import { decorateStixWithVnRetentionPolicy } from "./legal-retention-policy.js";
 
 /**
  * MÁY 3 (QUÂN) — NATIONAL THREAT INTEL EXCHANGE (:4007)
@@ -441,12 +442,14 @@ export function exportExchangeFeed(
       type: "bundle",
       id: deterministicUuid("bundle", `exchange-export:${items.length}:${options?.collectionId ?? "all"}`),
       spec_version: "2.1",
-      objects: items.map((i) => ({
-        ...i.stix,
-        x_consensus_status: i.status,
-        x_effective_score: i.effectiveDecayedScore,
-        x_unique_orgs: i.uniqueOrgCount,
-      })),
+      objects: items.map((i) =>
+        decorateStixWithVnRetentionPolicy({
+          ...i.stix,
+          x_consensus_status: i.status,
+          x_effective_score: i.effectiveDecayedScore,
+          x_unique_orgs: i.uniqueOrgCount,
+        }),
+      ),
     };
     return {
       contentType: "application/stix+json;version=2.1",
@@ -688,6 +691,9 @@ export function buildExchangeOpenApiSpec(port: number): Record<string, unknown> 
       },
       "/metrics": {
         get: { summary: "Prometheus Text Exposition metrics", responses: { "200": { description: "Prometheus metrics" } } },
+      },
+      "/api/v1/taxii/legal-compliance-status": {
+        get: { summary: "Public Law 91/2025 (ND13) PII Scrubber, VN_LOCALIZATION_ND53 & 72h Dispute SLA status", responses: { "200": { description: "Compliance status" } } },
       },
       "/health": {
         get: { summary: "Service healthcheck", responses: { "200": { description: "Healthy status" } } },

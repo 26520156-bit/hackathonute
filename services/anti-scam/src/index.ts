@@ -134,6 +134,16 @@ import {
   type CccdVerifyRequest,
   verifyCccdMathLogic,
 } from "../forensics-v2/cccd-math-validator.js";
+import {
+  type BrandHomoglyphInspectResult,
+  inspectVnBrand55Homoglyph,
+} from "../v3-killchain/vn-brand-homoglyph-50.js";
+import {
+  type MultimodalKillChainRequest,
+  type MultimodalKillChainResponse,
+  buildM3LegalSelfCheckReport,
+  correlateMultimodalKillChain,
+} from "../v3-killchain/multimodal-chain-correlator.js";
 
 /**
  * MÁY 3 (QUÂN) — ANTI-SCAM SERVICE (Port 4002)
@@ -163,7 +173,8 @@ function isUploadPath(pathname: string): boolean {
     pathname === "/api/v1/scam/analyze-receipt-deep" ||
     pathname === "/api/v1/scam/omega/binary-forensics" ||
     pathname === "/api/v1/scam/prod/analyze-audio-wav" ||
-    pathname === "/api/v1/scam/v2/analyze-pdf-document"
+    pathname === "/api/v1/scam/v2/analyze-pdf-document" ||
+    pathname === "/api/v1/scam/v3/correlate-killchain"
   );
 }
 
@@ -287,6 +298,9 @@ const server = createServer(async (req, res) => {
           "POST /api/v1/scam/prod/verify-ecommerce",
           "POST /api/v1/scam/v2/analyze-pdf-document",
           "POST /api/v1/scam/v2/verify-cccd-logic",
+          "POST /api/v1/scam/v3/correlate-killchain",
+          "POST /api/v1/scam/v3/inspect-brand-55",
+          "POST /api/v1/scam/v3/legal-selfcheck",
           "GET /openapi.json",
           "GET /docs",
           "GET /metrics",
@@ -1522,6 +1536,93 @@ const server = createServer(async (req, res) => {
           latencyMs,
           engine: "deterministic-rules-fallback",
           auditHash,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 26. POST /api/v1/scam/v3/correlate-killchain (Multimodal 5-Stage Kill-Chain Correlator + BLHS Evidence Bundle)
+    if (req.method === "POST" && pathname === "/api/v1/scam/v3/correlate-killchain") {
+      const body = parseJsonBody<MultimodalKillChainRequest>(rawBody);
+      const data: MultimodalKillChainResponse = correlateMultimodalKillChain(body);
+      const latencyMs = Math.round(performance.now() - started);
+      const blocked = data.verdict === "CRITICAL_MULTIMODAL_KILLCHAIN";
+      const auditHash = recordAudit("V3_MULTIMODAL_KILLCHAIN", {
+        verdict: data.verdict,
+        killChainScore: data.killChainScore,
+        stagesTriggered: data.stagesTriggeredCount,
+        bundleId: data.evidenceBundle.bundleId,
+      });
+      trackTelemetry({
+        endpoint: pathname,
+        category: blocked ? "POLICE_GOV_IMPERSONATION" : "NONE",
+        blocked,
+        latencyMs,
+        protectedAmountVnd: body.lossAmountVnd ?? (blocked ? 50_000_000 : null),
+      });
+      sendJson<MultimodalKillChainResponse>(200, {
+        success: true,
+        data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs,
+          engine: "deterministic-rules-fallback",
+          auditHash,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 27. POST /api/v1/scam/v3/inspect-brand-55 (57-Brand & Gov Portal Homoglyph Matrix)
+    if (req.method === "POST" && pathname === "/api/v1/scam/v3/inspect-brand-55") {
+      const body = parseJsonBody<{ urlOrDomain?: string }>(rawBody);
+      const data: BrandHomoglyphInspectResult = inspectVnBrand55Homoglyph(
+        typeof body.urlOrDomain === "string" ? body.urlOrDomain : "",
+      );
+      const latencyMs = Math.round(performance.now() - started);
+      const blocked = data.verdict === "CRITICAL_BRAND_SPOOFING";
+      const auditHash = recordAudit("V3_BRAND_55_HOMOGLYPH", {
+        verdict: data.verdict,
+        riskScore: data.riskScore,
+        official: data.isOfficialVerified,
+        matchedBrand: data.matchedBrand ?? "none",
+      });
+      trackTelemetry({
+        endpoint: pathname,
+        category: blocked ? "PHISHING_TYPOSQUATTING" : "NONE",
+        blocked,
+        latencyMs,
+      });
+      sendJson<BrandHomoglyphInspectResult>(200, {
+        success: true,
+        data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs,
+          engine: "deterministic-rules-fallback",
+          auditHash,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 28. POST /api/v1/scam/v3/legal-selfcheck (M3 Legal Compliance Self-Audit vs vn-law-check 2026)
+    if (req.method === "POST" && pathname === "/api/v1/scam/v3/legal-selfcheck") {
+      const data = buildM3LegalSelfCheckReport();
+      const latencyMs = Math.round(performance.now() - started);
+      sendJson(200, {
+        success: true,
+        data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs,
+          engine: "deterministic-rules-fallback",
           timestamp: new Date().toISOString(),
         },
       });

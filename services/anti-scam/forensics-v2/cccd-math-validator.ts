@@ -1,8 +1,9 @@
 /**
  * MÁY 3 (QUÂN) — FORENSICS V2 (/services/anti-scam/forensics-v2/)
- * Bộ Kiểm Định Cấu Trúc Toán Học CCCD 12 Số 63 Tỉnh Thành Việt Nam (Thông tư 07/2016 & 59/2021/TT-BCA).
- * TUÂN THỦ TUYỆT ĐỐI NGHỊ ĐỊNH 13/2023/NĐ-CP (ZERO-STORAGE):
- * - Tuyệt đối KHÔNG lưu trữ số CCCD thô xuống bộ nhớ RAM kéo dài, log hay ổ đĩa.
+ * Bộ Kiểm Định Cấu Trúc Toán Học Số Định Danh Cá Nhân / CCCD 12 Số 63 Tỉnh Thành Việt Nam
+ * theo Luật Căn cước số 26/2023/QH15 (hiệu lực 01/07/2024) & Nghị định 70/2024/NĐ-CP.
+ * TUÂN THỦ TUYỆT ĐỐI LUẬT BẢO VỆ DỮ LIỆU CÁ NHÂN 91/2025/QH15 & NĐ 356/2025/NĐ-CP (kế thừa NĐ 13/2023 — ZERO-STORAGE):
+ * - Tuyệt đối KHÔNG lưu trữ số định danh/CCCD thô xuống bộ nhớ RAM kéo dài, log hay ổ đĩa.
  * - Mọi đầu ra CHỈ trả về phiên bản đã che mờ (vd: 079******123) cùng kết quả kiểm định toán học.
  */
 
@@ -46,6 +47,7 @@ export interface CccdMathValidationResult {
     zeroStorageEnforced: true;
     rawInputPersisted: false;
     maskedFormat: "PPP******SSS";
+    activeLegalBasis: "Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15, NĐ 356/2025/NĐ-CP (thay NĐ 13/2023) & Luật Căn cước 26/2023/QH15, NĐ 70/2024/NĐ-CP";
   };
   processingMs: number;
 }
@@ -257,6 +259,7 @@ export function verifyCccdMathLogic(req: CccdVerifyRequest): CccdMathValidationR
         zeroStorageEnforced: true,
         rawInputPersisted: false,
         maskedFormat: "PPP******SSS",
+        activeLegalBasis: "Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15, NĐ 356/2025/NĐ-CP (thay NĐ 13/2023) & Luật Căn cước 26/2023/QH15, NĐ 70/2024/NĐ-CP",
       },
       processingMs: Number((performance.now() - startedAt).toFixed(2)),
     };
@@ -450,6 +453,7 @@ export function verifyCccdMathLogic(req: CccdVerifyRequest): CccdMathValidationR
       zeroStorageEnforced: true,
       rawInputPersisted: false,
       maskedFormat: "PPP******SSS",
+      activeLegalBasis: "Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15, NĐ 356/2025/NĐ-CP (thay NĐ 13/2023) & Luật Căn cước 26/2023/QH15, NĐ 70/2024/NĐ-CP",
     },
     processingMs: Number((performance.now() - startedAt).toFixed(2)),
   };

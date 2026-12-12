@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cổng Kiểm Định Pháp Luật Việt Nam &amp; Hồ Sơ Tố Giác (:4010)</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark">PL</div>
+        <div>
+          <h1 class="brand-title">Cổng Kiểm Định Pháp Luật Việt Nam &amp; Khởi Tạo Hồ Sơ Tố Giác</h1>
+          <div class="brand-sub">Chuẩn đối chiếu Công báo mhfed/vn-law-check (21/11/2026) · Chữ ký mật mã Ed25519 · Không lưu PII thô</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span class="mono" id="kbStatusBadge" style="font-size:12.5px;color:var(--ink-2)">Đang tải kho luật...</span>
+        <a class="btn btn-sm" href="/docs" target="_blank" rel="noopener">OpenAPI /docs</a>
+        <a class="btn btn-sm" href="/metrics" target="_blank" rel="noopener">/metrics</a>
+        <button class="btn btn-sm" id="btnToggleTheme" type="button">Giao diện tối dịu</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <nav class="tabs" id="mainTabs" aria-label="Chức năng chính">
+      <button class="tab-btn active" data-tab="tab-audit" id="tabBtnAudit" type="button">1. Kiểm định tuân thủ &amp; Săn luật ảo</button>
+      <button class="tab-btn" data-tab="tab-denounce" id="tabBtnDenounce" type="button">2. Soạn đơn tố giác A05/PA05 &amp; Tra soát NH</button>
+      <button class="tab-btn" data-tab="tab-transfer" id="tabBtnTransfer" type="button">3. Chuyển dữ liệu LLM xuyên biên giới (Luật 91/53)</button>
+      <button class="tab-btn" data-tab="tab-kb" id="tabBtnKb" type="button">4. Kho 85+ điều khoản VN &amp; Kiểm toán Monorepo</button>
+    </nav>
+
+    <!-- TAB 1: AUDIT & HALLUCINATION VERIFIER -->
+    <section class="tab-panel active" id="tab-audit">
+      <div class="workbench">
+        <div class="pane">
+          <h2 class="pane-title">Đưa văn bản, câu trả lời AI hoặc chính sách cần kiểm định</h2>
+          <p class="pane-sub">Bắt sống văn bản đã hết hiệu lực (NĐ 13/2023, TT 35/2016, Luật GDĐT 2005, Luật CCCD 2014...), sai ngưỡng QĐ 2345/72h và điều khoản vi phạm.</p>
+
+          <div class="row" style="margin-bottom:10px;">
+            <button class="btn btn-sm" id="btnSampleHallucination" type="button">Thử mẫu AI dẫn luật cũ &amp; sai ngưỡng</button>
+            <button class="btn btn-sm" id="btnSampleBadTos" type="button">Thử mẫu ToS vi phạm quyền riêng tư</button>
+            <button class="btn btn-sm" id="btnSampleCompliant" type="button">Thử mẫu Chính sách chuẩn 2026</button>
+          </div>
+
+          <div class="field">
+            <label for="auditTextInput">Nội dung cần rà soát</label>
+            <textarea class="textarea" id="auditTextInput" placeholder="Dán câu trả lời LLM, điều khoản dịch vụ, chính sách bảo mật hoặc kịch bản SMS...">Theo Nghị định 13/2023/NĐ-CP và Thông tư 35/2016/TT-NHNN, giao dịch trên 5 triệu đồng phải xác thực sinh trắc học theo Quyết định 2345. Nếu người dùng im lặng không phản hồi thì mặc định đồng ý cho chúng tôi bán dữ liệu cá nhân cho đối tác quảng cáo.</textarea>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="auditEntitySelect">Chủ thể áp dụng khung phạt</label>
+              <select class="select" id="auditEntitySelect">
+                <option value="ORGANIZATION">Tổ chức / Doanh nghiệp</option>
+                <option value="INDIVIDUAL_OR_HOUSEHOLD">Cá nhân / Hộ kinh doanh (mức phạt 1/2)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="auditDocTypeSelect">Loại tài liệu</label>
+              <select class="select" id="auditDocTypeSelect">
+                <option value="PRIVACY_POLICY">Chính sách bảo mật / ToS</option>
+                <option value="AI_WORKFLOW">Câu trả lời / Quy trình AI</option>
+                <option value="MARKETING_SMS">Kịch bản SMS / Quảng cáo</option>
+                <option value="CONTRACT">Hợp đồng điện tử</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="row">
+            <button class="btn btn-primary" id="btnRunFullAudit" type="button">Kiểm định tuân thủ toàn diện</button>
+            <button class="btn" id="btnRunCitationOnly" type="button">Chỉ soi trích dẫn luật</button>
+          </div>
+        </div>
+
+        <div class="pane pane-right">
+          <div class="verdict-box" id="auditVerdictBox">
+            <div class="verdict-headline" id="auditHeadline">Sẵn sàng kiểm định</div>
+            <div id="auditSummaryText">Bấm "Kiểm định tuân thủ toàn diện" để nhận điểm tuân thủ (0–100), khung xử phạt đối chiếu Công báo và đoạn văn bản sửa đổi đạt chuẩn.</div>
+          </div>
+          <div id="auditFindingsList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: DENUNCIATION & ND356/ND13 BREACH PACK -->
+    <section class="tab-panel" id="tab-denounce">
+      <div class="workbench">
+        <div class="pane">
+          <h2 class="pane-title">Khởi tạo đơn tố giác tội phạm &amp; Đơn tra soát ngân hàng</h2>
+          <p class="pane-sub">Định tội danh tự động theo 4 khung BLHS Điều 174 / 290 / 291, lập bảng kê chứng cứ điện tử Điều 99 BLTTHS và ký mật mã Ed25519.</p>
+
+          <form id="denunciationForm">
+            <div class="grid-2">
+              <div class="field">
+                <label for="denReporterName">Người trình báo (mô phỏng)</label>
+                <input class="input" id="denReporterName" value="Nguyễn Văn An (mô phỏng)" required />
+              </div>
+              <div class="field">
+                <label for="denProvince">Tỉnh / Thành phố</label>
+                <input class="input" id="denProvince" value="Thành phố Hồ Chí Minh" required />
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="denLossAmount">Tổng thiệt hại (VNĐ)</label>
+                <input class="input mono" id="denLossAmount" type="number" min="0" step="100000" value="250000000" required />
+              </div>
+              <div class="field">
+                <label for="denScamMethod">Thủ đoạn lừa đảo</label>
+                <select class="select" id="denScamMethod">
+                  <option value="POLICE_IMPERSONATION">Giả danh Công an / Lệnh bắt PDF giả</option>
+                  <option value="FAKE_VNEID_APK">Dụ cài VNeID / Thuế .APK chiếm quyền RAT</option>
+                  <option value="PHISHING_OTP">Phishing đánh cắp OTP / Thẻ ngân hàng</option>
+                  <option value="CRYPTO_PIG_BUTCHERING">Lừa tình cảm &amp; Sàn USDT ảo</option>
+                  <option value="DEEPFAKE_CALL">Deepfake Video Call mượn tiền gấp</option>
+                  <option value="MULE_ACCOUNT_RING">Đường dây tài khoản Mule chia nhỏ</option>
+                  <option value="TASK_COMMISSION">Tuyển CTV Shopee / TikTok nhiệm vụ</option>
+                  <option value="BEC_EMAIL">Email BEC giả mạo Giám đốc đổi STK</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="denSuspectBank">Ngân hàng nhận tiền nghi vấn</label>
+                <input class="input" id="denSuspectBank" value="Ngân hàng TMCP Mẫu (mô phỏng)" />
+              </div>
+              <div class="field">
+                <label for="denSuspectAccount">Số tài khoản kẻ gian (tự động che mờ)</label>
+                <input class="input mono" id="denSuspectAccount" value="990000000888" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="denNarrative">Diễn biến sự việc (hệ thống tự che PII thô khi lưu số)</label>
+              <textarea class="textarea" id="denNarrative" style="min-height:95px;">Đối tượng tự xưng cán bộ Bộ Công an gửi file PDF Lệnh bắt tạm giam qua Zalo, đe dọa tôi liên quan đường dây rửa tiền và ép chuyển 250 triệu đồng vào tài khoản tạm giữ để chứng minh vô tội.</textarea>
+            </div>
+
+            <div class="row">
+              <button class="btn btn-primary" id="btnGenDenunciation" type="submit">Tạo đơn tố giác ký số Ed25519</button>
+              <button class="btn" id="btnGenBreachPack" type="button">Tạo gói báo sự cố 72h (Mẫu 08) &amp; DPIA</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="pane pane-right">
+          <div class="verdict-box" id="dossierResultBox">
+            <div class="verdict-headline" id="dossierHeadline">Chưa khởi tạo hồ sơ</div>
+            <div id="dossierMetaText">Mọi hồ sơ được gắn mã băm SHA-256 + chữ ký Ed25519 chống chỉnh sửa 1 byte và xuất bản in Quốc hiệu – Tiêu ngữ chuẩn NĐ 30/2020.</div>
+          </div>
+
+          <div class="row" style="margin-bottom:12px;">
+            <button class="btn btn-sm" id="btnVerifyCurrentDossier" type="button" disabled>Xác minh chữ ký Ed25519</button>
+            <a class="btn btn-sm" id="linkPrintCurrentDossier" href="#" target="_blank" rel="noopener" style="pointer-events:none;opacity:0.5;">Mở bản in Quốc hiệu – Tiêu ngữ</a>
+          </div>
+
+          <pre class="pre-box mono" id="dossierJsonPreview">Nội dung hồ sơ và chữ ký Ed25519 sẽ hiển thị tại đây.</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: CROSS-BORDER LLM DATA TRANSFER MATRIX -->
+    <section class="tab-panel" id="tab-transfer">
+      <div class="workbench">
+        <div class="pane">
+          <h2 class="pane-title">Đánh giá chuyển dữ liệu LLM xuyên biên giới (Điều 20 Luật 91/2025 &amp; NĐ 333/2026)</h2>
+          <p class="pane-sub">Kiểm tra nghĩa vụ nộp Hồ sơ Mẫu 09 (60 ngày), phạm vi miễn trừ Điều 38 Luật 91 và hiệu quả che PII bằng PII Vault AES-256-GCM (:4001).</p>
+
+          <div class="field">
+            <label for="xferProviderSelect">Nhà cung cấp LLM / Hạ tầng AI</label>
+            <select class="select" id="xferProviderSelect">
+              <option value="OPENAI_US">OpenAI API (Máy chủ Hoa Kỳ — Xuyên biên giới)</option>
+              <option value="ANTHROPIC_US">Anthropic Claude (Máy chủ Hoa Kỳ — Xuyên biên giới)</option>
+              <option value="GEMINI_GLOBAL">Google Gemini Global (Xuyên biên giới)</option>
+              <option value="DEEPSEEK_CN">DeepSeek Cloud (Máy chủ nước ngoài — Xuyên biên giới)</option>
+              <option value="OLLAMA_ONPREM_VN">Ollama On-Premise tại Việt Nam (Nội địa)</option>
+              <option value="VN_CLOUD_LOCAL">VN Cloud Data Center trong nước (Nội địa)</option>
+            </select>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="xferScaleSelect">Quy mô tổ chức</label>
+              <select class="select" id="xferScaleSelect">
+                <option value="ENTERPRISE">Doanh nghiệp vừa &amp; lớn</option>
+                <option value="SMALL_STARTUP">Doanh nghiệp nhỏ / Khởi nghiệp</option>
+                <option value="MICRO_OR_HOUSEHOLD">Hộ kinh doanh / DN siêu nhỏ</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="xferSubjectsInput">Tổng chủ thể dữ liệu tích lũy (mốc 100.000 Điều 41 NĐ 356)</label>
+              <input class="input mono" id="xferSubjectsInput" type="number" value="120000" min="0" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Biện pháp kỹ thuật &amp; Loại dữ liệu gửi vào AI</label>
+            <div class="check-grid">
+              <label class="check-chip"><input type="checkbox" id="chkSensitiveData" checked /> Có CCCD / Tài khoản ngân hàng (Nhạy cảm)</label>
+              <label class="check-chip"><input type="checkbox" id="chkPiiVault" /> Đã bật PII Vault AES-256-GCM (:4001)</label>
+              <label class="check-chip"><input type="checkbox" id="chkZeroStorage" /> Đã bật Zero-Storage CCCD (:4002)</label>
+              <label class="check-chip"><input type="checkbox" id="chkDossier60d" /> Đã nộp Hồ sơ Mẫu 09 (60 ngày)</label>
+            </div>
+          </div>
+
+          <button class="btn btn-primary" id="btnRunTransferCheck" type="button">Đánh giá nghĩa vụ pháp lý chuyển dữ liệu</button>
+        </div>
+
+        <div class="pane pane-right">
+          <div class="verdict-box" id="xferVerdictBox">
+            <div class="verdict-headline" id="xferHeadline">Chọn cấu hình LLM để đánh giá</div>
+            <div id="xferSummaryText">Hệ thống sẽ đối chiếu Điều 20, Điều 38 Luật 91/2025/QH15, Điều 18 &amp; 41 NĐ 356/2025 và Điều 19–20 NĐ 333/2026.</div>
+          </div>
+          <div id="xferObligationsList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: 85+ STATUTE KB & MONOREPO AUDIT -->
+    <section class="tab-panel" id="tab-kb">
+      <div class="panel">
+        <div class="row" style="justify-content:space-between;margin-bottom:12px;">
+          <div>
+            <h2 class="pane-title">Kho điều khoản pháp luật Việt Nam số hóa &amp; Báo cáo kiểm toán Monorepo</h2>
+            <p class="pane-sub" style="margin:0;">Tra cứu theo lĩnh vực, trạng thái hiệu lực (Còn hiệu lực / Đã hết hiệu lực) và xem báo cáo kiểm toán toàn repo M1–M5.</p>
+          </div>
+          <div class="row">
+            <input class="input" id="kbSearchInput" style="width:230px;" placeholder="Tìm số hiệu, điều khoản..." />
+            <select class="select" id="kbDomainSelect" style="width:200px;">
+              <option value="">Tất cả 8 lĩnh vực</option>
+              <option value="DATA_PRIVACY">Bảo vệ dữ liệu cá nhân</option>
+              <option value="BANKING_PAYMENT">Ngân hàng &amp; Thanh toán</option>
+              <option value="CYBER_CRIME">Hình sự &amp; An ninh mạng</option>
+              <option value="AI_GOVERNANCE">Trí tuệ nhân tạo (AI)</option>
+              <option value="CONSUMER_ECOMMERCE">TMĐT, NTD &amp; Quảng cáo</option>
+              <option value="E_TRANSACTIONS">Giao dịch điện tử</option>
+              <option value="IDENTITY_LAW">Luật Căn cước 2023</option>
+              <option value="TELECOM_SPAM">Viễn thông &amp; Chống rác</option>
+            </select>
+            <select class="select" id="kbStatusSelect" style="width:170px;">
+              <option value="">Mọi hiệu lực</option>
+              <option value="IN_FORCE">Đang có hiệu lực</option>
+              <option value="REPEALED">Đã hết hiệu lực</option>
+              <option value="TRANSITIONAL">Chuyển tiếp</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Số hiệu &amp; Điều khoản</th>
+                <th>Hiệu lực</th>
+                <th>Nội dung nghĩa vụ cốt lõi</th>
+                <th>Khung phạt / Hình sự</th>
+              </tr>
+            </thead>
+            <tbody id="kbTableBody">
+              <tr><td colspan="4">Đang tải kho điều khoản...</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 style="margin:20px 0 8px;font-size:16px;">Báo cáo kiểm toán pháp lý chéo Monorepo (VN_LAW_MONOREPO_AUDIT.md)</h3>
+        <pre class="pre-box mono" id="monorepoAuditBox">Đang tải báo cáo kiểm toán...</pre>
+      </div>
+    </section>
+
+    <div class="disclaimer">
+      Công cụ hỗ trợ rà soát tuân thủ pháp luật Việt Nam ban đầu (dựa trên sổ đối chiếu Công báo mhfed/vn-law-check ngày 21/11/2026), không thay thế ý kiến tư vấn pháp lý chính thức của luật sư. Tra cứu văn bản gốc tại vbpl.vn.
+    </div>
+  </main>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

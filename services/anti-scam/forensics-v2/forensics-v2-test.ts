@@ -13,6 +13,14 @@ import {
   maskCccdDecree13,
   verifyCccdMathLogic,
 } from "./cccd-math-validator.js";
+import {
+  VN_57_OFFICIAL_BRANDS,
+  inspectVnBrand55Homoglyph,
+} from "../v3-killchain/vn-brand-homoglyph-50.js";
+import {
+  buildM3LegalSelfCheckReport,
+  correlateMultimodalKillChain,
+} from "../v3-killchain/multimodal-chain-correlator.js";
 
 /**
  * MÁY 3 (QUÂN) — FORENSICS V2 (/services/anti-scam/forensics-v2/)
@@ -417,6 +425,80 @@ async function main() {
 
   assert(maskCccdDecree13("079095482913") === "079******913", "maskCccdDecree13 masks 12-digit CCCD cleanly");
 
+  console.log("=== [GROUP 2B] V3 57-BRAND & GOV.VN HOMOGLYPH MATRIX (0.00% FPR) + MULTIMODAL KILL-CHAIN ===");
+  assert(VN_57_OFFICIAL_BRANDS.length >= 55, `Brand protection matrix covers >= 55 VN brands/gov portals (got ${VN_57_OFFICIAL_BRANDS.length})`);
+
+  // Verify 0.00% False Positive across ALL 57 official VN brands & gov portals!
+  let brandFpr = 0;
+  for (const b of VN_57_OFFICIAL_BRANDS) {
+    const primaryDomain = b.officialDomains[0];
+    const r = inspectVnBrand55Homoglyph(`https://${primaryDomain}/portal`);
+    const ok = r.verdict === "OFFICIAL_SAFE" && r.isOfficialVerified === true && r.riskScore === 0;
+    if (!ok) brandFpr += 1;
+    assert(ok, `Official VN domain 0% FPR: ${primaryDomain} (${b.brandName})`);
+  }
+  assert(brandFpr === 0, "Zero False Positive Rate (0.00%) across all 57 official VN domains");
+
+  // 15 Spoofing / IDN Punycode / Cyrillic Homoglyph / Subdomain / Typosquatting attacks
+  const spoofAttacks: Array<[string, string]> = [
+    ["https://vietcombank.com.vn.verify-login.top", "Subdomain brand spoof Vietcombank"],
+    ["https://vneid.gov.vn.capnhat-c06.xyz", "Subdomain gov spoof VNeID"],
+    ["https://vіetcombank.com.vn", "Cyrillic 'і' homoglyph Vietcombank"],
+    ["https://xn--vitcombank-98a.com.vn", "Punycode xn-- Vietcombank"],
+    ["https://vietc0mbank-sinhtrac.top", "Leetspeak + risky TLD Vietcombank"],
+    ["https://mbbanck.com.vn", "Levenshtein typosquatting MBBank"],
+    ["https://techc0mbank.xyz", "Leetspeak Techcombank .xyz"],
+    ["https://bidv-smartbanking-verify.click", "BIDV phishing .click"],
+    ["https://thuedientu-gdt-hoanthue.top", "Non-.gov.vn impersonating GDT Tax"],
+    ["https://bocongan-lenhbat.xyz", "Non-.gov.vn impersonating Bộ Công an"],
+    ["https://dichvucong-capnhat.icu", "Non-.gov.vn impersonating Dịch vụ công"],
+    ["https://momo-nhanthuong2026.vip", "MoMo phishing .vip"],
+    ["https://zalopay-hoantien.top", "ZaloPay phishing .top"],
+    ["https://ghtk-giaohang.xyz", "GHTK COD phishing .xyz"],
+    ["https://shopee-hoantien.click", "Shopee refund phishing .click"],
+  ];
+  for (const [url, label] of spoofAttacks) {
+    const r = inspectVnBrand55Homoglyph(url);
+    assert(
+      r.verdict === "CRITICAL_BRAND_SPOOFING" && r.riskScore >= 75 && r.isOfficialVerified === false,
+      `Brand matrix caught spoofing: ${label} (score=${r.riskScore})`,
+    );
+  }
+
+  // Multimodal 5-Stage Kill-Chain Correlator (Critical scam vs Benign message)
+  const fullChain = correlateMultimodalKillChain({
+    channel: "ZALO",
+    messageText:
+      "Cán bộ Bộ Công an gửi lệnh bắt tạm giam liên quan rửa tiền. Yêu cầu giữ bí mật tuyệt đối không nói cho người thân, tải VNeID-c06.apk và bật Trợ năng rồi chuyển gấp 9.800.000đ vào tài khoản tạm giữ.",
+    url: "https://vneid.gov.vn.capnhat-c06.xyz",
+    pdfBase64: fakeCanvaPdf.toString("base64"),
+    pdfFileName: "lenh-bat.pdf",
+    cccdNumber: "099095482913",
+    apkFileName: "VNeID-c06.apk",
+    suspectAccount: "990000000777",
+    suspectBank: "Ngân hàng Mẫu",
+    lossAmountVnd: 9_800_000,
+  });
+  assert(fullChain.verdict === "CRITICAL_MULTIMODAL_KILLCHAIN", "5-stage multimodal scam classified CRITICAL_MULTIMODAL_KILLCHAIN");
+  assert(fullChain.stagesTriggeredCount === 5, `All 5 kill-chain stages triggered (got ${fullChain.stagesTriggeredCount})`);
+  assert(fullChain.killChainScore >= 90, `Kill-chain score >= 90 (got ${fullChain.killChainScore})`);
+  assert(fullChain.criminalLegalMapping.applicableArticles.some((a) => a.includes("Điều 174")), "Kill-chain maps BLHS Điều 174");
+  assert(fullChain.criminalLegalMapping.applicableArticles.some((a) => a.includes("Điều 290")), "Kill-chain maps BLHS Điều 290");
+  assert(fullChain.criminalLegalMapping.applicableArticles.some((a) => a.includes("Điều 341")), "Kill-chain maps BLHS Điều 341 for forged PDF");
+  assert(fullChain.criminalLegalMapping.applicableArticles.some((a) => a.includes("Điều 289")), "Kill-chain maps BLHS Điều 289 for .APK RAT");
+  assert(/^[a-f0-9]{64}$/.test(fullChain.evidenceBundle.bundleSha256), "Evidence bundle generates SHA-256");
+  assert(!JSON.stringify(fullChain).includes("099095482913"), "Kill-chain Evidence Bundle enforces zero raw CCCD leak");
+
+  const benignChain = correlateMultimodalKillChain({
+    channel: "ZALO",
+    messageText: "Mẹ ơi con gửi 2 triệu tiền mua sách giáo khoa cho em nhé, chiều con ghé nhà.",
+    url: "https://vietcombank.com.vn",
+  });
+  assert(benignChain.verdict === "BENIGN_OR_LOW_RISK" && benignChain.killChainScore < 20, "Benign family message stays BENIGN_OR_LOW_RISK (0% FPR)");
+
+  const selfCheck = buildM3LegalSelfCheckReport();
+  assert(selfCheck.allActiveCitationsCompliant === true && selfCheck.verifiedStatutes.length >= 5, "M3 legal self-check confirms updated 2026 VN statutes");
+
   console.log("=== [GROUP 3] LIVE HTTP INTEGRATION TESTS ON ANTI-SCAM (:4002 EPHEMERAL) ===");
   const testPort = 4402 + Math.floor(Math.random() * 400);
   const serviceRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -512,6 +594,45 @@ async function main() {
       body: "null",
     });
     assert(httpCccdNull.status === 400, "Live CCCD route rejects JSON null with HTTP 400");
+
+    // Live V3 routes on :4002 (correlate-killchain, inspect-brand-55, legal-selfcheck)
+    const httpV3Chain = await fetch(`${baseUrl}/api/v1/scam/v3/correlate-killchain`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        channel: "ZALO",
+        messageText: "Giả Công an gửi lệnh bắt, giữ bí mật tuyệt đối, cài VNeID.apk chuyển tiền vào tài khoản tạm giữ.",
+        url: "https://vneid.gov.vn.capnhat.top",
+        apkFileName: "VNeID.apk",
+        lossAmountVnd: 250_000_000,
+      }),
+    });
+    const v3ChainJson = (await httpV3Chain.json()) as {
+      success: boolean;
+      data: { verdict: string; evidenceBundle: { bundleSha256: string } };
+    };
+    assert(httpV3Chain.status === 200 && v3ChainJson.success && v3ChainJson.data.verdict === "CRITICAL_MULTIMODAL_KILLCHAIN", "Live POST /api/v1/scam/v3/correlate-killchain returns CRITICAL_MULTIMODAL_KILLCHAIN");
+    assert(/^[a-f0-9]{64}$/.test(v3ChainJson.data.evidenceBundle.bundleSha256), "Live V3 kill-chain returns SHA-256 Evidence Bundle");
+
+    const httpV3BrandSafe = await fetch(`${baseUrl}/api/v1/scam/v3/inspect-brand-55`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ urlOrDomain: "https://vneid.gov.vn" }),
+    });
+    const v3BrandSafe = (await httpV3BrandSafe.json()) as { data: { verdict: string; isOfficialVerified: boolean } };
+    assert(httpV3BrandSafe.status === 200 && v3BrandSafe.data.verdict === "OFFICIAL_SAFE" && v3BrandSafe.data.isOfficialVerified, "Live V3 inspect-brand-55 confirms vneid.gov.vn OFFICIAL_SAFE");
+
+    const httpV3BrandSpoof = await fetch(`${baseUrl}/api/v1/scam/v3/inspect-brand-55`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ urlOrDomain: "https://vietcombank.com.vn.login-verify.top" }),
+    });
+    const v3BrandSpoof = (await httpV3BrandSpoof.json()) as { data: { verdict: string } };
+    assert(httpV3BrandSpoof.status === 200 && v3BrandSpoof.data.verdict === "CRITICAL_BRAND_SPOOFING", "Live V3 inspect-brand-55 blocks subdomain spoof");
+
+    const httpV3Legal = await fetch(`${baseUrl}/api/v1/scam/v3/legal-selfcheck`, { method: "POST" });
+    const v3Legal = (await httpV3Legal.json()) as { success: boolean; data: { allActiveCitationsCompliant: boolean } };
+    assert(httpV3Legal.status === 200 && v3Legal.success && v3Legal.data.allActiveCitationsCompliant === true, "Live POST /api/v1/scam/v3/legal-selfcheck passes 100%");
 
     console.log("=== [GROUP 4] 1,500-REQUEST SUSTAINED SOAK BENCHMARK (CONCURRENCY=50) ===");
     const bench = await runSoakBenchmark(baseUrl, fakePdfB64, cleanPdfB64, 1500, 50);

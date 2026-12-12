@@ -1,0 +1,11 @@
+{
+  "name": "@hackathon/vn-legal-compliance-engine",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "test": "tsx src/self-test.ts"
+  }
+}
