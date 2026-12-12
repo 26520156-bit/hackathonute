@@ -54,19 +54,121 @@
     return { ok: res.ok, status: res.status, json, message: window.ui.clean(json.messageVi ?? json.error?.message ?? json.error ?? "Chưa xác thực được. Thử lại.") };
   }
 
-  // ------------------------------------------------------------------ Hộp thoại
+  // ------------------------------------------------------------------ Hộp thoại & iOS Safari Mobile Fix
+  function injectMobileShieldStyles() {
+    if (document.head.querySelector("style[data-pii-shield-fix]")) return;
+    const style = document.createElement("style");
+    style.setAttribute("data-pii-shield-fix", "1");
+    style.textContent = [
+      "@media (max-width: 900px) {",
+      "  dialog#piiShield.guide.shield {",
+      "    position: fixed !important;",
+      "    inset: auto 0 0 0 !important;",
+      "    left: 0 !important;",
+      "    right: 0 !important;",
+      "    bottom: var(--pii-vv-bottom, 0px) !important;",
+      "    top: auto !important;",
+      "    width: 100vw !important;",
+      "    max-width: 100vw !important;",
+      "    height: auto !important;",
+      "    max-height: var(--pii-vv-max-h, calc(100dvh - var(--safe-top, 54px) - 20px)) !important;",
+      "    margin: 0 !important;",
+      "    overflow: hidden !important;",
+      "    border-radius: 16px 16px 0 0 !important;",
+      "    box-sizing: border-box !important;",
+      "  }",
+      "  dialog#piiShield.guide.shield:not([open]) { display: none !important; }",
+      "  dialog#piiShield.guide.shield[open] { display: flex !important; flex-direction: column !important; }",
+      "  dialog#piiShield.guide.shield .guide-head { flex: 0 0 auto !important; }",
+      "  dialog#piiShield.guide.shield .guide-body {",
+      "    flex: 1 1 auto !important;",
+      "    min-height: 0 !important;",
+      "    overflow-y: auto !important;",
+      "    -webkit-overflow-scrolling: touch !important;",
+      "    overscroll-behavior: contain !important;",
+      "    padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)) !important;",
+      "  }",
+      "  dialog#piiShield.guide.shield .actions {",
+      "    position: sticky !important;",
+      "    bottom: 0 !important;",
+      "    display: flex !important;",
+      "    flex-wrap: wrap !important;",
+      "    gap: 10px !important;",
+      "    margin-top: 16px !important;",
+      "    padding: 12px 0 calc(4px + env(safe-area-inset-bottom, 0px)) !important;",
+      "    background: var(--surface, #ffffff) !important;",
+      "    border-top: 1px solid var(--line, #e6e4df) !important;",
+      "  }",
+      "  dialog#piiShield.guide.shield .actions .btn,",
+      "  dialog#piiShield.guide.shield .actions .quiet-btn {",
+      "    min-height: 44px !important;",
+      "    flex: 1 1 140px !important;",
+      "    justify-content: center !important;",
+      "  }",
+      "  dialog#piiShield.guide.shield input {",
+      "    font-size: 16px !important;",
+      "    min-height: 44px !important;",
+      "  }",
+      "}",
+    ].join("\n");
+    document.head.appendChild(style);
+  }
+
+  function closeMobileSidebar() {
+    document.body.dataset.nav = "closed";
+    const btnOpenNav = $("btnOpenNav");
+    if (btnOpenNav) btnOpenNav.setAttribute("aria-expanded", "false");
+    const btnMobAll = $("btnMobileNavAll");
+    if (btnMobAll) btnMobAll.setAttribute("aria-expanded", "false");
+  }
+
+  function syncShieldViewport() {
+    if (!dialog) return;
+    if (window.innerWidth > 900) {
+      dialog.style.removeProperty("--pii-vv-max-h");
+      dialog.style.removeProperty("--pii-vv-bottom");
+      return;
+    }
+    const vv = window.visualViewport;
+    const vh = vv ? vv.height : window.innerHeight;
+    const offsetBottom = vv ? Math.max(0, Math.round(window.innerHeight - (vv.height + vv.offsetTop))) : 0;
+    const safeCap = Math.max(240, Math.floor(vh - 24));
+    dialog.style.setProperty("--pii-vv-max-h", `${safeCap}px`);
+    dialog.style.setProperty("--pii-vv-bottom", `${offsetBottom}px`);
+  }
+
+  injectMobileShieldStyles();
+  window.addEventListener("resize", syncShieldViewport, { passive: true });
+  window.addEventListener("orientationchange", syncShieldViewport, { passive: true });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", syncShieldViewport, { passive: true });
+    window.visualViewport.addEventListener("scroll", syncShieldViewport, { passive: true });
+  }
+
   const say = (text, info = false) => {
     $("piiShieldMessage").textContent = text;
     $("piiShieldMessage").classList.toggle("is-info", info);
   };
   const TITLES = { consent: "Khiên nhập liệu cá nhân", confirm: "Dừng lại một chút", pin: "Nhập mã PIN", profile: "Tạo mã PIN", face: "Quét khuôn mặt" };
   function show(step, title = TITLES[step]) {
+    closeMobileSidebar();
+    syncShieldViewport();
     for (const section of dialog.querySelectorAll("[data-shield-step]")) section.hidden = section.dataset.shieldStep !== step;
     $("piiShieldTitle").textContent = title;
     if (step !== "face") face.stopCamera();
     say("");
     if (!dialog.open) dialog.showModal();
-    (dialog.querySelector(`[data-shield-step="${step}"] input`) ?? $("piiShieldTitle")).focus();
+    const bodyEl = dialog.querySelector(".guide-body");
+    if (bodyEl) bodyEl.scrollTop = 0;
+    syncShieldViewport();
+    const focusTarget = dialog.querySelector(`[data-shield-step="${step}"] input`) ?? $("piiShieldTitle");
+    if (focusTarget && typeof focusTarget.focus === "function") {
+      try {
+        focusTarget.focus({ preventScroll: true });
+      } catch {
+        focusTarget.focus();
+      }
+    }
   }
 
   function renderState() {
@@ -85,6 +187,7 @@
   }
 
   $("btnPiiShield").addEventListener("click", () => {
+    closeMobileSidebar();
     renderState();
     show("consent");
   });
@@ -131,11 +234,15 @@
     if (dialog.open) dialog.close();
     current?.resolve(shared);
   }
-  // Đóng bằng Escape hay nút đóng đều tính là không chia sẻ.
+  // Đóng bằng Escape, bấm nền mờ hay nút đóng đều tính là không chia sẻ.
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
   dialog.addEventListener("close", () => {
     face.stopCamera();
     $("formPiiPin").reset();
     $("formPiiProfile").reset();
+    dialog.style.removeProperty("--pii-vv-bottom");
     settle(false);
   });
   $("btnPiiShieldClose").addEventListener("click", () => dialog.close());
@@ -193,26 +300,55 @@
   $("btnPiiHavePin").addEventListener("click", () => show("pin"));
   $("btnPiiUsePin").addEventListener("click", openPin);
 
+  let pinBusy = false;
   async function verifyPin(pin) {
-    const r = await call("/pin/verify", { userId: guardianUser(), pin });
-    if (r.ok && r.json.authProofToken) await authorize(r.json.authProofToken);
-    else say(r.message);
+    if (pinBusy) return;
+    pinBusy = true;
+    try {
+      const r = await call("/pin/verify", { userId: guardianUser(), pin });
+      if (r.ok && r.json.authProofToken) await authorize(r.json.authProofToken);
+      else say(r.message);
+    } finally {
+      pinBusy = false;
+    }
   }
   $("formPiiPin").addEventListener("submit", (event) => {
     event.preventDefault();
-    const pin = $("piiPin").value;
+    const pin = $("piiPin").value.trim();
+    if (!pin) return say("Vui lòng nhập mã PIN 6 số.");
     $("piiPin").value = "";
     void verifyPin(pin);
   });
+  $("piiPin")?.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.isComposing) {
+      event.preventDefault();
+      $("formPiiPin")?.requestSubmit();
+    }
+  });
+  let profileBusy = false;
   $("formPiiProfile").addEventListener("submit", async (event) => {
     event.preventDefault();
-    const { pin, ...profile } = Object.fromEntries(new FormData(event.target));
-    const r = recovering
-      ? await call("/pin/recover", { userId: guardianUser(), ...profile, newPin: pin })
-      : await call("/pin/setup", { userId: guardianUser(), ...profile, pin });
-    if (r.ok) await verifyPin(pin);
-    else say(r.message);
+    if (profileBusy) return;
+    profileBusy = true;
+    try {
+      const { pin, ...profile } = Object.fromEntries(new FormData(event.target));
+      const r = recovering
+        ? await call("/pin/recover", { userId: guardianUser(), ...profile, newPin: pin })
+        : await call("/pin/setup", { userId: guardianUser(), ...profile, pin });
+      if (r.ok) await verifyPin(pin);
+      else say(r.message);
+    } finally {
+      profileBusy = false;
+    }
   });
+  for (const field of $("formPiiProfile")?.querySelectorAll("input") ?? []) {
+    field.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.isComposing) {
+        event.preventDefault();
+        $("formPiiProfile")?.requestSubmit();
+      }
+    });
+  }
 
   let faceEnrolled = false;
   async function openFace() {

@@ -2,6 +2,7 @@
   "use strict";
 
   let currentDossierId = null;
+  let currentDossierObj = null;
 
   const els = {
     kbStatusBadge: document.getElementById("kbStatusBadge"),
@@ -34,6 +35,8 @@
     dossierHeadline: document.getElementById("dossierHeadline"),
     dossierMetaText: document.getElementById("dossierMetaText"),
     btnVerifyCurrentDossier: document.getElementById("btnVerifyCurrentDossier"),
+    btnCopyCurrentDossier: document.getElementById("btnCopyCurrentDossier"),
+    btnDownloadCurrentDossier: document.getElementById("btnDownloadCurrentDossier"),
     linkPrintCurrentDossier: document.getElementById("linkPrintCurrentDossier"),
     dossierJsonPreview: document.getElementById("dossierJsonPreview"),
     xferProviderSelect: document.getElementById("xferProviderSelect"),
@@ -114,45 +117,57 @@
   });
 
   async function runFullAudit() {
-    const res = await fetch("/api/v1/legal/audit-text", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        text: els.auditTextInput.value,
-        entityType: els.auditEntitySelect.value,
-        documentType: els.auditDocTypeSelect.value,
-      }),
-    });
-    const json = await res.json();
-    if (!res.ok) {
-      setBoxState(els.auditVerdictBox, "danger");
-      els.auditHeadline.textContent = "Lỗi đầu vào";
-      els.auditSummaryText.textContent = json.message || "Không thể kiểm định.";
-      return;
-    }
-    const d = json.data;
-    const variant = d.verdict === "COMPLIANT_LIKELY" ? "safe" : d.verdict === "NEEDS_IMPROVEMENT" ? "warn" : "danger";
-    setBoxState(els.auditVerdictBox, variant);
-    els.auditHeadline.textContent = "Điểm tuân thủ: " + d.complianceScore + "/100";
-    els.auditSummaryText.textContent =
-      "🔴 " + d.prioritySummary.redCount + " mục cần xử lý ngay · 🟡 " + d.prioritySummary.yellowCount + " mục nên cải thiện · 🟢 " + d.prioritySummary.greenCount + " trích dẫn hợp lệ.";
+    if (els.btnRunFullAudit.disabled) return;
+    els.btnRunFullAudit.disabled = true;
+    try {
+      const res = await fetch("/api/v1/legal/audit-text", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: els.auditTextInput.value,
+          entityType: els.auditEntitySelect.value,
+          documentType: els.auditDocTypeSelect.value,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.data) {
+        setBoxState(els.auditVerdictBox, "danger");
+        els.auditHeadline.textContent = "Lỗi đầu vào";
+        els.auditSummaryText.textContent = json.message || "Không thể kiểm định. Vui lòng nhập văn bản cần kiểm tra.";
+        return;
+      }
+      const d = json.data;
+      const variant = d.verdict === "COMPLIANT_LIKELY" ? "safe" : d.verdict === "NEEDS_IMPROVEMENT" ? "warn" : "danger";
+      setBoxState(els.auditVerdictBox, variant);
+      els.auditHeadline.textContent = "Điểm tuân thủ: " + (d.complianceScore ?? 0) + "/100";
+      const ps = d.prioritySummary || { redCount: 0, yellowCount: 0, greenCount: 0 };
+      els.auditSummaryText.textContent =
+        "🔴 " + ps.redCount + " mục cần xử lý ngay · 🟡 " + ps.yellowCount + " mục nên cải thiện · 🟢 " + ps.greenCount + " trích dẫn hợp lệ.";
 
-    if (d.findings.length === 0) {
-      els.auditFindingsList.innerHTML =
-        '<div class="item-card"><div class="item-title">🟢 Chưa phát hiện dấu hiệu vi phạm pháp luật VN</div><div class="item-meta">Tất cả trích dẫn trong văn bản đều còn hiệu lực và không có điều khoản bị cấm.</div></div>';
-      return;
+      const findings = Array.isArray(d.findings) ? d.findings : [];
+      if (findings.length === 0) {
+        els.auditFindingsList.innerHTML =
+          '<div class="item-card"><div class="item-title">🟢 Chưa phát hiện dấu hiệu vi phạm pháp luật VN</div><div class="item-meta">Tất cả trích dẫn trong văn bản đều còn hiệu lực và không có điều khoản bị cấm.</div></div>';
+        return;
+      }
+      els.auditFindingsList.innerHTML = findings
+        .map(
+          (f) =>
+            '<div class="item-card">' +
+            '<div class="item-title">' + esc(f.priorityBadge) + " — " + esc(f.title) + "</div>" +
+            '<div class="item-meta"><strong>Căn cứ:</strong> ' + esc(f.statuteRef) + "</div>" +
+            '<div class="item-meta"><strong>Khung phạt:</strong> ' + esc(f.administrativeFine) + (f.criminalExposure ? " | <strong>Hình sự:</strong> " + esc(f.criminalExposure) : "") + "</div>" +
+            '<div class="rewrite-box"><strong>Đề xuất sửa chuẩn luật VN:</strong> ' + esc(f.suggestedRewriteVi) + "</div>" +
+            "</div>",
+        )
+        .join("");
+    } catch {
+      setBoxState(els.auditVerdictBox, "danger");
+      els.auditHeadline.textContent = "Lỗi kết nối tạm thời";
+      els.auditSummaryText.textContent = "Chưa kết nối được động cơ kiểm định pháp lý. Thử lại sau giây lát.";
+    } finally {
+      els.btnRunFullAudit.disabled = false;
     }
-    els.auditFindingsList.innerHTML = d.findings
-      .map(
-        (f) =>
-          '<div class="item-card">' +
-          '<div class="item-title">' + esc(f.priorityBadge) + " — " + esc(f.title) + "</div>" +
-          '<div class="item-meta"><strong>Căn cứ:</strong> ' + esc(f.statuteRef) + "</div>" +
-          '<div class="item-meta"><strong>Khung phạt:</strong> ' + esc(f.administrativeFine) + (f.criminalExposure ? " | <strong>Hình sự:</strong> " + esc(f.criminalExposure) : "") + "</div>" +
-          '<div class="rewrite-box"><strong>Đề xuất sửa chuẩn luật VN:</strong> ' + esc(f.suggestedRewriteVi) + "</div>" +
-          "</div>",
-      )
-      .join("");
   }
 
   async function runCitationOnly() {
@@ -198,6 +213,7 @@
   // Tab 2 Dossier Generation & Ed25519 Verification
   function showDossier(dossier, verifyUrl, printUrl, phoneWarnings) {
     currentDossierId = dossier.dossierId;
+    currentDossierObj = dossier;
     const warnings = Array.isArray(phoneWarnings) ? phoneWarnings : [];
     setBoxState(els.dossierResultBox, warnings.length > 0 ? "warn" : "safe");
     els.dossierHeadline.textContent =
@@ -206,9 +222,11 @@
         : "Đã ký Ed25519 · " + dossier.dossierId;
     els.dossierMetaText.textContent =
       warnings.length > 0
-        ? "⚠️ " + warnings.join(" | ") + " · SHA-256: " + dossier.payloadSha256.slice(0, 20) + "..."
-        : "SHA-256: " + dossier.payloadSha256.slice(0, 24) + "... · Không lưu PII thô";
+        ? "⚠️ " + warnings.join(" | ") + " · SHA-256: " + String(dossier.payloadSha256 || "").slice(0, 20) + "..."
+        : "SHA-256: " + String(dossier.payloadSha256 || "").slice(0, 24) + "... · Không lưu PII thô";
     els.btnVerifyCurrentDossier.disabled = false;
+    if (els.btnCopyCurrentDossier) els.btnCopyCurrentDossier.disabled = false;
+    if (els.btnDownloadCurrentDossier) els.btnDownloadCurrentDossier.disabled = false;
     els.linkPrintCurrentDossier.href = printUrl;
     els.linkPrintCurrentDossier.style.pointerEvents = "auto";
     els.linkPrintCurrentDossier.style.opacity = "1";
@@ -218,9 +236,22 @@
   els.denunciationForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (els.btnGenDenunciation.disabled) return;
+    if (!els.denNarrative.value.trim()) {
+      setBoxState(els.dossierResultBox, "danger");
+      els.dossierHeadline.textContent = "Thiếu diễn biến sự việc";
+      els.dossierMetaText.textContent = "Vui lòng mô tả ngắn gọn diễn biến vụ việc lừa đảo trước khi tạo đơn tố giác A05.";
+      return;
+    }
+    const rawLossStr = String(els.denLossAmount.value ?? "").trim();
+    const lossVal = rawLossStr === "" ? -1 : Number(rawLossStr);
+    if (!Number.isFinite(lossVal) || lossVal < 0) {
+      setBoxState(els.dossierResultBox, "danger");
+      els.dossierHeadline.textContent = "Số tiền thiệt hại chưa hợp lệ";
+      els.dossierMetaText.textContent = "Vui lòng nhập số tiền thiệt hại là số không âm (>= 0 VNĐ).";
+      return;
+    }
     els.btnGenDenunciation.disabled = true;
     try {
-      const lossVal = Number(els.denLossAmount.value);
       const res = await fetch("/api/v1/legal/generate-denunciation", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -228,7 +259,7 @@
           reporterName: els.denReporterName.value,
           reporterPhone: els.denReporterPhone ? els.denReporterPhone.value : undefined,
           reporterProvince: els.denProvince.value,
-          lossAmountVnd: Number.isFinite(lossVal) ? lossVal : -1,
+          lossAmountVnd: lossVal,
           scamMethod: els.denScamMethod.value,
           suspectBank: els.denSuspectBank.value,
           suspectAccount: els.denSuspectAccount.value,
@@ -275,15 +306,45 @@
   });
 
   els.btnVerifyCurrentDossier.addEventListener("click", async () => {
-    if (!currentDossierId) return;
-    const res = await fetch("/api/v1/legal/dossiers/" + encodeURIComponent(currentDossierId) + "/verify");
-    const json = await res.json();
-    const v = json.verification;
-    setBoxState(els.dossierResultBox, v.valid ? "safe" : "danger");
-    els.dossierHeadline.textContent = v.valid ? "Chữ ký Ed25519 toàn vẹn 100%" : "Cảnh báo sai lệch dữ liệu";
-    els.dossierMetaText.textContent = v.valid
-      ? "SHA-256 khớp · Ed25519 hợp lệ · Hash-Chain liên tục (" + v.verifiedAt + ")"
-      : v.tamperReason;
+    if (!currentDossierId || els.btnVerifyCurrentDossier.disabled) return;
+    els.btnVerifyCurrentDossier.disabled = true;
+    try {
+      const res = await fetch("/api/v1/legal/dossiers/" + encodeURIComponent(currentDossierId) + "/verify");
+      const json = await res.json().catch(() => ({}));
+      const v = json.verification || { valid: false, tamperReason: "Không đọc được kết quả xác minh." };
+      setBoxState(els.dossierResultBox, v.valid ? "safe" : "danger");
+      els.dossierHeadline.textContent = v.valid ? "Chữ ký Ed25519 toàn vẹn 100%" : "Cảnh báo sai lệch dữ liệu";
+      els.dossierMetaText.textContent = v.valid
+        ? "SHA-256 khớp · Ed25519 hợp lệ · Hash-Chain liên tục (" + (v.verifiedAt || "") + ")"
+        : (v.tamperReason || "Chữ ký không hợp lệ.");
+    } finally {
+      els.btnVerifyCurrentDossier.disabled = false;
+    }
+  });
+
+  els.btnCopyCurrentDossier?.addEventListener("click", async () => {
+    if (!currentDossierObj) return;
+    const content = JSON.stringify(currentDossierObj, null, 2);
+    try {
+      await navigator.clipboard.writeText(content);
+      els.dossierMetaText.textContent = "Đã sao chép toàn bộ hồ sơ tố giác A05 (đã ký Ed25519) vào bộ nhớ tạm.";
+    } catch {
+      els.dossierMetaText.textContent = "Trình duyệt chặn Clipboard — vui lòng dùng nút Tải hồ sơ (.json) hoặc Bản in.";
+    }
+  });
+
+  els.btnDownloadCurrentDossier?.addEventListener("click", () => {
+    if (!currentDossierObj || !currentDossierId) return;
+    const blob = new Blob([JSON.stringify(currentDossierObj, null, 2)], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${currentDossierId}-A05-Ed25519.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    els.dossierMetaText.textContent = "Đã tải tệp hồ sơ " + currentDossierId + "-A05-Ed25519.json.";
   });
 
   // Tab 3 Cross-Border Transfer Check
@@ -354,8 +415,49 @@
   }
 
   els.kbSearchInput.addEventListener("input", refreshStatutes);
+  els.kbSearchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      refreshStatutes();
+    }
+  });
   els.kbDomainSelect.addEventListener("change", refreshStatutes);
   els.kbStatusSelect.addEventListener("change", refreshStatutes);
+
+  // Phím Enter trên toàn bộ ô nhập biểu mẫu pháp lý & soạn đơn A05
+  els.auditTextInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      runFullAudit();
+    }
+  });
+  [
+    els.denReporterName,
+    els.denProvince,
+    els.denReporterPhone,
+    els.denLossAmount,
+    els.denSuspectBank,
+    els.denSuspectAccount,
+  ].forEach((inputEl) => {
+    inputEl?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        els.denunciationForm?.requestSubmit();
+      }
+    });
+  });
+  els.denNarrative?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      els.denunciationForm?.requestSubmit();
+    }
+  });
+  els.xferSubjectsInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      runTransferCheck();
+    }
+  });
 
   async function boot() {
     const legalPrefix = window.location.pathname.startsWith("/legal") ? "/legal" : "";

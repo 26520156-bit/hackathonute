@@ -35,4 +35,4 @@ npx.cmd cap add android; npx.cmd cap add ios; npx.cmd cap sync
 
 - **Xuất Android `.apk`:** Mở `npx.cmd cap open android` (hoặc chạy `cd android; .\gradlew.bat assembleRelease`) → file `.apk` nằm tại `android/app/build/outputs/apk/release/`.
 - **Xuất iOS `.ipa` (trên macOS):** Chạy `npx.cmd cap open ios` → Chọn Team Signing trong Xcode → **Product → Archive → Distribute App**.
-- Toàn bộ quyền Camera (Quét khuôn mặt + Liveness), Micro (Cảnh báo cuộc gọi lừa đảo), Display Capture (Screen Guardian) và Deep Links (`trustshield://open`) đã được khai báo sẵn trong `capacitor.config.ts`.
+- Toàn bộ quyền Camera (Quét khuôn mặt + Liveness), Micro (Cảnh báo cuộc gọi lừa đảo), Thông báo (`POST_NOTIFICATIONS` / `LocalNotifications`), Display Capture (Screen Guardian), iOS safe-area + bàn phím (`Keyboard: resize "body"`), và Deep Links (`trustshield://open`) đã được khai báo đồng bộ cho `https://hackathonute.vercel.app` trong `capacitor.config.ts` và `twa-manifest.json`.

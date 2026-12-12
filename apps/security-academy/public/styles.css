@@ -350,5 +350,17 @@ label { display: flex; flex-direction: column; gap: 5px; font-size: 0.9em; font-
 }
 
 @media (max-width: 980px) {
-  .drill-layout, .split-2, .kpi-grid, .field-grid { grid-template-columns: 1fr; }
+  .drill-layout, .split-2, .kpi-grid, .field-grid { grid-template-columns: minmax(0, 1fr); }
+  .card, .camp-item, .result-panel, .artifact-box, .verdict-banner {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .container, .shell, .topbar-inner { padding-left: 12px; padding-right: 12px; max-width: 100%; }
+  .compact-input { width: 100%; min-width: 0; }
+  .tab-bar { flex-wrap: wrap; max-width: 100%; }
+  .tab-btn, .btn-soft, .btn-primary, .track-pill { min-height: 44px; max-width: 100%; white-space: normal; }
+  .input-field, select, textarea { font-size: 16px; max-width: 100%; }
+  .verdict-banner { flex-wrap: wrap; }
 }

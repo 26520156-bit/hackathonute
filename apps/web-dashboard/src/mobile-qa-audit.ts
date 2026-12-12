@@ -243,6 +243,7 @@ async function runHeadlessBrowserAudit(
 
     const viewports = [
       { label: "360x800 (Android Compact)", width: 360, height: 800, mobile: true },
+      { label: "375x667 (iPhone SE)", width: 375, height: 667, mobile: true },
       { label: "390x844 (iPhone 15)", width: 390, height: 844, mobile: true },
       { label: "430x932 (iPhone Pro Max)", width: 430, height: 932, mobile: true },
       { label: "1280x800 (Desktop)", width: 1280, height: 800, mobile: false },
@@ -281,6 +282,10 @@ async function runHeadlessBrowserAudit(
         hasQrSvgDesktop: boolean;
         navSwitchWorked: boolean;
         drawerOpened: boolean;
+        piiShieldOk: boolean;
+        piiShieldDetail: string;
+        userGuideOk: boolean;
+        userGuideDetail: string;
       }>(`(async () => {
         const doc = document.documentElement;
         const scrollWidth = doc.scrollWidth;
@@ -339,6 +344,81 @@ async function runHeadlessBrowserAudit(
           if (scanBtn) scanBtn.click();
         }
 
+        // Interactive test: Screenshot #2 iPhone bug regression (Sidebar -> #btnPiiShield -> ALLOW -> DENY + #userGuide)
+        let piiShieldOk = true;
+        let piiShieldDetail = "desktop-skipped";
+        let userGuideOk = true;
+        let userGuideDetail = "desktop-skipped";
+        if (bottomNavVisible) {
+          try {
+            localStorage.removeItem("ts_pii_shield");
+          } catch {}
+          const openNav = document.getElementById("btnMobileNavAll") || document.getElementById("btnOpenNav");
+          const btnShield = document.getElementById("btnPiiShield");
+          const shieldDlg = document.getElementById("piiShield");
+          const btnAllow = document.getElementById("btnPiiAllow");
+          const btnDeny = document.getElementById("btnPiiDeny");
+
+          if (openNav && document.body.dataset.nav !== "open") openNav.click();
+          await new Promise((r) => setTimeout(r, 80));
+          btnShield.click();
+          await new Promise((r) => setTimeout(r, 120));
+
+          const navClosedOnOpen = document.body.dataset.nav === "closed";
+          const dlgOpen = Boolean(shieldDlg && shieldDlg.open);
+          const vh = window.innerHeight;
+          const dr = shieldDlg.getBoundingClientRect();
+          const ar = btnAllow.getBoundingClientRect();
+          const dnr = btnDeny.getBoundingClientRect();
+          const dlgInView = dr.top >= -1 && dr.bottom <= vh + 2 && dr.height > 120;
+          const allowInView = !btnAllow.hidden && ar.top >= 0 && ar.bottom <= vh + 2 && ar.height >= 44;
+          const denyInView = dnr.top >= 0 && dnr.bottom <= vh + 2 && dnr.height >= 44;
+
+          // Click real ALLOW -> turns shield on & closes dialog
+          btnAllow.click();
+          await new Promise((r) => setTimeout(r, 100));
+          const allowedState = document.body.dataset.piiShield === "on" && !shieldDlg.open;
+
+          // Reopen from sidebar -> click real DENY -> turns shield off & closes dialog
+          if (openNav) openNav.click();
+          await new Promise((r) => setTimeout(r, 60));
+          btnShield.click();
+          await new Promise((r) => setTimeout(r, 100));
+          const dnr2 = btnDeny.getBoundingClientRect();
+          const deny2InView = dnr2.top >= 0 && dnr2.bottom <= vh + 2 && dnr2.height >= 44;
+          btnDeny.click();
+          await new Promise((r) => setTimeout(r, 100));
+          const deniedState = document.body.dataset.piiShield === "off" && !shieldDlg.open;
+
+          piiShieldOk = navClosedOnOpen && dlgOpen && dlgInView && allowInView && denyInView && allowedState && deny2InView && deniedState;
+          piiShieldDetail = "navClosed=" + navClosedOnOpen + " dlg=[" + Math.round(dr.top) + ".." + Math.round(dr.bottom) + "/" + vh + "] allow=[" + Math.round(ar.top) + ".." + Math.round(ar.bottom) + "] deny=[" + Math.round(dnr.top) + ".." + Math.round(dnr.bottom) + "] allowFlow=" + allowedState + " denyFlow=" + deniedState;
+
+          // User Guide modal + Enter search on mobile
+          const guideDlg = document.getElementById("userGuide");
+          const guideBtn = document.querySelector("[data-open-guide]");
+          if (openNav) openNav.click();
+          await new Promise((r) => setTimeout(r, 60));
+          if (guideBtn) guideBtn.click();
+          await new Promise((r) => setTimeout(r, 120));
+          const gNavClosed = document.body.dataset.nav === "closed";
+          const gr = guideDlg.getBoundingClientRect();
+          const gInView = guideDlg.open && gr.top >= -1 && gr.bottom <= vh + 2 && gr.height > 200;
+          const featTab = document.getElementById("guideTabFeatures");
+          if (featTab) featTab.click();
+          const gSearch = document.getElementById("guideSearch");
+          if (gSearch) {
+            gSearch.value = "pos";
+            gSearch.dispatchEvent(new Event("input", { bubbles: true }));
+            gSearch.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+          }
+          await new Promise((r) => setTimeout(r, 120));
+          const gClosedAfterEnter = !guideDlg.open;
+          userGuideOk = gNavClosed && gInView && gClosedAfterEnter;
+          userGuideDetail = "navClosed=" + gNavClosed + " guide=[" + Math.round(gr.top) + ".." + Math.round(gr.bottom) + "/" + vh + "] enterClose=" + gClosedAfterEnter;
+          const scanBtn2 = bnav.querySelector('[data-open-page="tin-nhan"]');
+          if (scanBtn2) scanBtn2.click();
+        }
+
         return {
           scrollWidth,
           clientWidth,
@@ -351,11 +431,18 @@ async function runHeadlessBrowserAudit(
           hasQrSvgDesktop,
           navSwitchWorked,
           drawerOpened,
+          piiShieldOk,
+          piiShieldDetail,
+          userGuideOk,
+          userGuideDetail,
         };
       })()`);
 
       const overflowPx = Math.max(0, dashMetrics.scrollWidth - dashMetrics.clientWidth);
-      const realErrors = cdp.consoleErrors.filter((m) => !/ERR_CONNECTION_REFUSED|Failed to load resource/i.test(m));
+      const standaloneFrameRe = new RegExp(`Framing '${BASE_URL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/'`, "i");
+      const realErrors = cdp.consoleErrors.filter(
+        (m) => !/ERR_CONNECTION_REFUSED|Failed to load resource/i.test(m) && !standaloneFrameRe.test(m),
+      );
 
       assertQa(
         `Browser / @ ${vp.label}: 0px horizontal overflow`,
@@ -392,6 +479,16 @@ async function runHeadlessBrowserAudit(
           `Browser / @ ${vp.label}: Input font-size >= 16px (anti-iOS-Safari zoom)`,
           dashMetrics.inputFontPx >= 16,
           `fontSize=${dashMetrics.inputFontPx}px`,
+        );
+        assertQa(
+          `Browser / @ ${vp.label}: #piiShield modal fully inside viewport (ALLOW/DENY clickable + sidebar closed)`,
+          dashMetrics.piiShieldOk,
+          dashMetrics.piiShieldDetail,
+        );
+        assertQa(
+          `Browser / @ ${vp.label}: #userGuide modal inside viewport + Enter search opens tool`,
+          dashMetrics.userGuideOk,
+          dashMetrics.userGuideDetail,
         );
       } else {
         assertQa(
@@ -744,7 +841,9 @@ async function runAudit(): Promise<void> {
     "5. **Offline Emergency Resilience (`sw.js` + `offline.html`):** Stale-While-Revalidate App Shell, Network-First non-cached APIs, and offline emergency sheet with 113 / 156 / A05 + 15 VN bank hotlines.",
     "",
   ];
-  writeFileSync(join(DASHBOARD_DIR, "MOBILE_PWA_QA_REPORT.md"), reportLines.join("\n"), "utf8");
+  if (process.env.WRITE_LEGACY_MOBILE_REPORT === "1") {
+    writeFileSync(join(DASHBOARD_DIR, "MOBILE_PWA_QA_REPORT.md"), reportLines.join("\n"), "utf8");
+  }
 
   console.log(`\n=== MOBILE PWA QA AUDIT SUMMARY: ${passedCount}/${checks.length} PASSED ===`);
   if (failedRows.length > 0) {

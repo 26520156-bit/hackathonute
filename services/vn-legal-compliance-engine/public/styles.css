@@ -204,13 +204,17 @@ body {
     padding: 16px 14px;
   }
   .grid-2 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .input,
   .select,
   .textarea {
     font-size: 16px;
     min-height: 44px;
+    max-width: 100%;
+  }
+  #kbSearchInput {
+    width: 100% !important;
   }
   .btn,
   .tab-btn {
@@ -252,6 +256,10 @@ body {
 .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 
 .btn-sm { min-height: 34px; padding: 6px 11px; font-size: 13px; }
+@media (max-width: 640px) {
+  .btn, .btn-sm, .tab-btn { min-height: 44px; }
+  .verdict-box, .item-card, .pre-box { overflow-wrap: anywhere; word-break: break-word; }
+}
 
 .verdict-box {
   padding: 16px;

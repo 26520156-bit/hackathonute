@@ -906,6 +906,72 @@ async function runApiMatrix(): Promise<void> {
 }
 
 // ============================================================================
+// PART A2: 1,000-REQUEST CONCURRENT SOAK BENCHMARK FOR 3 CITIZEN/SME APPS
+// ============================================================================
+async function runThreeAppSoakBenchmark(): Promise<{
+  totalReqs: number;
+  okCount: number;
+  fiveXxCount: number;
+  tps: number;
+  p95Ms: number;
+  avgMs: number;
+}> {
+  const TOTAL = 1000;
+  const CONCURRENCY = 40;
+  const latencies: number[] = [];
+  let okCount = 0;
+  let fiveXxCount = 0;
+  let nextIdx = 0;
+  const startedAll = performance.now();
+
+  const worker = async () => {
+    while (true) {
+      const idx = nextIdx++;
+      if (idx >= TOTAL) break;
+      const t0 = performance.now();
+      let resStatus = 0;
+      try {
+        const mod = idx % 3;
+        const simIp = `10.99.${Math.floor(idx / 50) % 250}.${(idx % 50) + 1}`;
+        const hdrs = { headers: { "x-forwarded-for": simIp } };
+        if (mod === 0) {
+          const r = await apiReq("/api/v1/pos/banks", hdrs);
+          resStatus = r.status;
+        } else if (mod === 1) {
+          const r = await apiReq("/api/v1/academy/tracks", hdrs);
+          resStatus = r.status;
+        } else {
+          const r = await apiReq("/api/v1/legal/statutes?search=91", hdrs);
+          resStatus = r.status;
+        }
+      } catch {
+        resStatus = 500;
+      }
+      latencies.push(performance.now() - t0);
+      if (resStatus >= 200 && resStatus < 300) okCount += 1;
+      if (resStatus >= 500) fiveXxCount += 1;
+    }
+  };
+
+  await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
+  const elapsedSec = Math.max(0.001, (performance.now() - startedAll) / 1000);
+  latencies.sort((a, b) => a - b);
+  const p95Ms = Number((latencies[Math.min(latencies.length - 1, Math.floor(latencies.length * 0.95))] ?? 0).toFixed(1));
+  const avgMs = Number((latencies.reduce((a, b) => a + b, 0) / Math.max(1, latencies.length)).toFixed(1));
+  const tps = Math.round(TOTAL / elapsedSec);
+
+  recordCheck(
+    "OWNED_API",
+    "marathon-soak-1000",
+    "1,000-req concurrent soak (POS + Academy + VN Legal, c=40)",
+    okCount === TOTAL && fiveXxCount === 0,
+    `${okCount}/${TOTAL} OK | 5xx=${fiveXxCount} | ${tps} req/s | avg=${avgMs}ms | P95=${p95Ms}ms`,
+  );
+
+  return { totalReqs: TOTAL, okCount, fiveXxCount, tps, p95Ms, avgMs };
+}
+
+// ============================================================================
 // PART B: REAL CHROME.EXE HEADLESS CDP INTERACTIVE BROWSER AUDIT
 // ============================================================================
 async function auditSingleWebApp(
@@ -976,25 +1042,59 @@ async function auditSingleWebApp(
     ];
   }
 
-  // 2. Mobile 390x844
-  await cdp.setViewport(390, 844, true);
-  await new Promise((r) => setTimeout(r, 350));
-  metric.mobileOverflowPx = await cdp.evalJs<number>(
-    "Math.max(0, Math.round(document.documentElement.scrollWidth - document.documentElement.clientWidth))",
-  );
+  // 2. Multi-Mobile Viewport Sweep (360x800, 375x667 iPhone SE, 390x844 iPhone 15, 430x932 Pro Max) for our 3 marathon apps; 390x844 for others
+  const isMarathonThreeApp =
+    spec.module === "merchant-pos-shield" ||
+    spec.module === "security-academy" ||
+    spec.module === "vn-legal-compliance-engine";
+  const mobileWidths = isMarathonThreeApp
+    ? [
+        { w: 360, h: 800 },
+        { w: 375, h: 667 },
+        { w: 390, h: 844 },
+        { w: 430, h: 932 },
+      ]
+    : [{ w: 390, h: 844 }];
+
+  let maxMobOverflow = 0;
+  let worstWidth = 390;
+  for (const vp of mobileWidths) {
+    await cdp.setViewport(vp.w, vp.h, true);
+    await new Promise((r) => setTimeout(r, 220));
+    const ov = await cdp.evalJs<number>(
+      "Math.max(0, Math.round(document.documentElement.scrollWidth - document.documentElement.clientWidth))",
+    );
+    if (ov > maxMobOverflow) {
+      maxMobOverflow = ov;
+      worstWidth = vp.w;
+    }
+  }
+  metric.mobileOverflowPx = maxMobOverflow;
   let overflowCulprits = "";
   if (metric.mobileOverflowPx > 1) {
+    await cdp.setViewport(worstWidth, 800, true);
+    await new Promise((r) => setTimeout(r, 150));
     overflowCulprits = await cdp.evalJs<string>(`(() => {
       const vw = document.documentElement.clientWidth;
       const hits = [];
       for (const el of document.querySelectorAll('*')) {
         const r = el.getBoundingClientRect();
         if (r.width > 0 && r.right > vw + 2) {
-          hits.push((el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\\s+/).slice(0,2).join('.') : '')) + ':' + Math.round(r.right) + 'px');
+          hits.push((el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\\s+/).slice(0,2).join('.') : '')) + ':' + Math.round(r.right) + 'px@' + vw);
           if (hits.length >= 4) break;
         }
       }
       return hits.join(', ');
+    })()`);
+  }
+
+  // Verify 0 literal "undefined" or "NaN" leaked in visible DOM text of owned apps
+  let leakedToken = "";
+  if (spec.owned) {
+    leakedToken = await cdp.evalJs<string>(`(() => {
+      const txt = (document.body.innerText || '');
+      const m = txt.match(/\\b(undefined|NaN)\\b/);
+      return m ? m[0] : '';
     })()`);
   }
 
@@ -1015,9 +1115,9 @@ async function auditSingleWebApp(
       metric.http5xxUrls.length === 0 &&
       metric.desktopOverflowPx <= 1 &&
       metric.mobileOverflowPx <= 1 &&
-      (!spec.owned || (metric.themeSyncDarkOk && metric.themeSyncLightOk && metric.localhostLinksInDom === 0)) &&
+      (!spec.owned || (metric.themeSyncDarkOk && metric.themeSyncLightOk && metric.localhostLinksInDom === 0 && !leakedToken)) &&
       allInterOk,
-    `deskOv=${metric.desktopOverflowPx}px, mobOv=${metric.mobileOverflowPx}px${overflowCulprits ? ` [${overflowCulprits}]` : ""}, err=${metric.consoleErrors.length}${metric.consoleErrors.length ? ` (${metric.consoleErrors[0].slice(0, 80)})` : ""}, exc=${metric.pageExceptions.length}, 5xx=${metric.http5xxUrls.length}, theme=${metric.themeSyncDarkOk}/${metric.themeSyncLightOk}, lhLinks=${metric.localhostLinksInDom}, clicks=${metric.interactiveChecks.filter((c) => c.ok).length}/${metric.interactiveChecks.length}${failedClicks ? ` [FAIL: ${failedClicks}]` : ""}`,
+    `deskOv=${metric.desktopOverflowPx}px, mobOv=${metric.mobileOverflowPx}px${overflowCulprits ? ` [${overflowCulprits}]` : ""}${leakedToken ? ` [LEAK=${leakedToken}]` : ""}, err=${metric.consoleErrors.length}${metric.consoleErrors.length ? ` (${metric.consoleErrors[0].slice(0, 80)})` : ""}, exc=${metric.pageExceptions.length}, 5xx=${metric.http5xxUrls.length}, theme=${metric.themeSyncDarkOk}/${metric.themeSyncLightOk}, lhLinks=${metric.localhostLinksInDom}, clicks=${metric.interactiveChecks.filter((c) => c.ok).length}/${metric.interactiveChecks.length}${failedClicks ? ` [FAIL: ${failedClicks}]` : ""}`,
   );
 
   if (!spec.owned) {
@@ -1211,11 +1311,15 @@ async function runBrowserSuite(): Promise<void> {
       owned: true,
       themeTarget: "body",
       runInteractions: async (c) => {
-        const res = await c.evalJs<{ orderOk: boolean; paidOk: boolean; hijackOk: boolean; widgetClean: boolean }>(`(async () => {
-          document.getElementById('orderAmountInput').value = '220000';
-          document.getElementById('formCreateOrder').dispatchEvent(new Event('submit', { cancelable: true }));
+        const res = await c.evalJs<{ orderOk: boolean; enterOrderOk: boolean; paidOk: boolean; hijackOk: boolean; widgetClean: boolean }>(`(async () => {
+          const prevCode = document.getElementById('qrOrderCode').textContent || '';
+          const amt = document.getElementById('orderAmountInput');
+          amt.value = '220000';
+          amt.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
           await new Promise((r) => setTimeout(r, 450));
-          const orderOk = (document.getElementById('qrOrderCode').textContent || '').startsWith('VS-POS-');
+          const newCode = document.getElementById('qrOrderCode').textContent || '';
+          const orderOk = newCode.startsWith('VS-POS-');
+          const enterOrderOk = orderOk && newCode !== prevCode;
           document.getElementById('btnSimExactPay').click();
           await new Promise((r) => setTimeout(r, 450));
           const paidOk = (document.getElementById('qrOrderStatus').textContent || '') === 'VERIFIED_PAID';
@@ -1225,10 +1329,10 @@ async function runBrowserSuite(): Promise<void> {
           await new Promise((r) => setTimeout(r, 450));
           const hijackOk = /DÁN ĐÈ|HIJACK|KHÔNG KHỚP|Cảnh báo/i.test(document.getElementById('stVerifyResult').textContent || '');
           const widgetClean = !(document.getElementById('widgetEmbedCode').textContent || '').includes('localhost:4008');
-          return { orderOk, paidOk, hijackOk, widgetClean };
+          return { orderOk, enterOrderOk, paidOk, hijackOk, widgetClean };
         })()`);
         return [
-          { action: "Create POS order + VietQR", ok: res.orderOk, detail: String(res.orderOk) },
+          { action: "Enter key in #orderAmountInput creates POS order", ok: res.enterOrderOk, detail: String(res.enterOrderOk) },
           { action: "Simulate exact Bank IPN -> VERIFIED_PAID", ok: res.paidOk, detail: String(res.paidOk) },
           { action: "Detect Standee QR sticker hijack", ok: res.hijackOk, detail: String(res.hijackOk) },
           { action: "Widget embed snippet has no localhost:4008", ok: res.widgetClean, detail: String(res.widgetClean) },
@@ -1242,25 +1346,33 @@ async function runBrowserSuite(): Promise<void> {
       owned: true,
       themeTarget: "body",
       runInteractions: async (c) => {
-        const res = await c.evalJs<{ seniorOk: boolean; certOk: boolean; tamperRejected: boolean }>(`(async () => {
+        const res = await c.evalJs<{ seniorOk: boolean; searchEnterOk: boolean; certEnterOk: boolean; tamperRejected: boolean }>(`(async () => {
           document.getElementById('btnToggleSenior').click();
           const seniorOk = document.body.dataset.senior === 'true';
           document.getElementById('btnToggleSenior').click();
+          const searchInp = document.getElementById('scenarioSearchInput');
+          searchInp.value = 'VNeID';
+          searchInp.dispatchEvent(new Event('input', { bubbles: true }));
+          searchInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+          await new Promise((r) => setTimeout(r, 200));
+          const searchEnterOk = /VNeID|APK|Công an/i.test(document.getElementById('stageTitle').textContent || '');
           document.querySelector('[data-tab="cert"]').click();
           await new Promise((r) => setTimeout(r, 250));
-          document.getElementById('certLearnerName').value = 'Trần Hoàng Nam';
+          const nameInp = document.getElementById('certLearnerName');
+          nameInp.value = 'Trần Hoàng Nam';
           document.getElementById('certScorePercent').value = '92';
-          document.getElementById('formIssueCert').dispatchEvent(new Event('submit', { cancelable: true }));
+          nameInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
           await new Promise((r) => setTimeout(r, 500));
-          const certOk = /CERT-VN-2026-/i.test(document.getElementById('certIssueResult').textContent || '');
+          const certEnterOk = /CERT-VN-2026-/i.test(document.getElementById('certIssueResult').textContent || '');
           document.getElementById('btnVerifyCertTamper').click();
           await new Promise((r) => setTimeout(r, 450));
           const tamperRejected = /KHÔNG HỢP LỆ|sửa đổi|không khớp/i.test(document.getElementById('certVerifyResult').textContent || '');
-          return { seniorOk, certOk, tamperRejected };
+          return { seniorOk, searchEnterOk, certEnterOk, tamperRejected };
         })()`);
         return [
           { action: "Senior mode toggle", ok: res.seniorOk, detail: String(res.seniorOk) },
-          { action: "Issue Ed25519 certificate", ok: res.certOk, detail: String(res.certOk) },
+          { action: "Enter key in #scenarioSearchInput opens match", ok: res.searchEnterOk, detail: String(res.searchEnterOk) },
+          { action: "Enter key in #certLearnerName issues Ed25519 cert", ok: res.certEnterOk, detail: String(res.certEnterOk) },
           { action: "Tamper certificate rejected", ok: res.tamperRejected, detail: String(res.tamperRejected) },
         ];
       },
@@ -1272,7 +1384,7 @@ async function runBrowserSuite(): Promise<void> {
       owned: true,
       themeTarget: "html",
       runInteractions: async (c) => {
-        const res = await c.evalJs<{ auditOk: boolean; fakePhoneWarned: boolean; negBlocked: boolean }>(`(async () => {
+        const res = await c.evalJs<{ auditOk: boolean; fakePhoneWarned: boolean; copyDownloadEnabled: boolean; negBlocked: boolean; kbEnterOk: boolean }>(`(async () => {
           document.getElementById('btnSampleHallucination').click();
           document.getElementById('btnRunFullAudit').click();
           await new Promise((r) => setTimeout(r, 550));
@@ -1280,20 +1392,31 @@ async function runBrowserSuite(): Promise<void> {
           document.getElementById('tabBtnDenounce').click();
           await new Promise((r) => setTimeout(r, 200));
           document.getElementById('denReporterPhone').value = '0123456789';
-          document.getElementById('denLossAmount').value = '150000000';
-          document.getElementById('denunciationForm').dispatchEvent(new Event('submit', { cancelable: true }));
+          const lossInp = document.getElementById('denLossAmount');
+          lossInp.value = '150000000';
+          lossInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
           await new Promise((r) => setTimeout(r, 550));
           const fakePhoneWarned = /cảnh báo|012/i.test(document.getElementById('dossierMetaText').textContent || '');
-          document.getElementById('denLossAmount').value = '-500000';
-          document.getElementById('denunciationForm').dispatchEvent(new Event('submit', { cancelable: true }));
+          const copyDownloadEnabled = !document.getElementById('btnCopyCurrentDossier').disabled && !document.getElementById('btnDownloadCurrentDossier').disabled;
+          lossInp.value = '-500000';
+          lossInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
           await new Promise((r) => setTimeout(r, 450));
           const negBlocked = /không hợp lệ|chưa hợp lệ/i.test(document.getElementById('dossierHeadline').textContent || '');
-          return { auditOk, fakePhoneWarned, negBlocked };
+          document.getElementById('tabBtnKb').click();
+          await new Promise((r) => setTimeout(r, 150));
+          const kbInp = document.getElementById('kbSearchInput');
+          kbInp.value = '91/2025';
+          kbInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+          await new Promise((r) => setTimeout(r, 450));
+          const kbEnterOk = (document.getElementById('kbTableBody').textContent || '').includes('91/2025');
+          return { auditOk, fakePhoneWarned, copyDownloadEnabled, negBlocked, kbEnterOk };
         })()`);
         return [
           { action: "Audit hallucinated VN legal text", ok: res.auditOk, detail: String(res.auditOk) },
-          { action: "Denunciation warns on fake phone 0123456789", ok: res.fakePhoneWarned, detail: String(res.fakePhoneWarned) },
-          { action: "Denunciation rejects negative amount inline", ok: res.negBlocked, detail: String(res.negBlocked) },
+          { action: "Enter key in #denLossAmount submits & warns on 0123456789", ok: res.fakePhoneWarned, detail: String(res.fakePhoneWarned) },
+          { action: "Copy & Download A05 buttons enabled", ok: res.copyDownloadEnabled, detail: String(res.copyDownloadEnabled) },
+          { action: "Negative loss rejected inline", ok: res.negBlocked, detail: String(res.negBlocked) },
+          { action: "Enter key in #kbSearchInput searches Luật 91/2025", ok: res.kbEnterOk, detail: String(res.kbEnterOk) },
         ];
       },
     });
@@ -1430,6 +1553,56 @@ async function runBrowserSuite(): Promise<void> {
     // 2. SURGICAL FIX TARGET: /sdk/demo-bank (#btn-override live E2E)
     await auditDemoBankOverride(cdp);
 
+    // 2B. IPHONE #piiShield & #userGuide VIEWPORT BOUNDS ON UNIFIED / (360 / 375 / 390 / 430px)
+    for (const vp of [
+      { label: "360x800", w: 360, h: 800 },
+      { label: "375x667-iPhoneSE", w: 375, h: 667 },
+      { label: "390x844-iPhone15", w: 390, h: 844 },
+      { label: "430x932-iPhoneMax", w: 430, h: 932 },
+    ]) {
+      cdp.resetLogs();
+      await cdp.setViewport(vp.w, vp.h, true);
+      await cdp.navigateAndWait(`${BASE_URL}/`, 800);
+      const shieldRes = await cdp.evalJs<{ ok: boolean; detail: string }>(`(async () => {
+        try { localStorage.removeItem('ts_pii_shield'); } catch {}
+        const navBtn = document.getElementById('btnMobileNavAll') || document.getElementById('btnOpenNav');
+        if (navBtn && document.body.dataset.nav !== 'open') navBtn.click();
+        await new Promise((r) => setTimeout(r, 80));
+        document.getElementById('btnPiiShield').click();
+        await new Promise((r) => setTimeout(r, 120));
+        const dlg = document.getElementById('piiShield');
+        const allow = document.getElementById('btnPiiAllow');
+        const deny = document.getElementById('btnPiiDeny');
+        const vh = window.innerHeight;
+        const dr = dlg.getBoundingClientRect();
+        const ar = allow.getBoundingClientRect();
+        const dnr = deny.getBoundingClientRect();
+        const navClosed = document.body.dataset.nav === 'closed';
+        const boundsOk = dlg.open && dr.top >= -1 && dr.bottom <= vh + 2 && ar.top >= 0 && ar.bottom <= vh + 2 && dnr.top >= 0 && dnr.bottom <= vh + 2;
+        allow.click();
+        await new Promise((r) => setTimeout(r, 100));
+        const onOk = document.body.dataset.piiShield === 'on' && !dlg.open;
+        if (navBtn) navBtn.click();
+        await new Promise((r) => setTimeout(r, 60));
+        document.getElementById('btnPiiShield').click();
+        await new Promise((r) => setTimeout(r, 100));
+        deny.click();
+        await new Promise((r) => setTimeout(r, 100));
+        const offOk = document.body.dataset.piiShield === 'off' && !dlg.open;
+        return {
+          ok: navClosed && boundsOk && onOk && offOk,
+          detail: 'navClosed=' + navClosed + ' dlg=[' + Math.round(dr.top) + '..' + Math.round(dr.bottom) + '/' + vh + '] allow=[' + Math.round(ar.top) + '..' + Math.round(ar.bottom) + '] deny=[' + Math.round(dnr.top) + '..' + Math.round(dnr.bottom) + '] on=' + onOk + ' off=' + offOk,
+        };
+      })()`);
+      recordCheck(
+        "OWNED_UI",
+        "pii-shield.js",
+        `iPhone/Mobile #piiShield bounds & ALLOW/DENY @ ${vp.label}`,
+        shieldRes.ok && cdp.pageExceptions.length === 0,
+        `${shieldRes.detail}, exc=${cdp.pageExceptions.length}`,
+      );
+    }
+
     // 3. READ-ONLY PEER UI SCAN (6 Peer Modules)
     const peerPages: Array<{ module: string; path: string; themeTarget: "body" | "html" }> = [
       { module: "web-dashboard (peer)", path: "/", themeTarget: "html" },
@@ -1488,6 +1661,7 @@ async function main(): Promise<void> {
 
   try {
     await runApiMatrix();
+    await runThreeAppSoakBenchmark();
     await runBrowserSuite();
   } finally {
     await new Promise<void>((r) => server.close(() => r()));

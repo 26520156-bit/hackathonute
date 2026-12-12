@@ -20,13 +20,28 @@
   }
 
   async function postJson(url, body) {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const json = await res.json().catch(() => ({}));
-    return { status: res.status, json };
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const json = await res.json().catch(() => ({}));
+      return { status: res.status, json };
+    } catch {
+      return { status: 0, json: { message: "Không kết nối được máy chủ Học viện. Vui lòng thử lại." } };
+    }
+  }
+
+  async function withLock(btnOrId, fn) {
+    const btn = typeof btnOrId === "string" ? $(btnOrId) : btnOrId;
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
+    try {
+      return await fn();
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   }
 
   function speakVietnamese(text) {
@@ -237,25 +252,33 @@
   // TAB 3: LIVE AI COACH (M2 DLP & M3 SCAM DISSECTION)
   // ========================================================================
   async function runCoachDlp() {
-    const { json } = await postJson("/api/v1/academy/coach/practice-dlp", {
-      originalDirtyPrompt: "Soạn hợp đồng cho anh Trần Văn A, CCCD 079000000101, SĐT 0600000101, key sk-proj-DemoSecretKey99887766554433.",
-      learnerCleanPrompt: $("coachDlpInput").value.trim(),
+    const submitBtn = $("formCoachDlp")?.querySelector('button[type="submit"]');
+    return withLock(submitBtn, async () => {
+      const { json } = await postJson("/api/v1/academy/coach/practice-dlp", {
+        originalDirtyPrompt: "Soạn hợp đồng cho anh Trần Văn A, CCCD 079000000101, SĐT 0600000101, key sk-proj-DemoSecretKey99887766554433.",
+        learnerCleanPrompt: $("coachDlpInput").value.trim(),
+      });
+      const box = $("coachDlpResult");
+      box.classList.remove("hidden");
+      box.className = `result-panel ${json.passed ? "safe" : "danger"}`;
+      box.innerHTML = `<strong>${esc(json.grade || (json.passed ? "ĐẠT 100/100" : "CẦN CHỈNH SỬA"))}</strong> (${json.viaLiveBackend ? "LIVE M2 :4001" : "Local Fallback"})<div>${esc(json.feedback || json.message || "Đã kiểm tra dữ liệu PII.")}</div><div class="mono small-note" style="margin-top:6px">Gợi ý bản sạch: ${esc(json.sanitizedSuggestion || "Đã ẩn danh toàn bộ CCCD/SĐT/API Key")}</div>`;
     });
-    const box = $("coachDlpResult");
-    box.classList.remove("hidden");
-    box.className = `result-panel ${json.passed ? "safe" : "danger"}`;
-    box.innerHTML = `<strong>${esc(json.grade)}</strong> (${json.viaLiveBackend ? "LIVE M2 :4001" : "Local Fallback"})<div>${esc(json.feedback)}</div><div class="mono small-note" style="margin-top:6px">Gợi ý bản sạch: ${esc(json.sanitizedSuggestion || "")}</div>`;
   }
 
   async function runCoachScam() {
-    const { json } = await postJson("/api/v1/academy/coach/dissect-scam", {
-      sampleMessage: $("coachScamText").value.trim(),
-      selectedCategory: $("coachScamCategory").value,
+    const submitBtn = $("formCoachScam")?.querySelector('button[type="submit"]');
+    return withLock(submitBtn, async () => {
+      const { json } = await postJson("/api/v1/academy/coach/dissect-scam", {
+        sampleMessage: $("coachScamText").value.trim(),
+        selectedCategory: $("coachScamCategory").value,
+      });
+      const box = $("coachScamResult");
+      box.classList.remove("hidden");
+      box.className = `result-panel ${json.matched ? "safe" : "warn"}`;
+      const score = Number.isFinite(Number(json.score)) ? Number(json.score) : 0;
+      const radarScore = Number.isFinite(Number(json.radarRiskScore)) ? Number(json.radarRiskScore) : 0;
+      box.innerHTML = `<strong>Điểm phân tích: ${score}/100</strong> (${json.viaLiveBackend ? "LIVE M3 :4002" : "Local Fallback"})<div>Phân loại Radar: <span class="mono">${esc(json.expectedCategory || "CHƯA PHÂN LOẠI")}</span> (Rủi ro ${radarScore}/100)</div><div class="small-note" style="margin-top:6px">${esc(json.urgentAdvice || json.message || "")}</div>`;
     });
-    const box = $("coachScamResult");
-    box.classList.remove("hidden");
-    box.className = `result-panel ${json.matched ? "safe" : "warn"}`;
-    box.innerHTML = `<strong>Điểm phân tích: ${json.score}/100</strong> (${json.viaLiveBackend ? "LIVE M3 :4002" : "Local Fallback"})<div>Phân loại Radar: <span class="mono">${esc(json.expectedCategory)}</span> (Rủi ro ${json.radarRiskScore}/100)</div><div class="small-note" style="margin-top:6px">${esc(json.urgentAdvice || "")}</div>`;
   }
 
   // ========================================================================
@@ -389,6 +412,23 @@
       $(id).addEventListener("click", () => loadTrackScenarios($(id).dataset.track));
     });
     $("scenarioSearchInput").addEventListener("input", renderScenarioList);
+    $("scenarioSearchInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        renderScenarioList();
+        const firstBtn = $("scenarioListMount")?.querySelector("[data-sc-id]");
+        if (firstBtn) firstBtn.click();
+      } else if (e.key === "Escape" && $("scenarioSearchInput").value) {
+        $("scenarioSearchInput").value = "";
+        renderScenarioList();
+      }
+    });
+    $("learnerNameInput")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        $("stageChoicesMount")?.querySelector(".choice-btn")?.focus();
+      }
+    });
 
     $("btnReadScenarioAloud").addEventListener("click", () => {
       if (!state.activeScenario) return;
@@ -443,16 +483,42 @@
       runCoachScam();
     });
 
-    // Tab 4 Certs
+    // Tab 4 Certs & Enter key shortcuts
     $("formIssueCert").addEventListener("submit", (e) => {
       e.preventDefault();
-      issueCertificate();
+      withLock($("formIssueCert").querySelector('button[type="submit"]'), issueCertificate);
     });
     $("formVerifyCert").addEventListener("submit", (e) => {
       e.preventDefault();
-      verifyCertificate($("certVerifyIdInput").value, false);
+      withLock($("formVerifyCert").querySelector('button[type="submit"]'), () => verifyCertificate($("certVerifyIdInput").value, false));
     });
-    $("btnVerifyCertTamper").addEventListener("click", () => verifyCertificate($("certVerifyIdInput").value, true));
+    $("btnVerifyCertTamper").addEventListener("click", () => withLock("btnVerifyCertTamper", () => verifyCertificate($("certVerifyIdInput").value, true)));
+
+    [
+      ["campTitleInput", "formCreateCampaign"],
+      ["certLearnerName", "formIssueCert"],
+      ["certDepartment", "formIssueCert"],
+      ["certScorePercent", "formIssueCert"],
+      ["certVerifyIdInput", "formVerifyCert"],
+    ].forEach(([inputId, formId]) => {
+      $(inputId)?.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.isComposing) {
+          e.preventDefault();
+          $(formId)?.requestSubmit();
+        }
+      });
+    });
+    [
+      ["coachDlpInput", "formCoachDlp"],
+      ["coachScamText", "formCoachScam"],
+    ].forEach(([taId, formId]) => {
+      $(taId)?.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          $(formId)?.requestSubmit();
+        }
+      });
+    });
 
     loadTrackScenarios("citizen");
   }
