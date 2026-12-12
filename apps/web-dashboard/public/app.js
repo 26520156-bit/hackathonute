@@ -45,6 +45,7 @@
     });
     $("socTabCore").classList.toggle("active", tab === "core");
     $("socTabSuite4")?.classList.toggle("active", tab === "suite4");
+    $("socTabHoneypot")?.classList.toggle("active", tab === "honeypot");
     $("socTabAgent").classList.toggle("active", tab === "agent");
     $("socTabPolicy").classList.toggle("active", tab === "policy");
     $("socTabRedteam")?.classList.toggle("active", tab === "redteam");

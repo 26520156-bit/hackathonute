@@ -2213,12 +2213,316 @@ body[data-persona="CITIZEN_SHIELD"] {
 .ring-center strong { font-size: 24px; color: #fde68a; }
 .ring-center small { font-size: 10px; color: var(--text-2); }
 
+/* ========================================================================== */
+/* PHASE 5: VIETNAM THREAT MAP, MITRE HONEYPOT, MERKLE, SENIOR & PROJECTOR    */
+/* ========================================================================== */
+.vn-map-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(260px, 1fr);
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.vn-map-canvas-wrap {
+  background: rgba(11, 18, 34, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: var(--radius);
+  padding: 14px;
+  box-shadow: var(--shadow);
+}
+
+.vn-map-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.vn-map-canvas {
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  display: block;
+}
+
+.vn-map-footer {
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--sky);
+}
+
+.vn-map-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vn-stat-tile {
+  flex: 1;
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 13px 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.vn-stat-tile.danger { border-left: 4px solid var(--red); }
+.vn-stat-tile.emerald { border-left: 4px solid var(--emerald); }
+.vn-stat-tile.cyan { border-left: 4px solid var(--cyan); }
+.vn-stat-tile span { font-size: 11px; color: var(--text-2); font-weight: 700; }
+.vn-stat-tile strong { font-size: 24px; margin: 3px 0; }
+.vn-stat-tile small { font-size: 11.5px; color: var(--text-2); }
+
+/* MITRE ATLAS & MERKLE TREE */
+.mitre-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mitre-card {
+  background: var(--bg-0);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.mitre-card.triggered {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.55);
+}
+
+.mitre-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.mitre-hits {
+  font-size: 11px;
+  font-weight: 800;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.18);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.mitre-name { font-size: 13px; font-weight: 700; }
+.mitre-tactic { font-size: 11.5px; color: var(--text-2); margin-top: 3px; }
+
+.merkle-leaves-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.merkle-leaf {
+  background: var(--bg-0);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.merkle-leaf.valid { border-left: 3px solid var(--emerald); }
+.merkle-leaf.tampered {
+  border-left: 4px solid var(--red);
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.merkle-leaf-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* SENIOR MODE & GIANT 3 BUTTONS */
+.citizen-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.senior-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.btn-senior-toggle {
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #050914;
+  border: 2px solid #fde68a;
+  border-radius: 12px;
+  padding: 11px 16px;
+  font-weight: 900;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.btn-senior-toggle.active {
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #ffffff;
+  border-color: #a7f3d0;
+}
+
+.senior-quick-panel {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(239, 68, 68, 0.12));
+  border: 2px solid rgba(251, 191, 36, 0.65);
+  border-radius: 16px;
+  padding: 18px 20px;
+  margin-bottom: 18px;
+}
+
+.senior-panel-title {
+  font-size: 17px;
+  font-weight: 900;
+  margin-bottom: 12px;
+  color: #fef3c7;
+}
+
+.senior-btn-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.senior-giant-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 22px 16px;
+  border-radius: 16px;
+  border: 2px solid transparent;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.senior-giant-btn .s-icon { font-size: 36px; }
+.senior-giant-btn strong { font-size: 19px; line-height: 1.3; }
+.senior-giant-btn small { font-size: 14px; opacity: 0.92; }
+.senior-giant-btn.red { background: linear-gradient(135deg, #dc2626, #991b1b); border-color: #fca5a5; }
+.senior-giant-btn.amber { background: linear-gradient(135deg, #d97706, #b45309); border-color: #fde68a; }
+.senior-giant-btn.sky { background: linear-gradient(135deg, #0284c7, #0369a1); border-color: #7dd3fc; }
+
+body[data-senior="true"] {
+  font-size: 125%;
+}
+
+body[data-senior="true"] .textarea-citizen,
+body[data-senior="true"] .text-input-lg,
+body[data-senior="true"] .btn-citizen {
+  font-size: 20px !important;
+  padding: 16px 20px !important;
+}
+
+body[data-senior="true"] .big-verdict-banner {
+  font-size: 22px !important;
+  border-width: 3px !important;
+}
+
+/* ========================================================================== */
+/* LIGHT PROJECTOR HIGH-CONTRAST THEME (AUDITORIUM STAGE MODE)                */
+/* ========================================================================== */
+body[data-theme="projector"] {
+  --bg-0: #ffffff;
+  --bg-1: #f8fafc;
+  --bg-2: #e2e8f0;
+  --bg-3: #cbd5e1;
+  --border: rgba(15, 23, 42, 0.24);
+  --border-strong: rgba(2, 132, 199, 0.7);
+  --text-0: #020617;
+  --text-1: #1e293b;
+  --text-2: #334155;
+  --cyan: #0369a1;
+  --sky: #0284c7;
+  --emerald: #047857;
+  --shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+
+body[data-theme="projector"] .topbar,
+body[data-theme="projector"] .demo-bar,
+body[data-theme="projector"] .panel,
+body[data-theme="projector"] .vn-map-canvas-wrap,
+body[data-theme="projector"] .threat-ticker,
+body[data-theme="projector"] .bot-drawer {
+  background: #ffffff;
+  color: #020617;
+}
+
+body[data-theme="projector"] .bg-grid {
+  background-image:
+    linear-gradient(rgba(15, 23, 42, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 23, 42, 0.05) 1px, transparent 1px);
+}
+
+body[data-theme="projector"] .pitch-tour-panel {
+  background: #eef2ff;
+  color: #0f172a;
+}
+
+body[data-theme="projector"] .pitch-step-btn,
+body[data-theme="projector"] .pitch-talking-point {
+  background: #ffffff;
+  color: #0f172a;
+}
+
+body[data-theme="projector"] .verdict-pill.danger,
+body[data-theme="projector"] .big-verdict-banner.danger {
+  background: #fee2e2;
+  color: #7f1d1d;
+  border-color: #dc2626;
+}
+
+body[data-theme="projector"] .verdict-pill.warn,
+body[data-theme="projector"] .big-verdict-banner.warn {
+  background: #fef3c7;
+  color: #78350f;
+  border-color: #d97706;
+}
+
+body[data-theme="projector"] .verdict-pill.safe,
+body[data-theme="projector"] .big-verdict-banner.safe {
+  background: #d1fae5;
+  color: #064e3b;
+  border-color: #059669;
+}
+
+body[data-theme="projector"] .owasp-tile,
+body[data-theme="projector"] .owasp-tile-name {
+  background: #ecfdf5;
+  color: #064e3b;
+}
+
+body[data-theme="projector"] .senior-panel-title {
+  color: #78350f;
+}
+
+body[data-theme="projector"] .status-pill.online { color: #047857; }
+body[data-theme="projector"] .status-pill.offline { color: #92400e; }
+body[data-theme="projector"] .status-pill.fallback { background: #fef3c7; color: #78350f; }
+
 /* RESPONSIVE */
 @media (max-width: 1240px) {
+  .vn-map-panel, .merkle-leaves-grid { grid-template-columns: 1fr; }
+  .mitre-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .owasp-matrix-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pitch-steps-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .citizen-tabs-7, .citizen-tabs-8 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .graph-campaign-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 780px) {
+  .senior-btn-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 1160px) {
   .kpi-grid-5, .citizen-tabs-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
