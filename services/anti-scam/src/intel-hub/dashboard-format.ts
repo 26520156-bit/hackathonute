@@ -1,7 +1,7 @@
 import type { ActionVerdict, RiskLevel, ScamCategory } from "@hackathon/contracts";
-import { inspectPhishingUrl } from "@hackathon/security-core";
+import { inspectPhishingUrl, isUnusableNumber, type VnNumberValidation } from "@hackathon/security-core";
 import { type BehavioralPattern, scoreBehavior } from "./behavioral-biometrics";
-import { type IndicatorKind, type IntelLookupResponse, IntelInputError, lookupIndicator } from "./community-threat-registry";
+import { type IndicatorKind, type IntelLookupResponse, IntelInputError, lookupIndicator, lookupOrExplain } from "./community-threat-registry";
 import { createEvidenceDossier } from "./evidence-dossier";
 import {
   createGuardianChallenge,
@@ -39,6 +39,8 @@ export interface DashboardLookupResponse {
   scamTags: string[];
   lastReportedAt?: string;
   advice: string;
+  /** null với đường link và nội dung không phải số. */
+  numberValidation: VnNumberValidation | null;
 }
 
 export interface DashboardTransferRequest {
@@ -91,10 +93,15 @@ const CATEGORY_LABEL: Record<ScamCategory, string | null> = {
   MULE_SMURFING: "Tài khoản trung gian rửa tiền",
 };
 
+/** Số chắc chắn không dùng được thì không bao giờ được hiện như số bình thường. */
+const isBadNumber = (intel: IntelLookupResponse) =>
+  intel.verdict === "NO_RECORD" && intel.numberValidation !== null && isUnusableNumber(intel.numberValidation);
+
 function actionFor(intel: IntelLookupResponse): ActionVerdict {
   if (intel.verdict === "KNOWN_MALICIOUS") return "BLOCK";
   // Báo cáo cộng đồng chưa xác minh chỉ đủ để cảnh báo.
   if (intel.verdict !== "NO_RECORD") return "WARN";
+  if (isBadNumber(intel) || intel.numberValidation?.status === "INTERNATIONAL") return "WARN";
   return intel.riskScore >= 65 ? "BLOCK" : intel.riskScore >= 35 ? "WARN" : "ALLOW";
 }
 
@@ -102,9 +109,9 @@ function actionFor(intel: IntelLookupResponse): ActionVerdict {
  * Các ô nhập trên dashboard là chữ tự do. Trả null khi không nhận diện được thay vì lỗi 400, vì M4 coi
  * mọi 400 là M3 hỏng: chuyển sang dữ liệu dự phòng và sau 3 lần thì ngắt kết nối M3 trong 10 giây.
  */
-function tryLookup(value: string, kind?: IndicatorKind): IntelLookupResponse | null {
+function tryLookup(value: string, kind?: IndicatorKind, lookup = lookupIndicator): IntelLookupResponse | null {
   try {
-    return lookupIndicator({ value, kind });
+    return lookup({ value, kind });
   } catch (err) {
     if (err instanceof IntelInputError && (err.code === "UNRECOGNIZED_INDICATOR" || err.code === "INVALID_VALUE")) return null;
     throw err;
@@ -115,7 +122,7 @@ export function lookupForDashboard(req: DashboardLookupRequest): DashboardLookup
   if (typeof req.identifier !== "string") {
     throw new IntelInputError("INVALID_VALUE", "Trường 'identifier' phải là chuỗi.");
   }
-  const intel = tryLookup(req.identifier, req.identifierType === "AUTO" ? undefined : req.identifierType);
+  const intel = tryLookup(req.identifier, req.identifierType === "AUTO" ? undefined : req.identifierType, lookupOrExplain);
   if (!intel) {
     return {
       verdict: "WARN",
@@ -127,6 +134,7 @@ export function lookupForDashboard(req: DashboardLookupRequest): DashboardLookup
       reportCount: 0,
       scamTags: ["Chưa tra cứu"],
       advice: "Chưa tra cứu được: hãy chỉ nhập số tài khoản (6-19 số), số điện thoại Việt Nam hoặc đường link.",
+      numberValidation: null,
     };
   }
   const label = CATEGORY_LABEL[intel.category];
@@ -140,12 +148,13 @@ export function lookupForDashboard(req: DashboardLookupRequest): DashboardLookup
     reportCount: intel.reportCount,
     // Dashboard hiển thị "Sạch" khi mảng rỗng, trong khi chưa có báo cáo không có nghĩa là sạch.
     scamTags: [
-      label ?? "Chưa có báo cáo",
+      label ?? (isBadNumber(intel) ? "Số không hợp lệ" : "Chưa có báo cáo"),
       ...(intel.note ? [intel.note] : []),
       ...(intel.source === "DEMO_SEED" ? ["Dữ liệu mẫu"] : []),
     ],
     ...(intel.lastSeen ? { lastReportedAt: intel.lastSeen } : {}),
     advice: intel.advice,
+    numberValidation: intel.numberValidation,
   };
 }
 

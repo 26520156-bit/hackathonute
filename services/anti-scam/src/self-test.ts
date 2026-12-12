@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ApiEnvelope } from "@hackathon/contracts";
-import { appendAuditEntry, canonicalJson, verifyAuditChain } from "@hackathon/security-core";
+import { appendAuditEntry, canonicalJson, isUnusableNumber, validateVnNumber, verifyAuditChain } from "@hackathon/security-core";
 import {
   type BehavioralRequest,
   type DashboardBehaviorResponse,
@@ -257,12 +257,81 @@ const tests: [string, () => void | Promise<void>][] = [
     }
   }],
   ["registry: không có báo cáo thì không khẳng định an toàn; link lạ vẫn bị soi", () => {
-    const clean = lookupIndicator({ value: "123456789012" });
+    const clean = lookupIndicator({ value: "190366110077" });
     assert.equal(clean.verdict, "NO_RECORD");
     assert.match(clean.advice, /KHÔNG có nghĩa là an toàn/);
     const url = lookupIndicator({ value: "https://vietcombank-login.xyz" });
     assert.equal(url.verdict, "NO_RECORD");
     assert.ok(url.riskScore >= 60);
+  }],
+  ["kho số: phân biệt số thật, số đã thu hồi, số giả lập, số nước ngoài", () => {
+    const of = (value: string, kind?: "PHONE" | "BANK_ACCOUNT") => validateVnNumber(value, kind ?? "AUTO")!;
+    const cases: [string, string, string, string | null][] = [
+      ["0123456789", "RETIRED_PREFIX", "MOBILE", null],
+      ["01234567890", "RETIRED_PREFIX", "MOBILE", null],
+      ["0168 234 5671", "RETIRED_PREFIX", "MOBILE", null],
+      ["0000000000", "SYNTHETIC_FAKE", "UNKNOWN", null],
+      ["1111111111", "SYNTHETIC_FAKE", "BANK_ACCOUNT", null],
+      ["0987654321", "SYNTHETIC_FAKE", "UNKNOWN", null],
+      ["1234567890", "SYNTHETIC_FAKE", "BANK_ACCOUNT", null],
+      ["0981234568", "VALID", "MOBILE", "Viettel"],
+      ["0912 345 671", "VALID", "MOBILE", "VinaPhone"],
+      ["+84 903 456 712", "VALID", "MOBILE", "MobiFone"],
+      ["0084981234568", "VALID", "MOBILE", "Viettel"],
+      ["0561234568", "VALID", "MOBILE", "Vietnamobile"],
+      ["0991234568", "VALID", "MOBILE", "Gmobile"],
+      ["0871234568", "VALID", "MOBILE", "ITelecom (mạng ảo)"],
+      ["0551234568", "VALID", "MOBILE", "Wintel (mạng ảo)"],
+      ["0777123456", "VALID", "MOBILE", "VNSKY (mạng ảo trên MobiFone)"],
+      ["0775123456", "VALID", "MOBILE", "FPT (mạng ảo trên MobiFone)"],
+      ["0771234568", "VALID", "MOBILE", "MobiFone"],
+      ["02438253531", "VALID", "LANDLINE", "Hà Nội"],
+      ["02838292929", "VALID", "LANDLINE", "TP. Hồ Chí Minh"],
+      ["02363822222", "VALID", "LANDLINE", "Đà Nẵng"],
+      ["0243825353", "INVALID_FORMAT", "LANDLINE", null],
+      ["02171234567", "INVALID_FORMAT", "LANDLINE", null],
+      ["0600000101", "INVALID_FORMAT", "UNKNOWN", null],
+      ["0311234567", "INVALID_FORMAT", "UNKNOWN", null],
+      ["1900545413", "VALID", "HOTLINE", "Tổng đài tính cước 1900"],
+      ["113", "VALID", "EMERGENCY", "Công an"],
+      ["12345", "INVALID_FORMAT", "UNKNOWN", null],
+      ["+855971234567", "INTERNATIONAL", "INTERNATIONAL", "Campuchia"],
+      ["00639171234567", "INTERNATIONAL", "INTERNATIONAL", "Philippines"],
+      ["+12025550123", "INTERNATIONAL", "INTERNATIONAL", "Mỹ hoặc Canada"],
+      ["19036688999901", "UNVERIFIABLE", "BANK_ACCOUNT", null],
+    ];
+    for (const [value, status, type, carrier] of cases) {
+      const v = of(value);
+      assert.deepEqual([v.status, v.detectedType, v.carrierOrProvince], [status, type, carrier], `${value}: ${JSON.stringify(v)}`);
+      assert.equal(v.validFormat, !isUnusableNumber(v), value);
+      assert.equal(v.existsInVnNumberingPlan === true, v.status === "VALID", value);
+    }
+    assert.match(of("0123456789").explanation, /thu hồi từ năm 2018/);
+    assert.match(of("0981234568").explanation, /Viettel.*91\/2025\/QH15/);
+    assert.match(of("+855971234567").explanation, /cúp máy/);
+    assert.ok(!/cúp máy/.test(of("+12025550123").explanation));
+    assert.equal(of("0981234568", "BANK_ACCOUNT").detectedType, "BANK_ACCOUNT");
+    assert.equal(of("19036688999901", "PHONE").status, "INVALID_FORMAT");
+    assert.equal(validateVnNumber("https://vietcombank.com.vn"), null);
+    assert.equal(validateVnNumber("xin chào"), null);
+  }],
+  ["tra cứu: số không tồn tại không bao giờ ra kết quả bình thường, số lừa đảo vẫn bị chặn", () => {
+    for (const identifier of ["0123456789", "0000000000", "1111111111", "12345", "0600999888"]) {
+      const r = lookupForDashboard({ identifier });
+      assert.deepEqual([r.verdict, r.matchedInCommunityDb, r.scamTags[0]], ["WARN", false, "Số không hợp lệ"], identifier);
+      assert.equal(r.advice, r.numberValidation?.explanation);
+    }
+    const good = lookupForDashboard({ identifier: "0981234568" });
+    assert.deepEqual([good.verdict, good.numberValidation?.carrierOrProvince], ["ALLOW", "Viettel"]);
+    const foreign = lookupForDashboard({ identifier: "+855971234567" });
+    assert.deepEqual([foreign.verdict, foreign.numberValidation?.countryCode], ["WARN", "+855"]);
+    assert.ok(!JSON.stringify(foreign).includes("855971234567"), "số nước ngoài cũng phải được che");
+    for (const [kind, value] of SEED_INDICATORS.filter(([k]) => k !== "URL")) {
+      const r = lookupForDashboard({ identifier: value, identifierType: kind });
+      assert.ok(r.matchedInCommunityDb && r.verdict !== "ALLOW" && r.scamTags[0] !== "Số không hợp lệ", value);
+    }
+    assert.equal(lookupForDashboard({ identifier: "0987654321", identifierType: "BANK_ACCOUNT" }).numberValidation?.status, "SYNTHETIC_FAKE");
+    assert.equal(lookupForDashboard({ identifier: "https://bit.ly/khac" }).numberValidation, null);
   }],
   ["registry: chặn báo cáo trùng, tăng tin cậy theo số người báo, có trần chống đầu độc", () => {
     const report = (reporterId: string) =>
@@ -909,7 +978,7 @@ const tests: [string, () => void | Promise<void>][] = [
       assert.ok(data.scamTags.includes("Dữ liệu mẫu") && data.hashedIdentifier && data.lastReportedAt);
       assert.ok(!JSON.stringify(data).includes(identifier));
     }
-    const unknown = post<DashboardLookupResponse>("lookup", { identifier: "123456789012" }).data;
+    const unknown = post<DashboardLookupResponse>("lookup", { identifier: "190366110077" }).data;
     assert.deepEqual([unknown.verdict, unknown.matchedInCommunityDb, unknown.scamTags], ["ALLOW", false, ["Chưa có báo cáo"]]);
     assert.equal(post<DashboardLookupResponse>("lookup", { identifier: "https://vietcombank-login.xyz" }).data.verdict, "BLOCK");
 

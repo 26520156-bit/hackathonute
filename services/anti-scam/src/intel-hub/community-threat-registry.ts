@@ -5,16 +5,19 @@ import type { RiskLevel, ScamCategory } from "@hackathon/contracts";
 import {
   OFFICIAL_VN_DOMAINS,
   inspectPhishingUrl,
+  isUnusableNumber,
   maskAccountNumber,
   maskPhone,
   normalizeForRules,
   riskLevelFromScore,
   sha256HexSync,
+  validateVnNumber,
+  type VnNumberValidation,
 } from "@hackathon/security-core";
 import { writeFileAtomic } from "./atomic-file";
 
 /**
- * Kho Tình báo Lừa đảo Cộng đồng ẩn danh (Nghị định 13/2023/NĐ-CP).
+ * Kho Tình báo Lừa đảo Cộng đồng ẩn danh (Luật 91/2025/QH15).
  * STK/SĐT chỉ tồn tại trong RAM lúc xử lý request: kho (RAM và file cache) chỉ lưu mã băm SHA-256 + nhãn đã che.
  */
 
@@ -42,6 +45,8 @@ export interface IntelLookupResponse {
   note: string | null;
   heuristicFlags: string[];
   advice: string;
+  /** null với đường link. */
+  numberValidation: VnNumberValidation | null;
 }
 
 export interface IntelReportRequest extends IntelLookupRequest {
@@ -114,7 +119,10 @@ function phoneDigits(text: string): string | null {
   if (!/^\+?[\d\s().-]+$/.test(text)) return null;
   const digits = text.replace(/\D/g, "").replace(/^(?:00)?84(?=\d{9,10}$)/, "0");
   // Di động (10 số), cố định (11 số), tổng đài 1800/1900.
-  return /^(?:0\d{9,10}|1[89]00\d{4,6})$/.test(digits) ? digits : null;
+  if (/^(?:0\d{9,10}|1[89]00\d{4,6})$/.test(digits)) return digits;
+  // Số nước ngoài giữ dấu + để không trùng với số tài khoản có cùng dãy số.
+  const foreign = digits.replace(/^00/, "");
+  return /^(?:\+|00)/.test(text) && !foreign.startsWith("84") && foreign.length >= 8 && foreign.length <= 15 ? `+${foreign}` : null;
 }
 
 function parsePhone(text: string): Indicator | null {
@@ -149,6 +157,8 @@ function parseAccount(text: string): Indicator | null {
 }
 
 function parseHost(text: string): URL | null {
+  // new URL("https://12345") ra địa chỉ IP 0.0.48.57, nên dãy số thuần không được coi là liên kết.
+  if (/^\+?[\d\s()-]+$/.test(text)) return null;
   const candidate = /^https?:\/\//i.test(text) ? text : `https://${text}`;
   if (/\s/.test(candidate)) return null;
   try {
@@ -217,6 +227,31 @@ const ADVICE: Record<IntelVerdict, string> = {
   NO_RECORD: "Chưa có báo cáo nào. Điều này KHÔNG có nghĩa là an toàn.",
 };
 
+/** Dãy số sai độ dài không thể có trong kho, nhưng người dùng cần biết vì sao sai thay vì nhận một mã lỗi. */
+function explainBadNumber(req: IntelLookupRequest): IntelLookupResponse | null {
+  if (typeof req?.value !== "string" || req.kind === "URL") return null;
+  const validation = validateVnNumber(req.value, req.kind ?? "AUTO");
+  if (!validation) return null;
+  const digits = req.value.replace(/\D/g, "");
+  const kind = req.kind ?? (validation.detectedType === "BANK_ACCOUNT" ? "BANK_ACCOUNT" : "PHONE");
+  return {
+    verdict: "NO_RECORD", kind, maskedValue: digits.length < 6 ? digits : maskAccountNumber(digits.slice(0, 19)), indicatorHash: hashIndicator(kind, digits),
+    category: "NONE", riskScore: 0, riskLevel: "LOW", confidence: 0, reportCount: 0, firstSeen: null, lastSeen: null, source: null, note: null, heuristicFlags: [],
+    advice: validation.explanation, numberValidation: validation,
+  };
+}
+
+/** Như lookupIndicator, nhưng dãy số sai dạng được giải thích thay vì ném lỗi. Dùng cho màn hình tra cứu. */
+export function lookupOrExplain(req: IntelLookupRequest): IntelLookupResponse {
+  try {
+    return lookupIndicator(req);
+  } catch (err) {
+    const explained = err instanceof IntelInputError && err.code === "UNRECOGNIZED_INDICATOR" ? explainBadNumber(req) : null;
+    if (explained) return explained;
+    throw err;
+  }
+}
+
 export function lookupIndicator(req: IntelLookupRequest): IntelLookupResponse {
   const { text, resolved } = resolveIndicators(req);
 
@@ -242,6 +277,8 @@ export function lookupIndicator(req: IntelLookupRequest): IntelLookupResponse {
         : "REPORTED_UNVERIFIED";
   const riskScore = Math.max(Math.round(confidence * 100), heuristic?.riskScore ?? 0);
   const heuristicRisky = verdict === "NO_RECORD" && (heuristic?.riskScore ?? 0) >= 35;
+  const numberValidation = kind === "URL" ? null : validateVnNumber(text, req.kind === "PHONE" || req.kind === "BANK_ACCOUNT" ? req.kind : "AUTO");
+  const badNumber = verdict === "NO_RECORD" && numberValidation !== null && isUnusableNumber(numberValidation);
 
   return {
     verdict,
@@ -260,7 +297,10 @@ export function lookupIndicator(req: IntelLookupRequest): IntelLookupResponse {
     heuristicFlags: heuristic?.flags ?? [],
     advice: heuristicRisky
       ? "Chưa có báo cáo, nhưng cấu trúc link có dấu hiệu lừa đảo. Không bấm link, không nhập thông tin."
-      : ADVICE[verdict],
+      : badNumber
+        ? numberValidation.explanation
+        : ADVICE[verdict],
+    numberValidation,
   };
 }
 

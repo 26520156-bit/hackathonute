@@ -325,6 +325,18 @@ async function runAllTests(): Promise<void> {
     const intelHit = await reqJson<{ success: boolean; data: { matchedInCommunityDb: boolean; reportCount: number } }>("/api/scam/intel/lookup", "POST", {
       identifier: "990000000101",
     });
+    type NumberLookup = { success: boolean; data: { verdict: string; matchedInCommunityDb: boolean; numberValidation: { status: string; carrierOrProvince: string | null; countryCode: string | null; explanation: string } | null } };
+    for (const [identifier, status, carrier, verdict] of [
+      ["0123456789", "RETIRED_PREFIX", null, "WARN"],
+      ["0000000000", "SYNTHETIC_FAKE", null, "WARN"],
+      ["0981234568", "VALID", "Viettel", "ALLOW"],
+      ["02438253531", "VALID", "Hà Nội", "ALLOW"],
+      ["+855971234567", "INTERNATIONAL", "Campuchia", "WARN"],
+    ] as const) {
+      const { json } = await reqJson<NumberLookup>("/api/scam/intel/lookup", "POST", { identifier });
+      const v = json.data.numberValidation;
+      assertTest(`Tra cứu số lạ ${identifier} -> ${status}`, json.success && v?.status === status && v.carrierOrProvince === carrier && json.data.verdict === verdict, `${v?.status} ${v?.carrierOrProvince ?? ""}`);
+    }
     assertTest("Phase 2 intel/lookup ND13 safe synthetic hit", intelHit.json.success && intelHit.json.data.matchedInCommunityDb, `reports=${intelHit.json.data.reportCount}`);
 
     const smurf = await reqJson<{ success: boolean; data: { smurfingDetected: boolean; verdict: string } }>(

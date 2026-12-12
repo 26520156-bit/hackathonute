@@ -891,28 +891,50 @@
     refreshSystemStatus();
   }
 
+  const NUMBER_TYPE = { MOBILE: "Di động 10 số", LANDLINE: "Cố định", HOTLINE: "Tổng đài", EMERGENCY: "Số khẩn cấp", INTERNATIONAL: "Số nước ngoài", BANK_ACCOUNT: "Số tài khoản ngân hàng", UNKNOWN: "Không rõ" };
+  const NUMBER_STATUS = {
+    VALID: "Đầu số hợp lệ",
+    UNVERIFIABLE: "Độ dài hợp lệ, chỉ ngân hàng xác nhận được tài khoản có thật",
+    INTERNATIONAL: "Không thuộc kho số Việt Nam",
+    RETIRED_PREFIX: "Không tồn tại, đầu số đã thu hồi từ năm 2018",
+    SYNTHETIC_FAKE: "Số giả lập",
+    INVALID_FORMAT: "Không hợp lệ",
+  };
+
   async function runIntelLookup(overrideVal) {
     const identifier = (overrideVal ?? $("intelInput").value).trim();
     if (!identifier) return;
     $("intelInput").value = identifier;
 
-    const envelope = await postJson("/api/scam/intel/lookup", { identifier });
+    // Nút thử nhanh có cả số tài khoản lẫn số điện thoại, nên luôn để tự nhận diện.
+    if (overrideVal !== undefined) $("intelType").value = "AUTO";
+    const envelope = await postJson("/api/scam/intel/lookup", { identifier, identifierType: $("intelType").value });
     if (!envelope.success || !envelope.data) return;
 
     const d = envelope.data;
     updateEngineBadge("intelEngineBadge", envelope.meta);
     $("intelResult").classList.remove("hidden");
-    ui.verdict(
-      "intelVerdictBanner",
-      verdictTone(d.verdict),
-      d.matchedInCommunityDb ? `Số này đã bị báo cáo ${d.reportCount} lần.` : "Chưa ai báo cáo số này.",
-      "",
-      d.matchedInCommunityDb ? "" : "Chưa có báo cáo",
-    );
+    const number = d.numberValidation;
+    const unusable = ["RETIRED_PREFIX", "SYNTHETIC_FAKE", "INVALID_FORMAT"].includes(number?.status);
+    let advice = d.advice;
+    if (d.matchedInCommunityDb) {
+      ui.verdict("intelVerdictBanner", verdictTone(d.verdict), `Số này đã bị báo cáo ${d.reportCount} lần.`);
+    } else if (unusable) {
+      ui.verdict("intelVerdictBanner", "warn", number.explanation, "", "Số không tồn tại hoặc không hợp lệ");
+      advice = "Đừng gọi lại và đừng chuyển tiền theo số này.";
+    } else if (number?.status === "INTERNATIONAL") {
+      ui.verdict("intelVerdictBanner", "warn", number.explanation, "", "Số nước ngoài");
+      advice = "Không quen số này thì đừng gọi lại.";
+    } else {
+      ui.verdict("intelVerdictBanner", verdictTone(d.verdict), "Chưa ai báo cáo số này.", "", "Chưa có báo cáo");
+      if (number) advice = `${number.explanation} ${d.advice}`;
+    }
+    $("intelCarrier").textContent = number ? [NUMBER_TYPE[number.detectedType], number.carrierOrProvince, number.countryCode !== "+84" ? number.countryCode : ""].filter(Boolean).join(", ") : "Không áp dụng";
+    $("intelValidity").textContent = number ? NUMBER_STATUS[number.status] : "Không áp dụng";
     $("intelMasked").textContent = d.maskedIdentifier;
     $("intelReports").textContent = d.reportCount ? `${d.reportCount} lần. ${d.scamTags.join(". ")}` : "0";
     $("intelHash").textContent = d.hashedIdentifier.slice(0, 16);
-    $("intelAdvice").textContent = ui.clean(d.advice);
+    $("intelAdvice").textContent = ui.clean(advice);
     refreshSystemStatus();
   }
 

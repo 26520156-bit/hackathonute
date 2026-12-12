@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ApiEnvelope } from "@hackathon/contracts";
 import { scoreBehavior } from "./behavioral-biometrics";
-import { IntelInputError, enableRegistryPersistence, lookupIndicator, reportIndicator } from "./community-threat-registry";
+import { IntelInputError, enableRegistryPersistence, lookupOrExplain, reportIndicator } from "./community-threat-registry";
 import { federationStats, publishFilter, queryFederation } from "./cross-bank-psi";
 import {
   behavioralScoreForDashboard,
@@ -48,7 +48,7 @@ const DASHBOARD_FUSION_FIELDS = [
 // Mỗi hàm tự kiểm tra dữ liệu đầu vào, nên body chưa tin cậy được truyền thẳng.
 // Request theo định dạng web-dashboard được nhận ra qua trường riêng của nó và trả về đúng định dạng đó.
 const POST_ROUTES = new Map<string, (body: any) => unknown>([
-  ["lookup", (body) => ("identifier" in body ? lookupForDashboard(body) : lookupIndicator(body))],
+  ["lookup", (body) => ("identifier" in body ? lookupForDashboard(body) : lookupOrExplain(body))],
   ["report", (body) => reportIndicator(body)],
   ["evaluate-transfer", (body) => ("transfersVnd" in body ? evaluateTransferForDashboard(body) : evaluateTransfer(body))],
   [

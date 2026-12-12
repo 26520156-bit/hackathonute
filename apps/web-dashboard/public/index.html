@@ -672,14 +672,15 @@
         <div class="tool-tabs" role="tablist" aria-label="Công cụ trong mục này"><button type="button" role="tab" class="tool-tab citizen-tab" data-open-tool="lookup" data-tab="intel"><span data-i18n="tool.lookup">Tra cứu số lạ</span></button><button type="button" role="tab" class="tool-tab" data-open-tool="smurf"><span data-i18n="tool.smurf">Chia nhỏ lệnh</span></button><button type="button" role="tab" class="tool-tab" data-open-tool="dossier"><span data-i18n="tool.dossier">Soạn hồ sơ tố giác</span></button></div>
         <div class="quick-slot"></div>
         <section id="tabIntel" class="tool" data-tool="lookup">
-      <div class="quick"><span data-i18n="common.try">Thử nhanh</span><button type="button" class="chip intel-sample" data-val="990000000101">Tài khoản bị báo cáo</button><button type="button" class="chip intel-sample" data-val="0600000101">Số điện thoại bị báo cáo</button></div>
+      <div class="quick"><span data-i18n="common.try">Thử nhanh</span><button type="button" class="chip intel-sample" data-val="990000000101">Tài khoản bị báo cáo</button><button type="button" class="chip intel-sample" data-val="0600000101">Số điện thoại bị báo cáo</button><button type="button" class="chip intel-sample" data-val="0123456789">Số không tồn tại</button></div>
       <div class="bench">
         <div class="bench-in"><form id="formIntelLookup" class="stack">
         <div class="field"><label for="intelInput">Số tài khoản hoặc số điện thoại</label><input id="intelInput" type="text" class="input-l" inputmode="numeric" value="990000000101" autocomplete="off" /></div>
+        <div class="field"><label for="intelType">Loại số</label><select id="intelType"><option value="AUTO">Tự nhận diện</option><option value="PHONE">Số điện thoại</option><option value="BANK_ACCOUNT">Số tài khoản ngân hàng</option></select></div>
         <button type="submit" class="btn btn-primary">Tra cứu</button>
       </form></div>
         <div class="bench-out"><div id="intelResult" class="result hidden"><div id="intelVerdictBanner" class="big-verdict-banner" role="status"></div><p id="intelAdvice" class="advice"></p>
-        <dl class="facts"><div><dt>Số đã che</dt><dd id="intelMasked"></dd></div><div><dt>Báo cáo</dt><dd id="intelReports"></dd></div><div><dt>Mã băm</dt><dd id="intelHash"></dd></div></dl></div><div class="empty">Không thấy báo cáo không có nghĩa là an toàn, chỉ là chưa ai báo.</div></div>
+        <dl class="facts"><div><dt>Số đã che</dt><dd id="intelMasked"></dd></div><div><dt>Loại số và nhà mạng</dt><dd id="intelCarrier"></dd></div><div><dt>Độ hợp lệ kho số</dt><dd id="intelValidity"></dd></div><div><dt>Báo cáo</dt><dd id="intelReports"></dd></div><div><dt>Mã băm</dt><dd id="intelHash"></dd></div></dl></div><div class="empty">Không thấy báo cáo không có nghĩa là an toàn, chỉ là chưa ai báo.</div></div>
       </div>
       <details class="tech"><summary><span data-i18n="common.tech">Chi tiết kỹ thuật</span><span id="intelEngineBadge" class="engine-badge idle"></span></summary>
         <div class="tech-body"><p class="mono">POST :4002/api/v1/scam/intel/lookup</p><p>Số được băm SHA-256 trước khi so với kho báo cáo. Kho hiện chứa dữ liệu mô phỏng.</p><pre class="tech-json"></pre></div></details>

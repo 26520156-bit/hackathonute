@@ -3,12 +3,15 @@ import type { ActionVerdict, ApiEnvelope, RiskLevel } from "@hackathon/contracts
 import {
   CircuitBreaker,
   canonicalJson,
+  isUnusableNumber,
   maskAccountNumber,
   maskPhone,
   normalizeForRules,
   redactPiiForLlm,
   scanPromptInjectionBaseline,
   sha256HexSync,
+  validateVnNumber,
+  type VnNumberValidation,
 } from "@hackathon/security-core";
 import { auditStore } from "./audit-store";
 import { adaptRequest, adaptResponse } from "./live-adapters";
@@ -111,6 +114,7 @@ export interface IntelLookupResponse {
   bankName?: string;
   lastReportedAt?: string;
   advice: string;
+  numberValidation?: VnNumberValidation | null;
 }
 
 export interface TransferEvaluateRequest {
@@ -789,6 +793,9 @@ export async function intelLookupResilient(
             : redactPiiForLlm(payload.identifier).sanitizedText;
 
       const hit = COMMUNITY_SCAM_INTEL.find((item) => item.rawMatch === clean);
+      const type = payload.identifierType;
+      const numberValidation = type === "URL" ? null : validateVnNumber(payload.identifier, type ?? "AUTO");
+      const badNumber = !hit && numberValidation !== null && isUnusableNumber(numberValidation);
       const data: IntelLookupResponse = hit
         ? {
             verdict: "BLOCK",
@@ -802,18 +809,21 @@ export async function intelLookupResilient(
             bankName: hit.bankName,
             lastReportedAt: hit.lastReportedAt,
             advice: `CẢNH BÁO ĐỎ! Định danh này đã có ${hit.reports} lượt tố giác lừa đảo trong kho cộng đồng ẩn danh (SHA-256). TUYỆT ĐỐI KHÔNG chuyển tiền!`,
+            numberValidation,
           }
         : {
-            verdict: "ALLOW",
-            riskScore: 10,
+            verdict: badNumber || numberValidation?.status === "INTERNATIONAL" ? "WARN" : "ALLOW",
+            riskScore: badNumber ? 0 : 10,
             riskLevel: "LOW",
             hashedIdentifier,
             maskedIdentifier,
             matchedInCommunityDb: false,
             reportCount: 0,
-            scamTags: [],
-            advice:
-              "Chưa có báo cáo lừa đảo trùng khớp trong kho cộng đồng ẩn danh. Vẫn kiểm tra kỹ tên chủ tài khoản & không chuyển tiền gấp theo lời người lạ.",
+            scamTags: badNumber ? ["Số không hợp lệ"] : [],
+            numberValidation,
+            advice: badNumber
+              ? numberValidation.explanation
+              : "Chưa có báo cáo lừa đảo trùng khớp trong kho cộng đồng ẩn danh. Vẫn kiểm tra kỹ tên chủ tài khoản & không chuyển tiền gấp theo lời người lạ.",
           };
 
       return wrapFallback(data, started, "INTEL_COMMUNITY_LOOKUP", data.verdict, {
