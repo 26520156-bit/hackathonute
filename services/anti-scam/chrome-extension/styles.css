@@ -124,13 +124,13 @@
   color: #fde68a;
 }
 
-/* === Popup UI === */
+/* === Popup UI (v3.0 — Giao diện sáng dịu mắt, sạch sẽ, không chói neon) === */
 .popup-body {
-  width: 380px;
+  width: 390px;
   margin: 0;
   padding: 12px;
-  background: #0b1120;
-  color: #f1f5f9;
+  background: #f8fafc;
+  color: #0f172a;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
@@ -138,18 +138,21 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #e2e8f0;
 }
 
 .popup-header h1 {
   margin: 0;
   font-size: 16px;
+  color: #065f46;
 }
 
 .subtitle {
   margin: 2px 0 0;
   font-size: 11px;
-  color: #94a3b8;
+  color: #64748b;
 }
 
 .pill {
@@ -159,48 +162,49 @@
   font-weight: 600;
 }
 
-.pill-safe { background: #14532d; color: #86efac; }
-.pill-warn { background: #78350f; color: #fde68a; }
-.pill-neutral { background: #1e293b; color: #cbd5e1; }
+.pill-safe { background: #dcfce7; color: #166534; }
+.pill-warn { background: #fef3c7; color: #92400e; }
+.pill-neutral { background: #e2e8f0; color: #334155; }
 
 .card {
-  background: #111827;
-  border: 1px solid #1f2937;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
   border-radius: 10px;
   padding: 10px 12px;
   margin-bottom: 10px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
 .card h2 {
   margin: 0 0 8px;
   font-size: 13px;
-  color: #93c5fd;
+  color: #0f766e;
 }
 
 .mono-box {
   font-family: ui-monospace, SFMono-Regular, monospace;
   font-size: 11px;
-  color: #cbd5e1;
+  color: #475569;
   word-break: break-all;
   margin-bottom: 6px;
 }
 
-textarea {
+textarea, input {
   width: 100%;
   box-sizing: border-box;
   border-radius: 6px;
-  border: 1px solid #334155;
-  background: #0f172a;
-  color: #f8fafc;
-  padding: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  padding: 7px 8px;
   font-size: 12px;
-  resize: vertical;
+  margin-bottom: 6px;
 }
 
 .btn-row {
   display: flex;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 4px;
 }
 
 .btn-primary, .btn-secondary, .btn-danger {
@@ -212,39 +216,40 @@ textarea {
   cursor: pointer;
 }
 
-.btn-primary { background: #2563eb; color: #ffffff; flex: 1; }
-.btn-secondary { background: #334155; color: #f8fafc; }
-.btn-danger { background: #dc2626; color: #ffffff; width: 100%; margin-top: 8px; }
+.btn-primary { background: #059669; color: #ffffff; flex: 1; }
+.btn-secondary { background: #e2e8f0; color: #1e293b; }
+.btn-danger { background: #dc2626; color: #ffffff; width: 100%; margin-top: 4px; }
 
 .result-box {
   font-size: 12px;
   white-space: pre-line;
   padding: 8px;
   border-radius: 6px;
-  background: #1e293b;
+  background: #f1f5f9;
+  color: #0f172a;
   margin-top: 6px;
 }
 
-.box-danger { background: #450a0a; border: 1px solid #ef4444; color: #fecaca; }
-.box-warn { background: #451a03; border: 1px solid #f59e0b; color: #fde68a; }
-.box-safe { background: #052e16; border: 1px solid #22c55e; color: #bbf7d0; }
+.box-danger { background: #fef2f2; border: 1px solid #fca5a5; color: #991b1b; }
+.box-warn { background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; }
+.box-safe { background: #f0fdf4; border: 1px solid #86efac; color: #166534; }
 
 .hint-text {
   font-size: 11.5px;
-  color: #93c5fd;
+  color: #0f766e;
   margin-top: 6px;
 }
 
 .clean-output {
   margin: 6px 0 0;
   padding: 8px;
-  background: #020617;
-  border: 1px solid #1e3a8a;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
   border-radius: 6px;
   font-size: 11.5px;
   white-space: pre-wrap;
   word-break: break-word;
-  color: #a7f3d0;
+  color: #065f46;
 }
 
 /* === v2.0 Content Script: AI Paste PII Guard Floating Card === */

@@ -262,10 +262,23 @@
     checkDomForPhishingKit();
   }
 
-  // 2. Nhận kết quả quét chuột phải từ Background Service Worker
+  // 2. Nhận kết quả quét chuột phải (tin nhắn & hình ảnh biên lai/QR v3.0) từ Background Service Worker
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg?.type === "SCAM_SELECTION_RESULT" && msg.result) {
       renderSelectionToast(msg.selectionPreview || "", msg.result);
+    }
+    if (msg?.type === "IMAGE_FORENSICS_RESULT" && msg.result) {
+      const r = msg.result;
+      renderSelectionToast(`Ảnh: ${msg.srcUrl || "receipt"}`, {
+        riskScore: r.suspicionScore ?? r.riskScore ?? 0,
+        category: r.matchedBankTemplate?.bankName ? `RECEIPT (${r.matchedBankTemplate.bankName})` : "IMAGE_FORENSICS",
+        verdict: r.verdict || "AUTHENTIC_LIKELY",
+        redFlags: r.forensicSignals || [],
+        urgentAdvice:
+          (r.suspicionScore ?? 0) >= 55
+            ? "🚨 NGHI ẢNH BIÊN LAI GIẢ MẠO! Kiểm tra trực tiếp số dư trên ứng dụng ngân hàng trước khi giao hàng/hoàn tiền."
+            : "Đã hoàn tất giám định nhị phân ảnh — luôn đối chiếu biến động số dư chính thức.",
+      });
     }
   });
 

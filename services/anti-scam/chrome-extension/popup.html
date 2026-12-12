@@ -3,30 +3,44 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>VN AI Shield 2026</title>
+    <title>VN AI Shield v3.0</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body class="popup-body">
     <header class="popup-header">
       <div>
-        <h1>🛡️ VN AI Shield 2026</h1>
+        <h1>🛡️ VN AI Shield v3.0</h1>
         <p class="subtitle">Anti-Scam (:4002) &amp; AI PII Guard (:4001)</p>
       </div>
       <span id="engine-status" class="pill pill-neutral">Đang kiểm tra...</span>
     </header>
 
     <section class="card">
-      <h2>1. Trạng thái trang web hiện tại</h2>
+      <h2>1. Trạng thái trang &amp; Chứng chỉ TLS/DNS</h2>
       <div id="current-url" class="mono-box">Đang đọc URL tab...</div>
       <div id="url-result" class="result-box">Đang phân tích...</div>
+      <button id="btn-check-tls" class="btn-secondary" style="width:100%;margin-top:6px;">
+        🔐 Soi DNS (SPF/DMARC) &amp; Chứng chỉ TLS Sống (:4002)
+      </button>
+      <div id="tls-result" class="result-box" hidden></div>
     </section>
 
     <section class="card">
-      <h2>2. PII Guard trước khi dán vào ChatGPT / Claude / Gemini</h2>
+      <h2>2. Kiểm tra Shopee / Shipper COD &amp; Mã vận đơn</h2>
+      <input id="cod-tracking" placeholder="Mã vận đơn (VD: SPXVN049821736451 hoặc FAKE-999)" />
+      <input id="cod-msg" placeholder="Tin nhắn shipper / link tra cứu (VD: ghtk-giaohang.xyz)" />
+      <button id="btn-check-cod" class="btn-primary" style="width:100%;margin-top:6px;">
+        📦 Kiểm tra Đơn hàng COD / Shopee (:4002)
+      </button>
+      <div id="cod-result" class="result-box" hidden></div>
+    </section>
+
+    <section class="card">
+      <h2>3. PII Guard trước khi dán vào ChatGPT / Claude / Gemini</h2>
       <textarea
         id="pii-input"
-        rows="4"
-        placeholder="Dán văn bản chứa CCCD, SĐT, STK ngân hàng, API Key để tự động che mờ chuẩn NĐ 13..."
+        rows="3"
+        placeholder="Dán văn bản chứa CCCD, SĐT, STK, API Key để tự động che mờ chuẩn NĐ 13..."
       ></textarea>
       <div class="btn-row">
         <button id="btn-redact-pii" class="btn-primary">Quét &amp; Che PII (:4001)</button>
@@ -37,11 +51,11 @@
     </section>
 
     <section class="card">
-      <h2>3. Quét nhanh tin nhắn đáng ngờ</h2>
+      <h2>4. Quét nhanh tin nhắn đáng ngờ</h2>
       <textarea
         id="msg-input"
         rows="2"
-        placeholder="Dán tin nhắn SMS/Zalo hoặc bôi đen trên web rồi chuột phải -> AI Shield: Quét Lừa Đảo"
+        placeholder="Dán tin nhắn hoặc chuột phải vào chữ / ảnh trên Zalo Web &amp; Messenger..."
       ></textarea>
       <button id="btn-scan-msg" class="btn-danger">Quét Tin Nhắn Lừa Đảo (:4002)</button>
       <div id="msg-result" class="result-box" hidden></div>
