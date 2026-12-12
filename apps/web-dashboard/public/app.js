@@ -67,6 +67,8 @@
     $("tabVoice")?.classList.toggle("active", tab === "voice");
     $("tabSuper")?.classList.toggle("active", tab === "super");
     $("tabBec")?.classList.toggle("active", tab === "bec");
+    $("tabCryptoLab")?.classList.toggle("active", tab === "cryptolab");
+    $("tabOmega")?.classList.toggle("active", tab === "omega");
   }
 
   function renderSourceBadge(elId, envelopeOrMeta, fallbackPort = "") {

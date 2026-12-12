@@ -2611,8 +2611,282 @@ body[data-theme="projector"] .status-pill.fallback { background: #fef3c7; color:
   border-top: 2px solid var(--violet);
 }
 
+/* ========================================================================== */
+/* PHASE 7: 60FPS WAR-ROOM HUD, BLOOM 256-BIT GRID, DQT 8x8, 10-NLP & DOJO    */
+/* ========================================================================== */
+.btn-warroom {
+  background: linear-gradient(135deg, #0f172a, #0284c7, #dc2626);
+  color: #ffffff;
+  border: 1px solid rgba(56, 189, 248, 0.7);
+  border-radius: 999px;
+  padding: 6px 13px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 0 18px rgba(6, 182, 212, 0.45);
+}
+
+.warroom-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: radial-gradient(circle at 50% 45%, #071226 0%, #02050c 100%);
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 20px;
+  overflow-y: auto;
+}
+
+.warroom-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.28);
+  flex-wrap: wrap;
+}
+
+.warroom-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+}
+
+.warroom-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 340px minmax(360px, 1fr) 360px;
+  gap: 16px;
+  padding-top: 14px;
+  align-items: stretch;
+}
+
+.warroom-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.wr-panel {
+  background: rgba(11, 18, 34, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: 14px;
+  padding: 14px;
+}
+
+.wr-panel-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  color: #94a3b8;
+  font-family: "JetBrains Mono", monospace;
+  margin-bottom: 10px;
+}
+
+.wr-big-num {
+  font-size: 32px;
+  font-weight: 900;
+  color: #38bdf8;
+}
+
+.wr-sub-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: #cbd5e1;
+  margin-top: 6px;
+}
+
+.wr-latency-canvas {
+  width: 100%;
+  height: 115px;
+  border-radius: 8px;
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  display: block;
+}
+
+.warroom-center {
+  display: grid;
+  place-items: center;
+  background: rgba(3, 7, 18, 0.8);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  border-radius: 16px;
+  padding: 8px;
+}
+
+.wr-reactor-canvas {
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+  display: block;
+}
+
+.wr-donut-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.wr-donut-svg {
+  width: 116px;
+  height: 116px;
+  flex-shrink: 0;
+}
+
+.wr-donut-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11.5px;
+}
+
+.wr-leg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wr-leg-item i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.wr-feed-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.wr-sse-feed {
+  flex: 1;
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11.5px;
+}
+
+.wr-feed-item {
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.85);
+  border-left: 3px solid #10b981;
+}
+
+.wr-feed-item.danger {
+  border-left-color: #ef4444;
+  background: rgba(239, 68, 68, 0.14);
+}
+
+/* 256-BIT BLOOM FILTER PSI GRID (16x16) */
+.bloom-bit-grid {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 3px;
+  background: var(--bg-0);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px;
+}
+
+.bloom-cell {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.bloom-cell.bit-off { background: rgba(148, 163, 184, 0.08); color: #475569; }
+.bloom-cell.bit-on { background: rgba(56, 189, 248, 0.22); color: #bae6fd; }
+.bloom-cell.bit-inter { background: rgba(245, 158, 11, 0.35); color: #fef3c7; }
+.bloom-cell.bit-query { background: rgba(139, 92, 246, 0.45); color: #fff; border: 1px solid #c4b5fd; }
+.bloom-cell.bit-query-match { background: #dc2626; color: #fff; box-shadow: 0 0 8px #ef4444; }
+
+/* JPEG DQT 8x8 THERMAL MATRIX */
+.dqt-matrix-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+  background: var(--bg-0);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px;
+}
+
+.dqt-cell {
+  padding: 7px 2px;
+  text-align: center;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* 10-LAYER TEENCODE NLP */
+.nlp-layers-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nlp-step-row {
+  display: grid;
+  grid-template-columns: 36px 210px 1fr;
+  gap: 8px;
+  align-items: center;
+  background: var(--bg-0);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.nlp-step-row.changed {
+  border-left: 3px solid var(--amber);
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.step-num { color: var(--sky); font-weight: 800; }
+
+/* ANTI-SCAM DOJO & DIGITAL CERTIFICATE */
+.dojo-card {
+  background: var(--bg-0);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 18px 20px;
+}
+
+.dojo-cert {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(6, 182, 212, 0.14));
+  border: 2px solid var(--emerald);
+  border-radius: 16px;
+  padding: 22px;
+  text-align: center;
+}
+
+.cert-badge { font-size: 13px; font-weight: 900; letter-spacing: 0.06em; color: #6ee7b7; }
+.cert-score { font-size: 42px; font-weight: 900; margin: 6px 0; color: #fde68a; }
+.cert-rank { font-size: 17px; font-weight: 800; margin-bottom: 10px; }
+.cert-meta { display: flex; justify-content: center; gap: 22px; flex-wrap: wrap; font-size: 13.5px; }
+.cert-hash { margin-top: 10px; font-size: 11px; color: var(--sky); word-break: break-all; }
+
 /* RESPONSIVE */
 @media (max-width: 1240px) {
+  .warroom-grid { grid-template-columns: 1fr; }
+  .nlp-step-row { grid-template-columns: 1fr; }
   .swarm-pipeline, .vault-3col-grid { grid-template-columns: 1fr; }
   .vn-map-panel, .merkle-leaves-grid { grid-template-columns: 1fr; }
   .mitre-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

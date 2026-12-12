@@ -88,6 +88,16 @@ import {
   tokenizePiiAesResilient,
   type AgentHandoffRequest,
 } from "./phase6-client";
+import {
+  analyzeLedgerFlowResilient,
+  binaryForensicsResilient,
+  bloomPsiResilient,
+  generateStixBundleResilient,
+  getDojoQuestionsResilient,
+  merkleProofResilient,
+  omegaNlpClassifyResilient,
+  submitDojoResilient,
+} from "./phase7-client";
 
 const PORT = Number(process.env.WEB_DASHBOARD_PORT || 3000);
 const MAX_BODY_BYTES = 6 * 1024 * 1024; // 6MB for base64 receipt images
@@ -897,6 +907,69 @@ const server = createServer(async (req, res) => {
         pasteDetected: Boolean(body.pasteDetected),
         activeCallDetected: Boolean(body.activeCallDetected),
         fieldName: typeof body.fieldName === "string" ? body.fieldName : undefined,
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    // === PHASE 7: RFC-6962 MERKLE, BLOOM-PSI, LEDGER FLOW, DQT 8x8, STIX 2.1, 10-LAYER NLP & DOJO ===
+    if (req.method === "POST" && url.pathname === "/api/scam/crypto/merkle-proof") {
+      const body = await readJsonBody<{ leafIndex?: number; flipBit?: boolean }>(req);
+      const result = await merkleProofResilient(body);
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/scam/crypto/bloom-psi") {
+      const body = await readJsonBody<{ queryAccount?: string }>(req);
+      const result = await bloomPsiResilient(body);
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/scam/flow/analyze-ledger") {
+      const body = await readJsonBody<{ mode?: "MULE_LAUNDERING" | "CORPORATE_PAYROLL" }>(req);
+      const result = await analyzeLedgerFlowResilient(body);
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/scam/omega/binary-forensics") {
+      const body = await readJsonBody<{
+        preset?: "IPHONE_ORIGINAL" | "PHOTOSHOP_ZALO_NO_EXIF" | "CANVA_COPY_MOVE";
+      }>(req);
+      const result = await binaryForensicsResilient(body);
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/scam/omega/stix-bundle") {
+      const body = await readJsonBody<{ indicatorValue?: string; campaignName?: string }>(req);
+      const result = await generateStixBundleResilient(body);
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/scam/omega/nlp-classify") {
+      const body = await readJsonBody<{ text?: string }>(req);
+      const result = await omegaNlpClassifyResilient({
+        text: typeof body.text === "string" ? body.text : "",
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "GET" && url.pathname === "/api/scam/omega/dojo/questions") {
+      const result = await getDojoQuestionsResilient();
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/scam/omega/dojo/submit") {
+      const body = await readJsonBody<{ playerName?: string; answers?: Record<string, "SCAM" | "SAFE"> }>(req);
+      const result = await submitDojoResilient({
+        playerName: typeof body.playerName === "string" ? body.playerName : undefined,
+        answers: body.answers ?? {},
       });
       sendJson(res, 200, result, origin);
       return;

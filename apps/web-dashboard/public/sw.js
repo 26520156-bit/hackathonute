@@ -1,4 +1,4 @@
-const CACHE_NAME = "ai-defense-shield-2026-v5";
+const CACHE_NAME = "ai-defense-shield-2026-v7";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -14,6 +14,12 @@ const APP_SHELL = [
   "/honeypot-ui.js",
   "/threat-map.js",
   "/senior-voice-mode.js",
+  "/nextgen-enterprise-ui.js",
+  "/bec-biometrics-ui.js",
+  "/warroom-canvas.js",
+  "/crypto-visual-lab.js",
+  "/omega-citizen-ui.js",
+  "/i18n-engine.js",
   "/manifest.webmanifest",
 ];
 
