@@ -29,9 +29,9 @@ import {
   readLimitedBody,
   validateUploadMagicBytes,
 } from "@hackathon/security-core";
-import { analyzeMessageAndVoice } from "./engines/message-voice-radar.js";
+import { analyzeMessageAndVoice, getAntiScamAiStatus } from "./engines/message-voice-radar.js";
 import { analyzePhishingUrl } from "./engines/phishing-domain-intel.js";
-import { analyzeReceiptForensics, inspectVietQr } from "./engines/vision-receipt-forensics.js";
+import { analyzeReceiptForensics, getVisionAiStatus, inspectVietQr } from "./engines/vision-receipt-forensics.js";
 import {
   type DeepfakeCallAnalyzeRequest,
   type DeepfakeCallAnalyzeResponse,
@@ -270,6 +270,7 @@ const server = createServer(async (req, res) => {
         sseSubscribers: getSseClientCount(),
         endpoints: [
           "POST /api/v1/scam/analyze-message",
+          "GET /api/v1/scam/ai-status",
           "POST /api/v1/scam/analyze-url",
           "POST /api/v1/scam/analyze-receipt",
           "POST /api/v1/scam/analyze-receipt-deep",
@@ -308,6 +309,26 @@ const server = createServer(async (req, res) => {
         ],
       }),
     );
+    return;
+  }
+
+  if (req.method === "GET" && pathname === "/api/v1/scam/ai-status") {
+    const msgAi = getAntiScamAiStatus();
+    const visionAi = getVisionAiStatus();
+    sendJson(200, {
+      success: true,
+      data: {
+        ...msgAi,
+        visionForensics: visionAi,
+      },
+      meta: {
+        requestId: crypto.randomUUID(),
+        service: "anti-scam",
+        latencyMs: Math.max(1, Math.round(performance.now() - started)),
+        engine: msgAi.activeMode === "llm+nlp+rules" ? "llm+rules" : "deterministic-rules-fallback",
+        timestamp: new Date().toISOString(),
+      },
+    });
     return;
   }
 

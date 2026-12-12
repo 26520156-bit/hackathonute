@@ -19,7 +19,7 @@ import {
   redactPiiForLlm,
   riskLevelFromScore,
 } from "@hackathon/security-core";
-import { classifyVietnameseScamNlp } from "../../omega-lab/vn-nlp-deobfuscator.js";
+import { classifyVietnameseScamNlp, getNlpCorpusMetrics } from "../../omega-lab/vn-nlp-deobfuscator.js";
 import type { OmegaScamLabel } from "../../omega-lab/vn-scam-corpus.js";
 import { analyzePhishingUrl } from "./phishing-domain-intel.js";
 
@@ -189,6 +189,95 @@ const openAiMessageBreaker = new CircuitBreaker("openai-message-radar", 3, 30_00
 const anthropicMessageBreaker = new CircuitBreaker("anthropic-message-radar", 3, 30_000);
 const LLM_TIMEOUT_MS = 2_200;
 
+interface AiProviderTelemetry {
+  totalCalls: number;
+  totalLatencyMs: number;
+  lastActiveProvider: "gemini" | "openai" | "anthropic" | "internal-ml-nlp-rules";
+}
+
+const radarAiTelemetry: AiProviderTelemetry = {
+  totalCalls: 0,
+  totalLatencyMs: 0,
+  lastActiveProvider: "internal-ml-nlp-rules",
+};
+
+export interface SafeAiProviderEntry {
+  provider: "gemini" | "openai" | "anthropic";
+  envVar: "GEMINI_API_KEY" | "OPENAI_API_KEY" | "ANTHROPIC_API_KEY";
+  configured: boolean;
+  model: string;
+}
+
+export interface AntiScamAiStatusReport {
+  service: "anti-scam";
+  failoverOrder: readonly ["gemini", "openai", "anthropic", "internal-ml-nlp-rules"];
+  activeMode: "llm+nlp+rules" | "internal-ml-nlp-rules";
+  activeProvider: "gemini" | "openai" | "anthropic" | "internal-ml-nlp-rules";
+  providers: readonly SafeAiProviderEntry[];
+  piiRedactionEnforced: true;
+  riskFloorEnforced: true;
+  avgLlmLatencyMs: number;
+  totalLlmCalls: number;
+  nlpCorpus: ReturnType<typeof getNlpCorpusMetrics>;
+  envSetupGuide: {
+    recommendedEnvVars: readonly ["GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"];
+    note: string;
+  };
+}
+
+export function getAntiScamAiStatus(): AntiScamAiStatusReport {
+  const geminiConfigured = Boolean(process.env.GEMINI_API_KEY?.trim());
+  const openaiConfigured = Boolean(process.env.OPENAI_API_KEY?.trim());
+  const anthropicConfigured = Boolean(process.env.ANTHROPIC_API_KEY?.trim());
+
+  const activeProvider: AntiScamAiStatusReport["activeProvider"] = geminiConfigured
+    ? "gemini"
+    : openaiConfigured
+      ? "openai"
+      : anthropicConfigured
+        ? "anthropic"
+        : "internal-ml-nlp-rules";
+
+  return {
+    service: "anti-scam",
+    failoverOrder: ["gemini", "openai", "anthropic", "internal-ml-nlp-rules"],
+    activeMode: activeProvider === "internal-ml-nlp-rules" ? "internal-ml-nlp-rules" : "llm+nlp+rules",
+    activeProvider,
+    providers: [
+      {
+        provider: "gemini",
+        envVar: "GEMINI_API_KEY",
+        configured: geminiConfigured,
+        model: process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash",
+      },
+      {
+        provider: "openai",
+        envVar: "OPENAI_API_KEY",
+        configured: openaiConfigured,
+        model: process.env.OPENAI_SCAM_MODEL?.trim() || "gpt-4o-mini",
+      },
+      {
+        provider: "anthropic",
+        envVar: "ANTHROPIC_API_KEY",
+        configured: anthropicConfigured,
+        model: process.env.ANTHROPIC_SCAM_MODEL?.trim() || "claude-3-5-haiku-latest",
+      },
+    ],
+    piiRedactionEnforced: true,
+    riskFloorEnforced: true,
+    avgLlmLatencyMs:
+      radarAiTelemetry.totalCalls > 0
+        ? Math.round(radarAiTelemetry.totalLatencyMs / radarAiTelemetry.totalCalls)
+        : 0,
+    totalLlmCalls: radarAiTelemetry.totalCalls,
+    nlpCorpus: getNlpCorpusMetrics(),
+    envSetupGuide: {
+      recommendedEnvVars: ["GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"],
+      note: "Nạp một hoặc nhiều khóa trong .env hoặc Vercel Environment Variables; hệ thống tự động failover Gemini -> OpenAI -> Anthropic -> ML/NLP + Zero-Miss Rules (luôn redactPiiForLlm + enforceRiskFloor).",
+    },
+  };
+}
+
 export interface MessageRadarExecutionResult {
   data: ScamMessageAnalyzeResponse;
   engine: "llm+rules" | "deterministic-rules-fallback";
@@ -198,16 +287,23 @@ export interface MessageRadarExecutionResult {
 function buildUrgentAdvice(
   category: ScamCategory,
   riskScore: number,
-  tactic: "NONE" | "OTP_THEFT" | "MONEY_EXTORTION" | "URGENT_TRANSFER_SCAM",
+  tactic: "NONE" | "OTP_THEFT" | "MONEY_EXTORTION" | "URGENT_TRANSFER_SCAM" | "LARGE_TRANSFER_REQUEST",
+  customAdvice?: string,
 ): string {
   if (riskScore < 28) {
     return "Chưa phát hiện dấu hiệu lừa đảo rõ rệt. Luôn giữ cảnh giác khi giao dịch trực tuyến.";
+  }
+  if (customAdvice) {
+    return customAdvice;
   }
   if (tactic === "OTP_THEFT" || category === "BANK_OTP_THEFT") {
     return "CẢNH BÁO ĐỎ: Ngân hàng KHÔNG BAO GIỜ hỏi mã OTP, mật khẩu hay CVV. Tuyệt đối KHÔNG đọc/chuyển/chụp mã 6 số cho bất kỳ ai và gọi ngay hotline in sau thẻ.";
   }
   if (tactic === "MONEY_EXTORTION") {
     return "CẢNH BÁO ĐỎ: Phát hiện yêu cầu chuyển tiền có dấu hiệu đe dọa, cưỡng đoạt hoặc tài khoản người quen bị chiếm quyền. Tuyệt đối KHÔNG chuyển tiền; hãy gọi thoại trực tiếp kiểm chứng và báo Công an nếu bị đe dọa.";
+  }
+  if (tactic === "LARGE_TRANSFER_REQUEST") {
+    return "CẢNH BÁO ĐỎ: Yêu cầu chuyển số tiền lớn (>= 10 triệu VNĐ — ngưỡng QĐ 2345/QĐ-NHNN) qua tin nhắn — rất giống kịch bản tài khoản người quen bị chiếm đoạt. Bắt buộc gọi điện/gặp trực tiếp xác minh chính chủ trước khi chuyển!";
   }
   if (tactic === "URGENT_TRANSFER_SCAM") {
     return "CẢNH BÁO NGHI VẤN CHUYỂN TIỀN GẤP: Tuyệt đối KHÔNG chuyển tiền ngay theo tin nhắn. Hãy gọi thoại trực tiếp vào số di động thật của người thân/bạn bè để xác minh chính chủ.";
@@ -376,45 +472,56 @@ async function queryConfiguredLlmAnalyzers(
 ): Promise<LlmRadarOutput | null> {
   if (!redactedText.trim()) return null;
 
-  const tasks: Array<Promise<LlmRadarOutput | null>> = [];
-  if (process.env.GEMINI_API_KEY?.trim()) {
-    tasks.push(
-      geminiMessageBreaker.execute(
-        () => callGeminiMessageAnalyzer(redactedText, channel),
-        () => null,
-      ),
-    );
+  // Chuẩn hóa thứ tự failover ưu tiên: Gemini -> OpenAI -> Anthropic -> ML/NLP + Zero-Miss Rules
+  const cascade: Array<{
+    name: "gemini" | "openai" | "anthropic";
+    enabled: boolean;
+    invoke: () => Promise<LlmRadarOutput | null>;
+  }> = [
+    {
+      name: "gemini",
+      enabled: Boolean(process.env.GEMINI_API_KEY?.trim()),
+      invoke: () =>
+        geminiMessageBreaker.execute(
+          () => callGeminiMessageAnalyzer(redactedText, channel),
+          () => null,
+        ),
+    },
+    {
+      name: "openai",
+      enabled: Boolean(process.env.OPENAI_API_KEY?.trim()),
+      invoke: () =>
+        openAiMessageBreaker.execute(
+          () => callOpenAiMessageAnalyzer(redactedText, channel),
+          () => null,
+        ),
+    },
+    {
+      name: "anthropic",
+      enabled: Boolean(process.env.ANTHROPIC_API_KEY?.trim()),
+      invoke: () =>
+        anthropicMessageBreaker.execute(
+          () => callAnthropicMessageAnalyzer(redactedText, channel),
+          () => null,
+        ),
+    },
+  ];
+
+  for (const step of cascade) {
+    if (!step.enabled) continue;
+    const started = performance.now();
+    const res = await step.invoke();
+    const elapsed = Math.max(1, performance.now() - started);
+    radarAiTelemetry.totalCalls += 1;
+    radarAiTelemetry.totalLatencyMs += elapsed;
+    if (res && typeof res === "object") {
+      radarAiTelemetry.lastActiveProvider = step.name;
+      return res;
+    }
   }
-  if (process.env.OPENAI_API_KEY?.trim()) {
-    tasks.push(
-      openAiMessageBreaker.execute(
-        () => callOpenAiMessageAnalyzer(redactedText, channel),
-        () => null,
-      ),
-    );
-  }
-  if (process.env.ANTHROPIC_API_KEY?.trim()) {
-    tasks.push(
-      anthropicMessageBreaker.execute(
-        () => callAnthropicMessageAnalyzer(redactedText, channel),
-        () => null,
-      ),
-    );
-  }
 
-  if (tasks.length === 0) return null;
-
-  const settled = await Promise.allSettled(tasks);
-  const validResults = settled
-    .filter((s): s is PromiseFulfilledResult<LlmRadarOutput | null> => s.status === "fulfilled")
-    .map((s) => s.value)
-    .filter((v): v is LlmRadarOutput => v !== null && typeof v === "object");
-
-  if (validResults.length === 0) return null;
-
-  // Chọn đánh giá có điểm rủi ro cao nhất khi nhiều provider cùng chạy song song (fail-safe)
-  validResults.sort((a, b) => (b.riskScore ?? 0) - (a.riskScore ?? 0));
-  return validResults[0];
+  radarAiTelemetry.lastActiveProvider = "internal-ml-nlp-rules";
+  return null;
 }
 
 export async function analyzeMessageAndVoice(
@@ -502,10 +609,11 @@ export async function analyzeMessageAndVoice(
   let highestWeight = coreBaseline.category !== "NONE" ? coreBaseline.riskScore : maxUrlRisk;
   let deepHits = 0;
 
-  // Xác định tactic cụ thể để sinh lời khuyên chính xác
+  // Xác định tactic cụ thể để sinh lời khuyên chính xác (kèm ngưỡng tiền NHNN QĐ 2345)
   const otpCheck = detectOtpCredentialTheft(expanded);
   const moneyCheck = detectMoneyExtortionOrUrgentTransfer(expanded);
-  let primaryTactic: "NONE" | "OTP_THEFT" | "MONEY_EXTORTION" | "URGENT_TRANSFER_SCAM" = "NONE";
+  let primaryTactic: "NONE" | "OTP_THEFT" | "MONEY_EXTORTION" | "URGENT_TRANSFER_SCAM" | "LARGE_TRANSFER_REQUEST" = "NONE";
+  let primaryCustomAdvice: string | undefined;
   if (otpCheck.matched) {
     primaryTactic = "OTP_THEFT";
     score = Math.max(score, otpCheck.score);
@@ -515,6 +623,7 @@ export async function analyzeMessageAndVoice(
     }
   } else if (moneyCheck.matched) {
     primaryTactic = moneyCheck.tactic;
+    primaryCustomAdvice = moneyCheck.customAdvice;
     score = Math.max(score, moneyCheck.score);
     if (moneyCheck.score >= highestWeight) {
       highestWeight = moneyCheck.score;
@@ -626,8 +735,8 @@ export async function analyzeMessageAndVoice(
 
   const urgentAdvice =
     floored.finalScore >= 60 || primaryTactic !== "NONE"
-      ? buildUrgentAdvice(primaryCategory, floored.finalScore, primaryTactic)
-      : aiResult?.urgentAdvice?.trim() || buildUrgentAdvice(primaryCategory, floored.finalScore, primaryTactic);
+      ? buildUrgentAdvice(primaryCategory, floored.finalScore, primaryTactic, primaryCustomAdvice)
+      : aiResult?.urgentAdvice?.trim() || buildUrgentAdvice(primaryCategory, floored.finalScore, primaryTactic, primaryCustomAdvice);
 
   return {
     data: {
