@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>AI Defense & Anti-Scam — Phòng Điều Hành CISO & SOC Ops (:4004)</title>
+    <title>AI Defense & Anti-Scam — Phòng Điều Hành CISO & SOC Control Plane V2.0 (:4004)</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
@@ -11,8 +11,8 @@
       <div class="topbar-brand">
         <div class="brand-mark" aria-hidden="true">S5</div>
         <div>
-          <h1 class="brand-title">Phòng Điều Hành CISO &amp; Trung Tâm Ứng Cứu SOC</h1>
-          <p class="brand-subtitle">AI Defense &amp; Anti-Scam · NIST SP 800-61r3 · Nghị định 13/2023/NĐ-CP · Port 4004</p>
+          <h1 class="brand-title">Phòng Điều Hành CISO &amp; SOC Control Plane V2.0</h1>
+          <p class="brand-subtitle">AI Defense &amp; Anti-Scam · SIEM CEP · Envelope KMS Ed25519 · NIST SP 800-61r3 · Port 4004</p>
         </div>
       </div>
       <div class="topbar-actions">
@@ -22,18 +22,27 @@
       </div>
     </header>
 
-    <nav class="tabbar" role="tablist" aria-label="Phân khu điều hành SOC">
+    <nav class="tabbar" role="tablist" aria-label="Phân khu điều hành SOC V2.0">
       <button id="tab-overview" type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="overview">
-        1. Tổng quan CISO &amp; SLA 4 Cổng
+        1. Tổng quan CISO &amp; SLA
       </button>
       <button id="tab-incidents" type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="incidents">
-        2. Sự cố &amp; Playbook SOAR 1-Click
+        2. Sự cố &amp; SOAR 1-Click
       </button>
       <button id="tab-compliance" type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="compliance">
-        3. Phòng Chứng Cứ Pháp Lý
+        3. Chứng Cứ Pháp Lý
       </button>
       <button id="tab-dr" type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="dr">
-        4. Diễn tập DR &amp; Pre-Demo Gate
+        4. Diễn tập DR &amp; Gate
+      </button>
+      <button id="tab-siem" type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="siem">
+        5. SIEM Lucene &amp; CEP
+      </button>
+      <button id="tab-kms" type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="kms">
+        6. Envelope KMS &amp; Ed25519
+      </button>
+      <button id="tab-governance" type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="governance">
+        7. IaC Checkov &amp; Hồ sơ HĐQT
       </button>
     </nav>
 
@@ -316,6 +325,189 @@
           </div>
           <div id="gate-pillars-grid" class="ports-grid"></div>
           <pre id="gate-markdown-preview" class="code-preview">Đang tải PRE_DEMO_SECURITY_GATE.md...</pre>
+        </div>
+      </section>
+
+      <!-- TAB 5: SIEM LUCENE LOG EXPLORER & MULTI-SERVICE CEP CORRELATOR -->
+      <section id="panel-siem" class="tab-panel" role="tabpanel" aria-labelledby="tab-siem">
+        <div class="card section-card">
+          <div class="section-header">
+            <div>
+              <h2>SIEM Log Explorer (Truy vấn Lucene) &amp; Tương quan Đa dịch vụ CEP (12 Luật)</h2>
+              <p class="muted">Hỗ trợ đầy đủ AND / OR / NOT / ngoặc đơn / so sánh số (latencyMs:&gt;50, riskScore:[80 TO 100]) trên kho WAL bền vững.</p>
+            </div>
+            <div class="inline-actions">
+              <button id="btn-sim-corr01" type="button" class="btn btn-primary">Mô phỏng CORR-01 (PII + MCP)</button>
+              <button id="btn-sim-corr02" type="button" class="btn btn-secondary">Mô phỏng CORR-02 (VNeID + Smurf)</button>
+              <button id="btn-sim-corr03" type="button" class="btn btn-secondary">Mô phỏng CORR-03 (ATO)</button>
+            </div>
+          </div>
+
+          <form id="form-lucene-query" class="query-bar">
+            <input
+              id="input-lucene-query"
+              type="text"
+              value="(severity:CRITICAL OR severity:HIGH) NOT verdict:ALLOW"
+              placeholder="VD: severity:CRITICAL AND (service:ai-defense OR service:anti-scam) AND latencyMs:>50 NOT verdict:ALLOW"
+              aria-label="Chuỗi truy vấn Lucene"
+            />
+            <button id="btn-lucene-run" type="submit" class="btn btn-primary">Truy vấn Lucene</button>
+          </form>
+
+          <div id="siem-stats-strip" class="info-strip">Đang tải thống kê SIEM &amp; 12 luật tương quan CEP...</div>
+
+          <div class="sub-block">
+            <h3>Cảnh báo Tương quan Đa dịch vụ đã kích hoạt (Tự động mở Hồ sơ SEV-1)</h3>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Luật CEP</th>
+                    <th>Mức độ</th>
+                    <th>Dịch vụ liên quan</th>
+                    <th>Diễn giải tương quan</th>
+                    <th>Hồ sơ SOC tự mở</th>
+                  </tr>
+                </thead>
+                <tbody id="siem-correlations-body">
+                  <tr><td colspan="5" class="muted">Chưa có chuỗi tương quan nào kích hoạt — nhấn nút Mô phỏng CORR-01 / CORR-02 để kiểm chứng.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="sub-block">
+            <h3>Kết quả Truy vấn Nhật ký SIEM</h3>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Thời gian</th>
+                    <th>Dịch vụ</th>
+                    <th>Mức độ</th>
+                    <th>Loại sự kiện</th>
+                    <th>Phán quyết</th>
+                    <th>Độ trễ</th>
+                    <th>Nội dung (đã ẩn PII)</th>
+                  </tr>
+                </thead>
+                <tbody id="siem-events-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6: ENVELOPE KMS (AES-256-GCM) & ED25519 CRYPTOGRAPHIC SIGNER -->
+      <section id="panel-kms" class="tab-panel" role="tabpanel" aria-labelledby="tab-kms">
+        <div class="two-col">
+          <div class="card section-card">
+            <div class="section-header">
+              <div>
+                <h2>Hierarchical Envelope KMS (Root KEK &rarr; Service DEKs AES-256-GCM)</h2>
+                <p class="muted">DEK được bọc bằng KEK trên đĩa, hỗ trợ xoay khóa Zero-Downtime v1 &rarr; v2 &rarr; v3 &amp; tái mã hóa nền.</p>
+              </div>
+              <button id="btn-kms-rotate" type="button" class="btn btn-primary">Xoay Khóa v(N) &rarr; v(N+1)</button>
+            </div>
+            <div id="kms-status-strip" class="info-strip">Đang tải trạng thái Keyring KMS...</div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Phiên bản</th>
+                    <th>Thuật toán</th>
+                    <th>Trạng thái</th>
+                    <th>Lý do</th>
+                  </tr>
+                </thead>
+                <tbody id="kms-keys-body"></tbody>
+              </table>
+            </div>
+
+            <div class="sub-block">
+              <h3>Thử nghiệm Mã hóa / Giải mã / Re-Encrypt AES-256-GCM</h3>
+              <div class="stack-form">
+                <div class="form-row">
+                  <label for="input-kms-plaintext">Văn bản gốc cần mã hóa phong bì (Envelope)</label>
+                  <input id="input-kms-plaintext" type="text" value="Chứng nhận giao dịch ngân hàng số an toàn — NHNN TT50/2024" />
+                </div>
+                <div class="inline-actions">
+                  <button id="btn-kms-encrypt" type="button" class="btn btn-primary">Mã hóa bằng Khóa Active</button>
+                  <button id="btn-kms-decrypt" type="button" class="btn btn-secondary">Giải mã Envelope</button>
+                  <button id="btn-kms-reencrypt" type="button" class="btn btn-secondary">Re-Encrypt lên Khóa mới nhất</button>
+                </div>
+                <div class="form-row">
+                  <label for="input-kms-envelope">Envelope Ciphertext (JSON — thử sửa 1 ký tự authTag để thấy GCM từ chối)</label>
+                  <textarea id="input-kms-envelope" rows="4" class="mono"></textarea>
+                </div>
+                <div id="kms-crypto-output" class="info-strip">Nhấn "Mã hóa bằng Khóa Active" để tạo phong bì AES-256-GCM.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card section-card">
+            <div class="section-header">
+              <div>
+                <h2>Chữ ký số Bất đối xứng Ed25519 &amp; Kiểm chứng Chống giả mạo Offline</h2>
+                <p class="muted">Ký số Chứng nhận Phát hành &amp; Báo cáo Kiểm toán bằng Ed25519; lật 1 ký tự bất kỳ sẽ báo giả mạo lập tức.</p>
+              </div>
+              <button id="btn-ed-sign" type="button" class="btn btn-primary">Ký Chứng nhận Ed25519 mới</button>
+            </div>
+            <div class="stack-form">
+              <div class="form-row">
+                <label for="input-ed-cert">Chứng nhận Ký số Ed25519 (JSON — có thể dán hoặc chỉnh sửa trực tiếp để kiểm chứng)</label>
+                <textarea id="input-ed-cert" rows="11" class="mono"></textarea>
+              </div>
+              <div class="inline-actions">
+                <button id="btn-ed-verify" type="button" class="btn btn-primary">Xác minh Chữ ký Ed25519</button>
+                <button id="btn-ed-tamper" type="button" class="btn btn-secondary">Thử Lật 1 Ký tự (Kiểm tra Giả mạo)</button>
+              </div>
+              <div id="ed-verify-output" class="info-strip">Nhấn "Ký Chứng nhận Ed25519 mới" rồi thử xác minh hoặc lật 1 ký tự.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 7: CLOUD IAC CHECKOV SCANNER & 4 ED25519 BOARD GOVERNANCE DOSSIERS -->
+      <section id="panel-governance" class="tab-panel" role="tabpanel" aria-labelledby="tab-governance">
+        <div class="card section-card">
+          <div class="section-header">
+            <div>
+              <h2>Kho 4 Hồ sơ Quản trị Cấp Hội đồng Quản trị (0% Raw PII · Ký số Ed25519)</h2>
+              <p class="muted">Tải xuống trực tiếp hồ sơ Markdown và tệp chữ ký số `.sig.json` phục vụ Ban Giám Khảo &amp; Kiểm toán viên.</p>
+            </div>
+            <div class="inline-actions">
+              <button id="btn-run-sla-gate" type="button" class="btn btn-secondary">Đo Production Readiness (7+ Cổng)</button>
+            </div>
+          </div>
+          <div id="sla-readiness-strip" class="info-strip">Đang tải điểm Production Readiness &amp; 4 Hồ sơ Quản trị ký số...</div>
+          <div id="governance-docs-grid" class="playbooks-grid"></div>
+        </div>
+
+        <div class="card section-card">
+          <div class="section-header">
+            <div>
+              <h2>Bộ Quét Chính sách Hạ tầng Cloud Zero-Trust IaC (Checkov / tfsec — 38 Luật)</h2>
+              <p class="muted">Kiểm định tự động Terraform HCL (`aws-zero-trust.tf`, `cloudflare-waf-edge.tf`), Dockerfiles, Docker Compose &amp; Kubernetes YAML.</p>
+            </div>
+            <button id="btn-refresh-iac" type="button" class="btn btn-primary">Quét lại IaC Monorepo</button>
+          </div>
+          <div id="iac-summary-grid" class="kpi-grid"></div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Mã luật</th>
+                  <th>Tầng IaC</th>
+                  <th>Mức độ</th>
+                  <th>Tệp nguồn</th>
+                  <th>Kiểm tra bảo mật &amp; Chi tiết</th>
+                  <th>Kết quả</th>
+                </tr>
+              </thead>
+              <tbody id="iac-results-body"></tbody>
+            </table>
+          </div>
         </div>
       </section>
     </main>

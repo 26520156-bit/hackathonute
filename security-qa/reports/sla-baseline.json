@@ -1,0 +1,50 @@
+{
+  "updatedAt": "2026-12-12T07:29:54.549Z",
+  "latest": {
+    "timestamp": "2026-12-12T07:29:54.549Z",
+    "productionReadinessScore": 96.58,
+    "reachableServices": 1,
+    "totalServices": 1,
+    "overallP95Ms": 3.78,
+    "overall5xxCount": 0,
+    "regressionGatePassed": true
+  },
+  "history": [
+    {
+      "timestamp": "2026-12-12T07:27:39.238Z",
+      "productionReadinessScore": 96.58,
+      "reachableServices": 1,
+      "totalServices": 1,
+      "overallP95Ms": 3.7,
+      "overall5xxCount": 0,
+      "regressionGatePassed": true
+    },
+    {
+      "timestamp": "2026-12-12T07:28:45.220Z",
+      "productionReadinessScore": 96.58,
+      "reachableServices": 1,
+      "totalServices": 1,
+      "overallP95Ms": 3.69,
+      "overall5xxCount": 0,
+      "regressionGatePassed": true
+    },
+    {
+      "timestamp": "2026-12-12T07:29:20.452Z",
+      "productionReadinessScore": 96.58,
+      "reachableServices": 1,
+      "totalServices": 1,
+      "overallP95Ms": 4.52,
+      "overall5xxCount": 0,
+      "regressionGatePassed": true
+    },
+    {
+      "timestamp": "2026-12-12T07:29:54.549Z",
+      "productionReadinessScore": 96.58,
+      "reachableServices": 1,
+      "totalServices": 1,
+      "overallP95Ms": 3.78,
+      "overall5xxCount": 0,
+      "regressionGatePassed": true
+    }
+  ]
+}
