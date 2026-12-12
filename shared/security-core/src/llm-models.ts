@@ -2,12 +2,19 @@
  * Một chỗ duy nhất cho tên model AI mặc định và cách đọc phản hồi, dùng chung cho mọi dịch vụ.
  * Đối chiếu trang chính thức ngày 12/12/2026: Claude 3.5 trả 404 từ tháng 2/2026,
  * gemini-2.5-flash được Google tự chuyển sang gemini-3.5-flash-lite từ 01/12/2026.
+ * Groq tắt llama-3.3-70b-versatile từ 16/08/2026 và khuyên chuyển sang openai/gpt-oss-120b.
+ * OpenAI ngừng gpt-4o-mini ngày 14/01/2027.
  */
 export const LLM_DEFAULT_MODELS = {
   gemini: "gemini-3.5-flash-lite",
   openai: "gpt-4o-mini",
   anthropic: "claude-haiku-5-5",
+  groq: "openai/gpt-oss-120b",
+  openrouter: "google/gemini-3.5-flash-lite",
 } as const;
+
+/** Model đọc được ảnh. Trên Groq chỉ Qwen nhận ảnh. */
+export const LLM_VISION_MODELS = { ...LLM_DEFAULT_MODELS, groq: "qwen/qwen3.8-27b" } as const;
 
 export const ANTHROPIC_API_VERSION = "2026-10-21";
 

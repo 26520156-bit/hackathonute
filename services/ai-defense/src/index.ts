@@ -25,6 +25,7 @@ import {
   parseJsonObjectBody,
   readLimitedBody,
   verifyAdminAuthorization,
+  withSessionAiKey,
 } from "@hackathon/security-core";
 import { getAuditLogSnapshot, recordAuditEvent, type AuditLogSnapshot } from "./audit-store";
 import {
@@ -37,7 +38,8 @@ import {
   type TenantDefensePolicy,
   type TenantPolicyPatch,
 } from "./policy-engine";
-import { inspectPromptMultiLayer } from "./prompt-firewall";
+import { withAiReview } from "./gemini-client";
+import { inspectPromptMultiLayer, type PromptFirewallOutcome } from "./prompt-firewall";
 import { factCheckClaimWithRag, getRagKnowledgeBaseSize } from "./rag-fact-checker";
 import { evaluateMultiTurnSession } from "./session-guard";
 import {
@@ -229,7 +231,7 @@ function readSingleHeader(req: IncomingMessage, name: string): string | undefine
 }
 
 export function createAiDefenseServer(): Server {
-  return createServer(async (req: IncomingMessage, res: ServerResponse) => {
+  const handle = async (req: IncomingMessage, res: ServerResponse) => {
     const started = performance.now();
     const requestId = randomUUID();
     const traceCtx = resolveOrCreateTraceparent(req.headers.traceparent);
@@ -626,7 +628,7 @@ export function createAiDefenseServer(): Server {
       }
 
       const outcome = await inspectPromptMultiLayer(parsed.data);
-      const responseData: LlmGatewayInspectResponse = { ...outcome.response };
+      const responseData: PromptFirewallOutcome["response"] = { ...outcome.response };
 
       const sessionKey =
         readSingleHeader(req, "x-session-id")?.trim() ||
@@ -1255,7 +1257,8 @@ export function createAiDefenseServer(): Server {
         return;
       }
 
-      const result = scanEnterpriseDocumentDlp(parsed.data);
+      const scanned = scanEnterpriseDocumentDlp(parsed.data);
+      const result = await withAiReview("DOCUMENT", scanned.sanitizedDocument, scanned, "SANITIZE");
       const latencyMs = Math.round(performance.now() - started);
       const auditEntry = recordAuditEvent("ENTERPRISE_DLP_SCAN", {
         fileName: result.fileName ?? "inline-document",
@@ -1298,7 +1301,7 @@ export function createAiDefenseServer(): Server {
             requestId,
             service: "ai-defense",
             latencyMs,
-            engine: "deterministic-rules-fallback",
+            engine: "aiReviewVi" in result ? "llm+rules" : "deterministic-rules-fallback",
             auditHash: auditEntry.hash,
             timestamp: new Date().toISOString(),
           },
@@ -1885,7 +1888,7 @@ export function createAiDefenseServer(): Server {
         return;
       }
 
-      const result = inspectAiGeneratedCode(parsed.data);
+      const result = await withAiReview("CODE", String(parsed.data.code ?? ""), inspectAiGeneratedCode(parsed.data), "WARN");
       const latencyMs = Math.round(performance.now() - started);
 
       const auditEntry = recordAuditEvent("AI_CODE_SAST_GUARD", {
@@ -1930,7 +1933,7 @@ export function createAiDefenseServer(): Server {
             requestId,
             service: "ai-defense",
             latencyMs,
-            engine: "deterministic-rules-fallback",
+            engine: "aiReviewVi" in result ? "llm+rules" : "deterministic-rules-fallback",
             auditHash: auditEntry.hash,
             timestamp: new Date().toISOString(),
           },
@@ -3080,7 +3083,8 @@ export function createAiDefenseServer(): Server {
         },
       });
     }
-  });
+  };
+  return createServer((req, res) => void withSessionAiKey(req.headers, () => handle(req, res)));
 }
 
 const isMainModule =

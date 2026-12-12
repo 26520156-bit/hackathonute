@@ -129,7 +129,7 @@ export function buildCorsAndSecurityHeaders(requestOrigin?: string | null): Reco
   const headers: Record<string, string> = {
     ...OWASP_SECURITY_HEADERS,
     "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Hub-Token, X-Admin-Token, X-Turnstile-Token, X-Session-Id, X-Api-Key, X-Tenant-Id, X-Role",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Hub-Token, X-Admin-Token, X-Turnstile-Token, X-Session-Id, X-Api-Key, X-Tenant-Id, X-Role, X-AI-Api-Key, X-AI-Provider",
     Vary: "Origin",
   };
 

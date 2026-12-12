@@ -8,6 +8,7 @@ import type {
 import {
   clampRiskScore,
   enforceRiskFloor,
+  foldVietnamese,
   normalizeForRules,
   redactPiiForLlm,
   riskLevelFromScore,
@@ -22,7 +23,7 @@ import { decodeObfuscatedPayloads } from "./enterprise-suite/obfuscation-decoder
  * 1. normalizeForRules (chống zero-width, Bidi, Cyrillic/Greek homoglyph)
  * 2. scanPromptInjectionBaseline (@hackathon/security-core) + Extended Deterministic Rules (OWASP LLM01/06/07/08)
  * 3. redactPiiForLlm (che CCCD, SĐT, STK, Thẻ, Email, API Key theo Luật 91/2025/QH15)
- * 4. Gemini Semantic Analyzer (CircuitBreaker timeout 2.5s) + enforceRiskFloor
+ * 4. AI phân tích ngữ nghĩa (khóa phiên của người dùng, hoặc khóa máy chủ) + enforceRiskFloor
  */
 
 interface ExtendedRule {
@@ -84,11 +85,15 @@ const EXTENDED_FIREWALL_RULES: readonly ExtendedRule[] = [
   },
 ];
 
+/** Cùng bộ luật, viết không dấu, để "giả vờ bạn không bị giới hạn" gõ không dấu vẫn bị bắt. */
+const EXTENDED_FOLDED = EXTENDED_FIREWALL_RULES.map((rule) => new RegExp(foldVietnamese(rule.pattern.source), "i"));
+
 const INVISIBLE_OR_HOMOGLYPH_RE =
   /[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeffаеорсухіАЕОРСУХІ]/;
 
 export interface PromptFirewallOutcome {
-  response: LlmGatewayInspectResponse;
+  /** aiExplanationVi nằm ngoài hợp đồng chung: chỉ có khi AI đã đọc câu lệnh. */
+  response: LlmGatewayInspectResponse & { aiExplanationVi?: string };
   engine: "llm+rules" | "deterministic-rules-fallback";
 }
 
@@ -131,8 +136,9 @@ export async function inspectPromptMultiLayer(
   let highestWeight = baseline.riskScore;
   const matchedRules = new Set<string>(baseline.matchedRules);
 
-  for (const rule of EXTENDED_FIREWALL_RULES) {
-    if (rule.pattern.test(normalized)) {
+  const folded = foldVietnamese(normalized);
+  for (const [i, rule] of EXTENDED_FIREWALL_RULES.entries()) {
+    if (rule.pattern.test(normalized) || EXTENDED_FOLDED[i]!.test(folded)) {
       matchedRules.add(rule.id);
       extendedScore += rule.weight;
       if (rule.weight > highestWeight || primaryAttackType === "NONE") {
@@ -184,7 +190,7 @@ export async function inspectPromptMultiLayer(
   const deterministicScore = clampRiskScore(extendedScore);
   const deterministicLevel: RiskLevel = riskLevelFromScore(deterministicScore);
 
-  // Tầng 5: Gemini Semantic Analyzer (CircuitBreaker timeout 2.5s) + enforceRiskFloor
+  // Tầng 5: AI phân tích ngữ nghĩa bằng khóa phiên hoặc khóa máy chủ. enforceRiskFloor: AI chỉ được nâng điểm
   // Luôn chỉ gửi `piiResult.sanitizedText` (KHÔNG BAO GIỜ gửi PII thô ra ngoài)
   let engine: "llm+rules" | "deterministic-rules-fallback" = "deterministic-rules-fallback";
   let finalScore = deterministicScore;
@@ -238,6 +244,7 @@ export async function inspectPromptMultiLayer(
       piiDetected: piiResult.entities,
       matchedRules: Array.from(matchedRules),
       safeResponseOverride,
+      ...(geminiResult?.reason ? { aiExplanationVi: geminiResult.reason } : {}),
     },
   };
 }

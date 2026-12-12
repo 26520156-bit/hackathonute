@@ -5,6 +5,7 @@ import {
   ANTHROPIC_API_VERSION,
   CircuitBreaker,
   LLM_DEFAULT_MODELS,
+  OPENAI_STYLE_BASE,
   claudeFastOptions,
   generateCanaryToken,
   inspectLlmOutputSafety,
@@ -12,6 +13,7 @@ import {
   readClaudeText,
   readGeminiText,
   redactPiiForLlm,
+  sessionAiKey,
 } from "@hackathon/security-core";
 import { recordAuditEvent } from "../src/audit-store";
 import { getActivePolicy } from "../src/policy-engine";
@@ -98,6 +100,7 @@ export interface StreamingProxyInput {
 }
 
 const UPSTREAM_TIMEOUT_MS = 4_500;
+const upstreamTimeoutMs = () => (sessionAiKey() ? 30_000 : UPSTREAM_TIMEOUT_MS);
 const HOLDBACK_WINDOW_CHARS = 96;
 const SLIDING_SCAN_WINDOW_CHARS = 1024;
 
@@ -110,6 +113,34 @@ const providerBreakers: Record<Exclude<LlmProviderName, "offline-safe">, Circuit
   anthropic: new CircuitBreaker("llm-provider-anthropic", 3, 30_000),
   ollama: new CircuitBreaker("llm-provider-ollama", 3, 20_000),
 };
+
+type LiveProvider = Exclude<LlmProviderName, "offline-safe">;
+const ENV_NAME = { gemini: "GEMINI_API_KEY", openai: "OPENAI_API_KEY", anthropic: "ANTHROPIC_API_KEY" } as const;
+
+/** Khóa phiên chiếm chỗ của hãng tương ứng. Groq và OpenRouter nói cùng giao thức với OpenAI nên dùng chung chỗ đó. */
+function sessionSlot(): { slot: LiveProvider; apiKey: string; provider: "gemini" | "anthropic" | "openai" | "groq" | "openrouter" } | null {
+  const session = sessionAiKey();
+  return session && { ...session, slot: session.provider === "gemini" || session.provider === "anthropic" ? session.provider : "openai" };
+}
+
+function keyFor(slot: keyof typeof ENV_NAME): string {
+  const session = sessionSlot();
+  return (session?.slot === slot ? session.apiKey : process.env[ENV_NAME[slot]]?.trim()) ?? "";
+}
+
+function openAiTarget(requestedModel: string): { base: string; key: string; model: string } {
+  const session = sessionSlot();
+  if (session && session.slot === "openai") {
+    const provider = session.provider as keyof typeof OPENAI_STYLE_BASE;
+    const keepModel = provider === "openai" && /^(?:gpt|o\d)/i.test(requestedModel);
+    return { base: OPENAI_STYLE_BASE[provider], key: session.apiKey, model: keepModel ? requestedModel : LLM_DEFAULT_MODELS[provider] };
+  }
+  return {
+    base: (process.env.OPENAI_UPSTREAM_BASE_URL || OPENAI_STYLE_BASE.openai).replace(/\/+$/, ""),
+    key: process.env.OPENAI_API_KEY?.trim() || "local-proxy-token",
+    model: requestedModel,
+  };
+}
 
 const routerAiTelemetry = {
   totalCalls: 0,
@@ -144,7 +175,7 @@ export function getAiDefenseAiStatus(): AiDefenseAiStatusReport {
   const anthropicConfigured = isProviderConfigured("anthropic");
   const ollamaConfigured = isProviderConfigured("ollama");
 
-  const activeProvider: LlmProviderName = geminiConfigured
+  const activeProvider: LlmProviderName = sessionSlot()?.slot ?? (geminiConfigured
     ? "gemini"
     : openaiConfigured
       ? "openai"
@@ -152,7 +183,7 @@ export function getAiDefenseAiStatus(): AiDefenseAiStatusReport {
         ? "anthropic"
         : ollamaConfigured
           ? "ollama"
-          : "offline-safe";
+          : "offline-safe");
 
   return {
     service: "ai-defense",
@@ -218,22 +249,24 @@ function getConfiguredProviderOrder(model: string, preferred?: LlmProviderName):
 
   const prioritized: Exclude<LlmProviderName, "offline-safe">[] = [];
   const lowerModel = model.toLowerCase();
+  const session = sessionSlot();
+  if (session) prioritized.push(session.slot);
 
   if (preferred && preferred !== "offline-safe") {
-    prioritized.push(preferred);
+    if (!prioritized.includes(preferred)) prioritized.push(preferred);
   } else if (lowerModel.startsWith("claude")) {
-    prioritized.push("anthropic");
+    if (!prioritized.includes("anthropic")) prioritized.push("anthropic");
   } else if (lowerModel.startsWith("gpt") || lowerModel.startsWith("o1") || lowerModel.startsWith("o3")) {
-    prioritized.push("openai");
+    if (!prioritized.includes("openai")) prioritized.push("openai");
   } else if (lowerModel.startsWith("gemini")) {
-    prioritized.push("gemini");
+    if (!prioritized.includes("gemini")) prioritized.push("gemini");
   } else if (
     lowerModel.startsWith("ollama:") ||
     lowerModel.startsWith("llama") ||
     lowerModel.startsWith("qwen") ||
     lowerModel.startsWith("mistral")
   ) {
-    prioritized.push("ollama");
+    if (!prioritized.includes("ollama")) prioritized.push("ollama");
   }
 
   for (const p of baseOrder) {
@@ -243,6 +276,7 @@ function getConfiguredProviderOrder(model: string, preferred?: LlmProviderName):
 }
 
 function isProviderConfigured(provider: Exclude<LlmProviderName, "offline-safe">): boolean {
+  if (sessionSlot()?.slot === provider) return true;
   if (provider === "gemini") {
     return (process.env.GEMINI_API_KEY?.trim().length ?? 0) > 10;
   }
@@ -432,14 +466,13 @@ async function invokeSingleProviderNonStreaming(
   req: MultiProviderRouteRequest,
 ): Promise<string> {
   if (provider === "openai") {
-    const key = process.env.OPENAI_API_KEY?.trim() || "local-proxy-token";
-    const base = (process.env.OPENAI_UPSTREAM_BASE_URL || "https://api.openai.com/v1").replace(/\/+$/, "");
+    const { base, key, model } = openAiTarget(req.model);
     const res = await fetch(`${base}/chat/completions`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      signal: AbortSignal.timeout(upstreamTimeoutMs()),
       body: JSON.stringify({
-        model: req.model,
+        model,
         messages: req.messages,
         temperature: req.temperature ?? 0.2,
         max_tokens: req.maxTokens ?? 512,
@@ -454,10 +487,9 @@ async function invokeSingleProviderNonStreaming(
   }
 
   if (provider === "gemini") {
-    const key = process.env.GEMINI_API_KEY?.trim() ?? "";
     const model = process.env.GEMINI_MODEL?.trim() || LLM_DEFAULT_MODELS.gemini;
     const base = (process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
-    const endpoint = `${base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+    const endpoint = `${base}/models/${encodeURIComponent(model)}:generateContent`;
     const systemText = req.messages
       .filter((m) => m.role === "system" || m.role === "developer")
       .map((m) => m.content)
@@ -470,8 +502,8 @@ async function invokeSingleProviderNonStreaming(
       }));
     const res = await fetch(endpoint, {
       method: "POST",
-      headers: { "content-type": "application/json" },
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      headers: { "content-type": "application/json", "x-goog-api-key": keyFor("gemini") },
+      signal: AbortSignal.timeout(upstreamTimeoutMs()),
       body: JSON.stringify({
         system_instruction: systemText ? { parts: [{ text: systemText }] } : undefined,
         contents: contents.length > 0 ? contents : [{ role: "user", parts: [{ text: "Xin chào" }] }],
@@ -488,7 +520,7 @@ async function invokeSingleProviderNonStreaming(
   }
 
   if (provider === "anthropic") {
-    const key = process.env.ANTHROPIC_API_KEY?.trim() ?? "";
+    const key = keyFor("anthropic");
     const base = (process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com/v1").replace(/\/+$/, "");
     const model = pickClaudeModel(process.env.ANTHROPIC_MODEL, req.model.startsWith("claude") ? req.model : undefined);
     const systemText = req.messages
@@ -508,7 +540,7 @@ async function invokeSingleProviderNonStreaming(
         "x-api-key": key,
         "anthropic-version": ANTHROPIC_API_VERSION,
       },
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      signal: AbortSignal.timeout(upstreamTimeoutMs()),
       body: JSON.stringify({
         model,
         system: systemText || undefined,
@@ -529,7 +561,7 @@ async function invokeSingleProviderNonStreaming(
   const res = await fetch(`${ollamaBase}/api/chat`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+    signal: AbortSignal.timeout(upstreamTimeoutMs()),
     body: JSON.stringify({
       model: ollamaModel,
       messages: req.messages,
@@ -553,7 +585,8 @@ export async function routeCompletionWithFailover(
   for (const provider of order) {
     if (!isProviderConfigured(provider)) continue;
 
-    const breaker = providerBreakers[provider];
+    // Khóa phiên hỏng không được làm mở cầu dao dùng chung.
+    const breaker = sessionSlot()?.slot === provider ? new CircuitBreaker("llm-session-key", 99) : providerBreakers[provider];
     const started = performance.now();
     const outcome = await breaker.execute<{ ok: true; content: string } | { ok: false }>(
       async () => {
@@ -641,17 +674,16 @@ async function openProviderTokenStream(
   req: MultiProviderRouteRequest,
   abortSignal: AbortSignal,
 ): Promise<AsyncIterable<string>> {
-  const combinedSignal = AbortSignal.any([abortSignal, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS * 2)]);
+  const combinedSignal = AbortSignal.any([abortSignal, AbortSignal.timeout(upstreamTimeoutMs() * 2)]);
 
   if (provider === "openai") {
-    const key = process.env.OPENAI_API_KEY?.trim() || "local-proxy-token";
-    const base = (process.env.OPENAI_UPSTREAM_BASE_URL || "https://api.openai.com/v1").replace(/\/+$/, "");
+    const { base, key, model } = openAiTarget(req.model);
     const res = await fetch(`${base}/chat/completions`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
       signal: combinedSignal,
       body: JSON.stringify({
-        model: req.model,
+        model,
         messages: req.messages,
         temperature: req.temperature ?? 0.2,
         max_tokens: req.maxTokens ?? 512,
@@ -666,10 +698,9 @@ async function openProviderTokenStream(
   }
 
   if (provider === "gemini") {
-    const key = process.env.GEMINI_API_KEY?.trim() ?? "";
     const model = process.env.GEMINI_MODEL?.trim() || LLM_DEFAULT_MODELS.gemini;
     const base = (process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
-    const endpoint = `${base}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`;
+    const endpoint = `${base}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
     const systemText = req.messages
       .filter((m) => m.role === "system" || m.role === "developer")
       .map((m) => m.content)
@@ -682,7 +713,7 @@ async function openProviderTokenStream(
       }));
     const res = await fetch(endpoint, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-goog-api-key": keyFor("gemini") },
       signal: combinedSignal,
       body: JSON.stringify({
         system_instruction: systemText ? { parts: [{ text: systemText }] } : undefined,
@@ -698,7 +729,7 @@ async function openProviderTokenStream(
   }
 
   if (provider === "anthropic") {
-    const key = process.env.ANTHROPIC_API_KEY?.trim() ?? "";
+    const key = keyFor("anthropic");
     const base = (process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com/v1").replace(/\/+$/, "");
     const model = pickClaudeModel(process.env.ANTHROPIC_MODEL, req.model.startsWith("claude") ? req.model : undefined);
     const systemText = req.messages
