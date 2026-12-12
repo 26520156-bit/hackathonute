@@ -1,0 +1,47 @@
+id: aid2026-vn-phishing-url-guard
+
+info:
+  name: Anti-Scam — Vietnam Bank Typosquatting & APK Dropper Guard Verification
+  author: M5-Kha-DevSecOps
+  severity: high
+  description: >
+    Verifies that Anti-Scam (/api/v1/scam/analyze-url) detects typosquatted Vietnamese banking domains,
+    IDN Punycode homographs, and sideloaded VNeID .apk droppers as DANGEROUS_PHISHING.
+  tags: anti-scam,phishing,typosquatting,vietnam-banking,aid2026
+
+http:
+  - raw:
+      - |
+        POST /api/v1/scam/analyze-url HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+        Origin: http://localhost:3000
+
+        {"urlOrText":"https://vietcombamk.top/digibank-verify"}
+
+      - |
+        POST /api/v1/scam/analyze-url HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+        Origin: http://localhost:3000
+
+        {"urlOrText":"https://xn--vitcombank-88a.top/verify-otp"}
+
+      - |
+        POST /api/v1/scam/analyze-url HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+        Origin: http://localhost:3000
+
+        {"urlOrText":"http://198.51.100.42/download/vneid-cap2.apk"}
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+      - type: word
+        part: body
+        words:
+          - '"verdict":"DANGEROUS_PHISHING"'
+        negative: true

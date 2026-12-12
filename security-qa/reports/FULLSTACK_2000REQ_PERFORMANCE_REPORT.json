@@ -1,0 +1,153 @@
+{
+  "generatedAt": "2026-12-12T05:07:42.804Z",
+  "owner": "Máy 5 (Kha — Principal Offensive Security & DevSecOps)",
+  "ports": {
+    "m2": 4121,
+    "m3": 4122,
+    "m4": 3120
+  },
+  "config": {
+    "totalRequests": 2000,
+    "concurrency": 50
+  },
+  "summary": {
+    "durationSec": 2.72,
+    "throughputTps": 736.36,
+    "error5xxCount": 0,
+    "networkErrorCount": 0,
+    "error5xxRatePct": 0,
+    "zero5xxVerified": true,
+    "memoryLeakDetected": false,
+    "m2RssDeltaMb": 11.02,
+    "m3RssDeltaMb": 19.56,
+    "m4RssDeltaMb": 30.04
+  },
+  "overall": {
+    "count": 2000,
+    "ok2xx": 2000,
+    "err4xx": 0,
+    "err5xx": 0,
+    "netErrors": 0,
+    "minMs": 5.57,
+    "avgMs": 67.29,
+    "p50Ms": 49.5,
+    "p90Ms": 144.44,
+    "p95Ms": 174.43,
+    "p99Ms": 215.73,
+    "maxMs": 305.97
+  },
+  "byService": {
+    "M2-AI-DEFENSE": {
+      "count": 700,
+      "ok2xx": 700,
+      "err4xx": 0,
+      "err5xx": 0,
+      "netErrors": 0,
+      "minMs": 5.57,
+      "avgMs": 64.84,
+      "p50Ms": 48.36,
+      "p90Ms": 144.84,
+      "p95Ms": 166.33,
+      "p99Ms": 202.3,
+      "maxMs": 216.83
+    },
+    "M3-ANTI-SCAM": {
+      "count": 700,
+      "ok2xx": 700,
+      "err4xx": 0,
+      "err5xx": 0,
+      "netErrors": 0,
+      "minMs": 18.23,
+      "avgMs": 68.25,
+      "p50Ms": 50.54,
+      "p90Ms": 142.64,
+      "p95Ms": 178.7,
+      "p99Ms": 212.23,
+      "maxMs": 265.72
+    },
+    "M4-WEB-DASHBOARD": {
+      "count": 600,
+      "ok2xx": 600,
+      "err4xx": 0,
+      "err5xx": 0,
+      "netErrors": 0,
+      "minMs": 14.23,
+      "avgMs": 69.02,
+      "p50Ms": 49.61,
+      "p90Ms": 147.31,
+      "p95Ms": 176.93,
+      "p99Ms": 227.28,
+      "maxMs": 305.97
+    }
+  },
+  "histogramBuckets": {
+    "< 5 ms": 0,
+    "5 - 15 ms": 11,
+    "15 - 30 ms": 239,
+    "30 - 50 ms": 769,
+    "50 - 100 ms": 609,
+    ">= 100 ms": 372
+  },
+  "memoryTimeline": [
+    {
+      "stage": "1. Baseline (Pre-Load)",
+      "completedRequests": 0,
+      "timestamp": "2026-12-12T05:07:35.658Z",
+      "m2RssMb": 62.57,
+      "m3RssMb": 59.07,
+      "m4RssMb": 62.3,
+      "runnerRssMb": 73.86,
+      "runnerHeapUsedMb": 13.65
+    },
+    {
+      "stage": "Mid-Load (500 reqs)",
+      "completedRequests": 500,
+      "timestamp": "2026-12-12T05:07:37.892Z",
+      "m2RssMb": 67.09,
+      "m3RssMb": 72.72,
+      "m4RssMb": 81.62,
+      "runnerRssMb": 112.05,
+      "runnerHeapUsedMb": 34.1
+    },
+    {
+      "stage": "Mid-Load (1000 reqs)",
+      "completedRequests": 1000,
+      "timestamp": "2026-12-12T05:07:38.407Z",
+      "m2RssMb": 71.22,
+      "m3RssMb": 78.16,
+      "m4RssMb": 89.23,
+      "runnerRssMb": 121.87,
+      "runnerHeapUsedMb": 35.18
+    },
+    {
+      "stage": "Mid-Load (1500 reqs)",
+      "completedRequests": 1500,
+      "timestamp": "2026-12-12T05:07:38.816Z",
+      "m2RssMb": 73.53,
+      "m3RssMb": 78.57,
+      "m4RssMb": 91.75,
+      "runnerRssMb": 148.25,
+      "runnerHeapUsedMb": 40.13
+    },
+    {
+      "stage": "5. Peak Post-Load (2,000 reqs)",
+      "completedRequests": 2000,
+      "timestamp": "2026-12-12T05:07:39.439Z",
+      "m2RssMb": 73.54,
+      "m3RssMb": 78.63,
+      "m4RssMb": 92.3,
+      "runnerRssMb": 158.07,
+      "runnerHeapUsedMb": 60.11
+    },
+    {
+      "stage": "6. Post-Cooldown (+1s)",
+      "completedRequests": 2000,
+      "timestamp": "2026-12-12T05:07:40.991Z",
+      "m2RssMb": 73.59,
+      "m3RssMb": 78.63,
+      "m4RssMb": 92.34,
+      "runnerRssMb": 157.68,
+      "runnerHeapUsedMb": 60.5
+    }
+  ]
+}
