@@ -262,14 +262,35 @@
         inset: 0;
         background: rgba(2, 6, 23, 0.97);
         color: #f8fafc;
-        padding: 18px;
+        padding: 16px;
         display: none;
         flex-direction: column;
         justify-content: space-between;
-        z-index: 20;
+        gap: 10px;
+        overflow: hidden;
+        z-index: 30;
       }
       .shield-overlay.open {
         display: flex;
+      }
+      .shield-scroll {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding-right: 2px;
+      }
+      @media (max-width: 640px), (max-height: 760px) {
+        .shield-overlay.open {
+          position: fixed;
+          inset: 0;
+          width: 100%;
+          max-width: 100vw;
+          height: 100dvh;
+          max-height: 100dvh;
+          padding: calc(12px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px));
+          z-index: 60;
+        }
       }
       .shield-alert-head {
         background: linear-gradient(135deg, #991b1b, #dc2626);
@@ -316,8 +337,13 @@
       }
       .shield-actions {
         display: flex;
+        flex-wrap: wrap;
         gap: 8px;
-        margin-top: 10px;
+        margin-top: 6px;
+        padding-top: 8px;
+        border-top: 1px solid rgba(148, 163, 184, 0.22);
+        flex-shrink: 0;
+        background: rgba(2, 6, 23, 0.97);
       }
       .btn-cancel-safe {
         flex: 1;
@@ -619,8 +645,8 @@
         </div>
 
         <!-- Cooling-Off 15s Shield Overlay -->
-        <div id="shield-overlay" class="shield-overlay">
-          <div>
+        <div id="shield-overlay" class="shield-overlay" role="dialog" aria-modal="true" aria-labelledby="shield-title">
+          <div class="shield-scroll">
             <div class="shield-alert-head">
               <h2 id="shield-title">🚨 LÁ CHẮN CHỐNG LỪA ĐẢO KÍCH HOẠT</h2>
               <div id="shield-countdown" class="countdown">15s</div>
@@ -783,14 +809,16 @@ await guard.onBeforeTransferConfirm(transferPayload, {
         currentToken = token;
         tamperBtn.disabled = !token;
         if (!token) return;
-        const expected = TrustGuardSDK.sha256Hex(token.canonicalPayload + "|" + SIGNING_KEY);
+        const expected = TrustGuardSDK.sha256Hex(String(token.canonicalPayload || "") + "|" + SIGNING_KEY);
         const valid = expected === token.signatureSha256;
+        const riskScore = Number.isFinite(Number(token.riskScore)) ? Number(token.riskScore) : 0;
+        const coolingOff = Number.isFinite(Number(token.coolingOffSec)) ? Number(token.coolingOffSec) : 0;
 
-        document.getElementById("vt-id").textContent = token.decisionId;
-        document.getElementById("vt-verdict").textContent = `${token.action} -> ${token.verdict}`;
-        document.getElementById("vt-risk").textContent = `${token.riskScore}/100 (${token.riskLevel}) • Cooling-off ${token.coolingOffSec}s`;
-        document.getElementById("vt-sig").textContent = token.signatureSha256;
-        document.getElementById("vt-payload").textContent = token.canonicalPayload;
+        document.getElementById("vt-id").textContent = token.decisionId || "—";
+        document.getElementById("vt-verdict").textContent = `${token.action || "CHECK"} -> ${token.verdict || "ALLOW"}`;
+        document.getElementById("vt-risk").textContent = `${riskScore}/100 (${token.riskLevel || "LOW"}) • Cooling-off ${coolingOff}s`;
+        document.getElementById("vt-sig").textContent = token.signatureSha256 || "—";
+        document.getElementById("vt-payload").textContent = token.canonicalPayload || "—";
 
         if (valid) {
           verifyPill.textContent = "✅ CHỮ KÝ HỢP LỆ (SHA-256 VERIFIED)";
@@ -840,23 +868,27 @@ await guard.onBeforeTransferConfirm(transferPayload, {
       });
 
       function openShieldModal(titleText, verdict, riskScore, riskLevel, coolingSec, reasons, token) {
-        titleEl.textContent = titleText;
-        subEl.textContent = `Verdict: ${verdict} • Risk: ${riskScore}/100 (${riskLevel})`;
+        const safeScore = Number.isFinite(Number(riskScore)) ? Number(riskScore) : 0;
+        const safeCooling = Number.isFinite(Number(coolingSec)) && Number(coolingSec) > 0 ? Math.round(Number(coolingSec)) : 15;
+        titleEl.textContent = titleText || "🚨 LÁ CHẮN CHỐNG LỪA ĐẢO KÍCH HOẠT";
+        subEl.textContent = `Verdict: ${verdict || "BLOCK"} • Risk: ${safeScore}/100 (${riskLevel || "HIGH"})`;
         reasonsEl.innerHTML = "";
         (reasons || []).slice(0, 4).forEach((r) => {
           const li = document.createElement("li");
-          li.textContent = r;
+          li.textContent = String(r || "Cảnh báo giao dịch rủi ro cao.");
           reasonsEl.appendChild(li);
         });
-        tokenEl.textContent = `Signed Decision Token (${token.version})\nID: ${token.decisionId}\nSHA-256: ${token.signatureSha256}`;
+        tokenEl.textContent = `Signed Decision Token (${token?.version || "TG-1.0"})\nID: ${token?.decisionId || "—"}\nSHA-256: ${token?.signatureSha256 || "—"}`;
 
-        let sec = coolingSec || 15;
+        let sec = safeCooling;
         countdownEl.textContent = sec + "s";
         overrideBtn.disabled = true;
         overrideBtn.classList.remove("unlocked");
         overrideBtn.textContent = `Chờ ${sec}s...`;
         resetOverrideStep2();
         overlay.classList.add("open");
+        const scrollBox = overlay.querySelector(".shield-scroll");
+        if (scrollBox) scrollBox.scrollTop = 0;
 
         if (timerId) clearInterval(timerId);
         timerId = setInterval(() => {
@@ -947,12 +979,18 @@ await guard.onBeforeTransferConfirm(transferPayload, {
         overrideAckCheckbox.checked = false;
         overrideFinalBtn.disabled = true;
 
-        const amountVnd = Number(document.getElementById("f-amount").value || 0);
+        const amountVnd = Number.isFinite(Number(document.getElementById("f-amount").value))
+          ? Math.max(0, Number(document.getElementById("f-amount").value))
+          : 0;
         if (activeScenario !== "quishing" && amountVnd >= 20000000) {
           overrideBioWarnEl.classList.add("visible");
         } else {
           overrideBioWarnEl.classList.remove("visible");
         }
+        requestAnimationFrame(() => {
+          overrideStep2El.scrollIntoView({ block: "nearest" });
+          overrideFinalBtn.scrollIntoView({ block: "nearest" });
+        });
       });
 
       overrideAckCheckbox.addEventListener("change", () => {
@@ -1047,7 +1085,8 @@ await guard.onBeforeTransferConfirm(transferPayload, {
             return;
           }
 
-          const amountVnd = Number(document.getElementById("f-amount").value || 0);
+          const rawAmt = Number(document.getElementById("f-amount").value);
+          const amountVnd = Number.isFinite(rawAmt) && rawAmt >= 0 ? rawAmt : 0;
           const ctx = {
             recipientBank: document.getElementById("f-bank").value,
             recipientAccount: document.getElementById("f-account").value,
@@ -1086,6 +1125,45 @@ await guard.onBeforeTransferConfirm(transferPayload, {
           logEl.textContent = "⚠️ Lỗi kiểm tra SDK: " + (err && err.message ? err.message : "Vui lòng thử lại.");
         } finally {
           confirmBtn.disabled = false;
+        }
+      });
+
+      // Hỗ trợ nhấn Enter trên mọi ô nhập (Enter gửi ngay, Shift+Enter xuống dòng với nội dung)
+      ["f-bank", "f-account", "f-name", "f-amount", "f-qr"].forEach((id) => {
+        const inputEl = document.getElementById(id);
+        if (!inputEl) return;
+        inputEl.addEventListener("keydown", (ev) => {
+          if (ev.key !== "Enter" || ev.isComposing) return;
+          ev.preventDefault();
+          if (!confirmBtn.disabled) confirmBtn.click();
+        });
+      });
+
+      const noteInput = document.getElementById("f-note");
+      if (noteInput) {
+        noteInput.addEventListener("keydown", (ev) => {
+          if (ev.key !== "Enter" || ev.shiftKey || ev.isComposing) return;
+          ev.preventDefault();
+          if (!confirmBtn.disabled) confirmBtn.click();
+        });
+      }
+
+      const amountInput = document.getElementById("f-amount");
+      if (amountInput) {
+        amountInput.addEventListener("input", () => {
+          if (activeScenario === "quishing") return;
+          const val = Number(amountInput.value);
+          if (Number.isFinite(val) && val > 0) {
+            confirmBtn.textContent = `Xác nhận chuyển ${Math.round(val).toLocaleString("vi-VN")}đ`;
+          } else {
+            confirmBtn.textContent = "Xác nhận chuyển tiền";
+          }
+        });
+      }
+
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape" && overlay.classList.contains("open")) {
+          document.getElementById("btn-cancel-safe")?.click();
         }
       });
     </script>

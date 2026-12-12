@@ -2,8 +2,8 @@
 <html lang="vi" data-theme="light">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>AI Defense & Anti-Scam — Phòng Điều Hành CISO & SOC Control Plane V2.0 (:4004)</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>AI Defense & Anti-Scam — Phòng Điều Hành CISO & SOC Control Plane V2.0</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
@@ -12,7 +12,7 @@
         <div class="brand-mark" aria-hidden="true">S5</div>
         <div>
           <h1 class="brand-title">Phòng Điều Hành CISO &amp; SOC Control Plane V2.0</h1>
-          <p class="brand-subtitle">AI Defense &amp; Anti-Scam · SIEM CEP · Envelope KMS Ed25519 · NIST SP 800-61r3 · Port 4004</p>
+          <p class="brand-subtitle">AI Defense &amp; Anti-Scam · SIEM CEP · Envelope KMS Ed25519 · NIST SP 800-61r3</p>
         </div>
       </div>
       <div class="topbar-actions">
@@ -145,6 +145,7 @@
                 <p class="muted">Vòng đời chuẩn: OPEN &rarr; TRIAGING &rarr; CONTAINED &rarr; RESOLVED &rarr; POSTMORTEM_CLOSED</p>
               </div>
               <div class="inline-actions">
+                <input id="input-case-search" type="text" placeholder="Tìm mã / tiêu đề (Enter)..." aria-label="Tìm sự cố theo từ khóa" />
                 <select id="filter-status" aria-label="Lọc trạng thái">
                   <option value="ALL">Tất cả trạng thái</option>
                   <option value="OPEN">OPEN</option>
@@ -354,6 +355,17 @@
             <button id="btn-lucene-run" type="submit" class="btn btn-primary">Truy vấn Lucene</button>
           </form>
 
+          <form id="form-siem-export" class="query-bar">
+            <select id="select-siem-export-format" aria-label="Định dạng xuất SIEM">
+              <option value="cef">CEF (ArcSight / IBM QRadar)</option>
+              <option value="syslog">RFC 5424 Syslog</option>
+              <option value="json">SIEM JSON Bundle</option>
+            </select>
+            <input id="input-siem-export-limit" type="number" min="1" max="500" value="50" aria-label="Số sự kiện xuất" />
+            <button id="btn-siem-export" type="submit" class="btn btn-secondary">Xuất Nhật ký SIEM / CEF</button>
+          </form>
+          <pre id="siem-export-preview" class="code-preview hidden"></pre>
+
           <div id="siem-stats-strip" class="info-strip">Đang tải thống kê SIEM &amp; 12 luật tương quan CEP...</div>
 
           <div class="sub-block">
@@ -407,7 +419,10 @@
                 <h2>Hierarchical Envelope KMS (Root KEK &rarr; Service DEKs AES-256-GCM)</h2>
                 <p class="muted">DEK được bọc bằng KEK trên đĩa, hỗ trợ xoay khóa Zero-Downtime v1 &rarr; v2 &rarr; v3 &amp; tái mã hóa nền.</p>
               </div>
-              <button id="btn-kms-rotate" type="button" class="btn btn-primary">Xoay Khóa v(N) &rarr; v(N+1)</button>
+              <div class="inline-actions">
+                <input id="input-kms-rotate-reason" type="text" value="CISO Zero-Downtime Key Rotation" placeholder="Lý do xoay khóa (Enter)..." aria-label="Lý do xoay khóa KMS" />
+                <button id="btn-kms-rotate" type="button" class="btn btn-primary">Xoay Khóa v(N) &rarr; v(N+1)</button>
+              </div>
             </div>
             <div id="kms-status-strip" class="info-strip">Đang tải trạng thái Keyring KMS...</div>
             <div class="table-wrap">

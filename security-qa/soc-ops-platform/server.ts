@@ -248,8 +248,10 @@ export function createSocOpsServer(options: SocOpsServerOptions = {}): Promise<S
   let totalHttpRequests = 0;
 
   const extractAdminToken = (req: IncomingMessage): string | null => {
-    const xTok = req.headers["x-soc-admin-token"];
-    if (typeof xTok === "string") return xTok.trim();
+    const xSocTok = req.headers["x-soc-admin-token"];
+    if (typeof xSocTok === "string") return xSocTok.trim();
+    const xAdminTok = req.headers["x-admin-token"];
+    if (typeof xAdminTok === "string") return xAdminTok.trim();
     const auth = req.headers.authorization;
     if (typeof auth === "string") {
       const m = auth.match(/^Bearer\s+(.+)$/i);
@@ -258,11 +260,38 @@ export function createSocOpsServer(options: SocOpsServerOptions = {}): Promise<S
     return null;
   };
 
+  const UNPRIVILEGED_ROLES = new Set(["user", "viewer", "guest", "anonymous", "citizen"]);
+
   const enforceSocAdminAuth = (req: IncomingMessage, res: ServerResponse, rlHeaders: Record<string, string>, actionName: string): boolean => {
+    const roleHeaderRaw = req.headers["x-role"];
+    const roleVal = (Array.isArray(roleHeaderRaw) ? roleHeaderRaw[0] : roleHeaderRaw ?? "").trim().toLowerCase();
+    if (roleVal && UNPRIVILEGED_ROLES.has(roleVal)) {
+      siemEngine.ingest({
+        service: "soc-ops",
+        eventType: "ADMIN_RBAC_FORBIDDEN",
+        severity: "HIGH",
+        verdict: "BLOCK",
+        riskScore: 86,
+        message: `Unprivileged role '${roleVal}' attempted ${actionName}`,
+      });
+      sendJson(
+        req,
+        res,
+        403,
+        {
+          error: "FORBIDDEN_ADMIN_ROLE",
+          message: `Vai trò '${roleVal}' không có quyền quản trị để thực hiện '${actionName}'.`,
+        },
+        rlHeaders,
+      );
+      return false;
+    }
+
     const supplied = extractAdminToken(req);
     const expected = configuredAdminToken || (process.env.SOC_ADMIN_TOKEN ?? "").trim();
+    const requireAuthFlag = process.env.REQUIRE_ADMIN_AUTH === "1";
     const hasAuthHeader = supplied !== null;
-    const mustEnforce = expected.length > 0 || hasAuthHeader;
+    const mustEnforce = expected.length > 0 || requireAuthFlag || hasAuthHeader;
     if (!mustEnforce) return true;
 
     const targetSecret = expected || "soc-ciso-demo-2026";
@@ -281,7 +310,7 @@ export function createSocOpsServer(options: SocOpsServerOptions = {}): Promise<S
         401,
         {
           error: "UNAUTHORIZED_ADMIN_TOKEN",
-          message: `Thao tác quản trị '${actionName}' yêu cầu header X-SOC-Admin-Token hoặc Authorization: Bearer hợp lệ.`,
+          message: `Thao tác quản trị '${actionName}' yêu cầu header X-SOC-Admin-Token / X-Admin-Token hoặc Authorization: Bearer hợp lệ.`,
         },
         rlHeaders,
       );
@@ -437,13 +466,24 @@ export function createSocOpsServer(options: SocOpsServerOptions = {}): Promise<S
       if (method === "GET" && pathname === "/api/soc/cases") {
         const statusFilter = parsedUrl.searchParams.get("status") ?? undefined;
         const severityFilter = parsedUrl.searchParams.get("severity") ?? undefined;
+        const keyword = (parsedUrl.searchParams.get("q") ?? "").trim().toLowerCase();
+        let listed = caseManager.listCases({ status: statusFilter, severity: severityFilter });
+        if (keyword) {
+          listed = listed.filter(
+            (c) =>
+              c.caseId.toLowerCase().includes(keyword) ||
+              c.title.toLowerCase().includes(keyword) ||
+              c.category.toLowerCase().includes(keyword) ||
+              c.description.toLowerCase().includes(keyword),
+          );
+        }
         sendJson(
           req,
           res,
           200,
           {
             metrics: caseManager.getMetrics(),
-            cases: caseManager.listCases({ status: statusFilter, severity: severityFilter }),
+            cases: listed,
           },
           rlHeaders,
         );
@@ -560,7 +600,8 @@ export function createSocOpsServer(options: SocOpsServerOptions = {}): Promise<S
       }
 
       if (method === "GET" && pathname === "/api/soc/playbooks/runs") {
-        const limit = Number(parsedUrl.searchParams.get("limit") || 30);
+        const limitRaw = Number(parsedUrl.searchParams.get("limit") || 30);
+        const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(200, Math.round(limitRaw))) : 30;
         sendJson(req, res, 200, { runs: playbookEngine.listRuns(limit) }, rlHeaders);
         return;
       }
@@ -571,6 +612,9 @@ export function createSocOpsServer(options: SocOpsServerOptions = {}): Promise<S
         const raw = await readLimitedBody(req, MAX_BODY_BYTES);
         const body = parseJsonObjectBody(raw);
         const mode: "dryRun" | "live" = body.mode === "live" ? "live" : "dryRun";
+        if (mode === "live" && !enforceSocAdminAuth(req, res, rlHeaders, `POST /api/soc/playbooks/${playbookId}/execute (live)`)) {
+          return;
+        }
         const result = await playbookEngine.execute(playbookId, {
           mode,
           caseId: typeof body.caseId === "string" && body.caseId.trim() ? body.caseId.trim() : undefined,
@@ -638,6 +682,7 @@ export function createSocOpsServer(options: SocOpsServerOptions = {}): Promise<S
       }
 
       if (method === "POST" && pathname === "/api/soc/dr/run-drill") {
+        if (!enforceSocAdminAuth(req, res, rlHeaders, "POST /api/soc/dr/run-drill")) return;
         const raw = await readLimitedBody(req, MAX_BODY_BYTES);
         parseJsonObjectBody(raw);
         const drill = sreWatchdog.runDisasterRecoveryDrill();
@@ -689,14 +734,16 @@ export function createSocOpsServer(options: SocOpsServerOptions = {}): Promise<S
         const raw = await readLimitedBody(req, MAX_BODY_BYTES);
         const body = parseJsonObjectBody(raw);
         const q = typeof body.query === "string" ? body.query : "*";
-        const limit = body.limit !== undefined ? Number(body.limit) : 100;
+        const limitRaw = body.limit !== undefined ? Number(body.limit) : 100;
+        const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(500, Math.round(limitRaw))) : 100;
         const result = siemEngine.query(q, limit);
         sendJson(req, res, 200, { ok: true, ...result }, rlHeaders);
         return;
       }
 
       if (method === "GET" && pathname === "/api/soc/siem/correlations") {
-        const limit = Number(parsedUrl.searchParams.get("limit") || 50);
+        const limitRaw = Number(parsedUrl.searchParams.get("limit") || 50);
+        const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(200, Math.round(limitRaw))) : 50;
         sendJson(
           req,
           res,

@@ -96,11 +96,15 @@
 
   TrustGuardClient.prototype.postJson = async function (path, body) {
     try {
-      var res = await fetch(this.apiBase + path, {
+      var opts = {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body)
-      });
+      };
+      if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+        opts.signal = AbortSignal.timeout(8000);
+      }
+      var res = await fetch(this.apiBase + path, opts);
       if (!res.ok) return null;
       var json = await res.json();
       return json && json.success ? json.data : null;
@@ -142,6 +146,8 @@
   };
 
   TrustGuardClient.prototype.preTransferGuard = async function (ctx) {
+    ctx = ctx || {};
+    var safeAmount = Number.isFinite(Number(ctx.amountVnd)) ? Math.max(0, Number(ctx.amountVnd)) : 0;
     var combinedText = [ctx.recipientName ? "Người nhận: " + ctx.recipientName : "", ctx.transferNote || ""].filter(Boolean).join(". ");
     var results = await Promise.all([
       combinedText ? this.postJson("/api/v1/scam/analyze-message", { text: combinedText, channel: "WEB" }) : null,
@@ -167,9 +173,9 @@
       matchedCampaigns = matchedCampaigns.concat(graphData.campaignNames || []);
       reasons = reasons.concat((graphData.investigationNotes || []).slice(0, 2));
     }
-    if (ctx.amountVnd >= 9000000 && ctx.amountVnd < 10000000 && score >= 40) {
+    if (safeAmount >= 9000000 && safeAmount < 10000000 && score >= 40) {
       score = Math.min(100, score + 12);
-      reasons.push("Số tiền " + ctx.amountVnd.toLocaleString("vi-VN") + "đ sát ngưỡng 10 triệu — dấu hiệu chia nhỏ né sinh trắc học QĐ 2345/QĐ-NHNN.");
+      reasons.push("Số tiền " + safeAmount.toLocaleString("vi-VN") + "đ sát ngưỡng 10 triệu — dấu hiệu chia nhỏ né sinh trắc học QĐ 2345/QĐ-NHNN.");
     }
     if (!msgData && !graphData && !cryptoData && combinedText) {
       if (/(công an|tài khoản tạm giữ|cán bộ điều tra|giữ bí mật|thuế 20%|sàn ảo|binance-vip|mở băng)/i.test(combinedText)) {
@@ -190,9 +196,9 @@
       riskLevel: riskLevel,
       coolingOffSec: coolingOffSec,
       subjectDigest: sha256Hex(canonicalizeJson({
-        amountVnd: ctx.amountVnd,
-        recipientAccount: ctx.recipientAccount,
-        noteHash: sha256Hex(ctx.transferNote || "")
+        amountVnd: safeAmount,
+        recipientAccount: String(ctx.recipientAccount || ""),
+        noteHash: sha256Hex(String(ctx.transferNote || ""))
       }))
     });
 

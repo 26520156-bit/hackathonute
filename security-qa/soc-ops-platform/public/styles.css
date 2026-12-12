@@ -59,6 +59,13 @@ html[data-theme="dark"] {
   box-sizing: border-box;
 }
 
+html,
+body {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
 body {
   margin: 0;
   font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -171,6 +178,8 @@ body {
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-subtle);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .section-card {
@@ -213,7 +222,7 @@ body {
 
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 14px;
   margin-bottom: 18px;
 }
@@ -245,7 +254,7 @@ body {
 
 .ports-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
   gap: 12px;
 }
 
@@ -279,13 +288,13 @@ body {
 
 .two-col {
   display: grid;
-  grid-template-columns: minmax(310px, 420px) 1fr;
+  grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
   gap: 18px;
 }
 
 @media (max-width: 960px) {
   .two-col {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -331,6 +340,8 @@ textarea {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   padding: 7px 10px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 input:focus,
@@ -486,7 +497,7 @@ html[data-theme="dark"] .btn-primary {
 
 .playbooks-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
   gap: 12px;
 }
 
@@ -551,6 +562,8 @@ html[data-theme="dark"] .btn-primary {
 
 .table-wrap {
   overflow-x: auto;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
 }
 
 .data-table {
@@ -611,8 +624,57 @@ html[data-theme="dark"] .btn-primary {
 }
 
 .query-bar input[type="text"] {
-  flex: 1;
-  min-width: 260px;
+  flex: 1 1 220px;
+  min-width: 0;
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+.query-bar input[type="number"] {
+  width: 92px;
+}
+
+@media (max-width: 640px) {
+  .topbar {
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 12px 12px;
+  }
+  .tabbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 0 10px;
+  }
+  .tab-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+    padding: 10px 11px;
+    font-size: 12.5px;
+  }
+  .container {
+    padding: 14px 12px calc(36px + env(safe-area-inset-bottom, 0px));
+  }
+  .section-card {
+    padding: 14px 12px;
+  }
+  input[type="text"],
+  input[type="number"],
+  select,
+  textarea {
+    font-size: 16px;
+    width: 100%;
+  }
+  .query-bar input[type="number"] {
+    width: 100%;
+  }
+  .inline-actions {
+    width: 100%;
+  }
+  .inline-actions > .btn,
+  .inline-actions > select,
+  .inline-actions > input {
+    max-width: 100%;
+  }
+  .btn {
+    white-space: normal;
+  }
 }
 
