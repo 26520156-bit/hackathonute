@@ -1,0 +1,12 @@
+{
+  "name": "@hackathon/bot-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Multi-Channel Anti-Scam & Family Guardian Bot Platform (Telegram, Zalo OA v3, Slack, Discord) — Port 4003",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "test": "tsx src/self-test.ts"
+  }
+}

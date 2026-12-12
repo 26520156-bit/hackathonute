@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vòng Tay Gia Đình &amp; Multi-Channel Bot Gateway (:4003)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body data-theme="light">
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">🛡️</div>
+        <div>
+          <div class="brand-title">Lá Chắn Bot Đa Kênh &amp; Vòng Tay Gia Đình</div>
+          <div class="brand-sub">Telegram · Zalo OA v3 · Slack · Discord · Port 4003</div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span id="badgeM2" class="status-chip"><i class="dot"></i> M2 :4001</span>
+        <span id="badgeM3" class="status-chip"><i class="dot"></i> M3 :4002</span>
+        <span id="badgeSse" class="status-chip online"><i class="dot"></i> SSE Sẵn sàng</span>
+        <button id="btnToggleTheme" type="button" class="btn-soft">🌙 Chế độ tối dịu</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-shell">
+    <!-- 3 MAIN TABS -->
+    <nav class="tab-bar" role="tablist" aria-label="Điều hướng Bot Gateway">
+      <button id="tabBtnFamily" class="tab-btn active" data-tab="family" role="tab" aria-selected="true">
+        1. Vòng Tay Gia Đình (2 Điện Thoại Song Song)
+      </button>
+      <button id="tabBtnEnterprise" class="tab-btn" data-tab="enterprise" role="tab" aria-selected="false">
+        2. Slack &amp; Discord Enterprise AI-DLP Bot
+      </button>
+      <button id="tabBtnConfig" class="tab-btn" data-tab="config" role="tab" aria-selected="false">
+        3. Trạng Thái Kết Nối Thật &amp; Kiểm Tra HMAC (30s)
+      </button>
+    </nav>
+
+    <!-- ================================================================== -->
+    <!-- TAB 1: DUAL-PHONE LIVE DEMO ("VÒNG TAY GIA ĐÌNH")                  -->
+    <!-- ================================================================== -->
+    <section id="panelFamily" class="tab-panel active">
+      <div class="card pair-toolbar">
+        <div>
+          <h1 class="section-title">Trình diễn Vòng Tay Gia Đình — Cảnh báo kép 2 điện thoại</h1>
+          <p class="muted">Khi Ba/Mẹ chuyển tiếp tin lừa đảo, link VNeID.apk hoặc ảnh bill giả vào Bot, điện thoại Con rung cảnh báo đỏ tức thì qua SSE và có thể bấm Panic Lock 24h.</p>
+        </div>
+        <div class="toolbar-controls">
+          <button id="btnQuickPair" type="button" class="btn-primary">🔗 Ghép nối Ba/Mẹ ↔ Con (Mã 6 số)</button>
+          <button id="btnToggleTts" type="button" class="btn-soft active">🔊 Đọc to tiếng Việt: BẬT</button>
+        </div>
+      </div>
+
+      <div id="pairStatusBanner" class="info-banner">
+        Đang tự động khởi tạo phiên ghép nối Vòng Tay Gia Đình...
+      </div>
+
+      <div class="dual-phone-grid">
+        <!-- LEFT PHONE: ELDER (BA/MẸ) -->
+        <article class="phone-frame elder">
+          <div class="phone-notch">
+            <span>Điện thoại Ba/Mẹ</span>
+            <div class="channel-pills">
+              <button id="btnElderZalo" type="button" class="mini-pill active" data-channel="ZALO">Zalo OA</button>
+              <button id="btnElderTelegram" type="button" class="mini-pill" data-channel="TELEGRAM">Telegram</button>
+            </div>
+          </div>
+
+          <div class="phone-quick-actions">
+            <button id="btnDemoPoliceApk" type="button" class="quick-btn danger">📞 Giả Công an cài VNeID.apk (15tr)</button>
+            <button id="btnDemoFakeBill" type="button" class="quick-btn danger">🧾 Gửi ảnh Bill giả Photoshop 50tr</button>
+            <button id="btnDemoPhishLink" type="button" class="quick-btn warn">🔗 Link vietcombamk-verify.top</button>
+            <button id="btnDemoDojo" type="button" class="quick-btn">🥋 Thử /dojo</button>
+            <button id="btnDemoSos" type="button" class="quick-btn">☎️ Lệnh /sos</button>
+          </div>
+
+          <div id="elderChatLog" class="phone-chat-log">
+            <div class="bubble bot">
+              <div class="bubble-meta">Lá Chắn AI 2026</div>
+              Chào bác! Bác chỉ cần chuyển tiếp tin nhắn, đường link lạ hoặc ảnh biên lai vào đây. Cháu sẽ kiểm tra và báo ngay cho con bác nếu có lừa đảo!
+            </div>
+          </div>
+
+          <form id="formElderSend" class="phone-input-bar">
+            <input id="elderMessageInput" type="text" placeholder="Nhập tin nhắn hoặc lệnh /check, /url, /lookup, /guard..." autocomplete="off" />
+            <button type="submit" class="btn-send">Gửi</button>
+          </form>
+        </article>
+
+        <!-- RIGHT PHONE: GUARDIAN (CON) -->
+        <article id="guardianPhoneFrame" class="phone-frame guardian">
+          <div class="phone-notch">
+            <span>Điện thoại Con (Người Giám Hộ)</span>
+            <span id="guardianGroupTag" class="mono small-tag">Chưa ghép nối</span>
+          </div>
+
+          <div id="guardianAlertHero" class="guardian-idle-box">
+            <div class="guardian-idle-icon">💚</div>
+            <strong>Ba/Mẹ đang được bảo vệ an toàn</strong>
+            <p class="muted">Mọi cảnh báo rủi ro CAO / NGUY HIỂM trên máy Ba/Mẹ sẽ tự động bật đỏ tại đây qua luồng SSE thời gian thực.</p>
+          </div>
+
+          <div id="guardianEmergencyCard" class="guardian-emergency-card hidden">
+            <div class="emergency-head">
+              <strong>🚨 CẢNH BÁO KHẨN CẤP TỪ MÁY BA/MẸ!</strong>
+              <span id="gAlertScore" class="pill-danger">95/100</span>
+            </div>
+            <p id="gAlertDetail" class="emergency-detail"></p>
+            <div class="meta-line mono">SHA-256: <span id="gAlertHash">—</span></div>
+            <div class="emergency-actions">
+              <a href="tel:0600000101" class="btn-soft">📞 Gọi kiểm tra Ba/Mẹ ngay</a>
+              <button id="btnGuardianPanicLock" type="button" class="btn-danger">🔒 Kích hoạt Panic Lock 24h</button>
+            </div>
+          </div>
+
+          <div id="panicLockResult" class="info-banner danger hidden"></div>
+
+          <div class="guardian-history">
+            <div class="sub-head">Lịch sử Cảnh báo Vòng Tay Gia Đình (Live SSE)</div>
+            <div id="guardianAlertList" class="alert-feed"></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- TAB 2: ENTERPRISE SLACK & DISCORD AI-DLP GUARD BOT                 -->
+    <!-- ================================================================== -->
+    <section id="panelEnterprise" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="section-title">Enterprise Chat Guard — Slack Block Kit &amp; Discord AI-DLP</h2>
+            <p class="muted">Chặn nhân viên vô tình dán CCCD khách hàng, OpenAI/AWS Key, Private Key hoặc mã nguồn AI sinh dính lỗ hổng SQLi / gói ảo Slopsquatting vào kênh chat công ty.</p>
+          </div>
+          <div class="channel-pills">
+            <button id="btnEntSlack" type="button" class="mini-pill active" data-ent-platform="SLACK">Slack (/webhooks/slack)</button>
+            <button id="btnEntDiscord" type="button" class="mini-pill" data-ent-platform="DISCORD">Discord (/webhooks/discord)</button>
+          </div>
+        </div>
+
+        <div class="preset-row">
+          <button id="btnEntSampleDlp" type="button" class="quick-btn danger">🔑 Mẫu lộ CCCD + OpenAI Key + AWS Key</button>
+          <button id="btnEntSampleCode" type="button" class="quick-btn danger">🐞 Mẫu Code AI dính axois Slopsquatting + SQLi</button>
+          <button id="btnEntSampleSafe" type="button" class="quick-btn">✅ Tin nhắn kỹ thuật an toàn</button>
+        </div>
+
+        <form id="formEnterpriseScan" class="stack">
+          <textarea id="enterpriseChatInput" class="code-area" rows="5" placeholder="Dán tin nhắn Slack/Discord hoặc đoạn code cần kiểm duyệt AI-DLP...">Nhờ team kiểm tra hồ sơ khách CCCD 079000000101, SĐT 0600000101 bằng key sk-proj-DemoSecretKey99887766554433 và AKIAIOSFODNN7EXAMPLE nhé!</textarea>
+          <div class="action-row">
+            <button type="submit" class="btn-primary">🛡️ Quét AI-DLP &amp; Code SAST qua Webhook</button>
+            <span id="entSourceBadge" class="status-chip">Sẵn sàng</span>
+          </div>
+        </form>
+
+        <div id="enterpriseResultCard" class="slack-preview hidden">
+          <div class="slack-bar"></div>
+          <div class="slack-body">
+            <div id="entResultTitle" class="slack-title"></div>
+            <div id="entResultMeta" class="muted mono" style="font-size:12px"></div>
+            <pre id="entResultBlocks" class="code-output"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- TAB 3: LIVE STATUS, HMAC SIGNATURE TESTER & 30-SECOND SETUP        -->
+    <!-- ================================================================== -->
+    <section id="panelConfig" class="tab-panel">
+      <div class="two-col">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="section-title">Trạng Thái Kết Nối Thực Tế</h2>
+            <button id="btnRefreshStatus" type="button" class="btn-soft">↻ Làm mới</button>
+          </div>
+          <div id="liveStatusGrid" class="status-grid"></div>
+
+          <h3 class="sub-head" style="margin-top:18px">Hướng dẫn cắm Token chạy thật trong 30 giây</h3>
+          <pre class="code-output"># Windows PowerShell — Chạy thật với BotFather (Long-Polling)
+$env:TELEGRAM_BOT_TOKEN="123456:ABC-DEF_Token_Tu_BotFather"
+$env:TELEGRAM_POLLING="1"
+$env:TELEGRAM_WEBHOOK_SECRET="my-secret-token"
+$env:ZALO_OA_SECRET="my-zalo-oa-v3-secret"
+$env:SLACK_SIGNING_SECRET="my-slack-signing-secret"
+npm.cmd --workspace=@hackathon/bot-gateway run dev</pre>
+        </div>
+
+        <div class="card">
+          <h2 class="section-title">Trình Kiểm Tra Chữ Ký Webhook (HMAC / SHA-256)</h2>
+          <p class="muted">Xác thực trực tiếp cơ chế ký hằng thời gian (`timingSafeStringEqual`) cho Slack HMAC-SHA256, Zalo OA v3 SHA-256 và Telegram Secret Token.</p>
+
+          <form id="formHmacTester" class="stack">
+            <div class="field-grid">
+              <label>
+                <span>Giao thức</span>
+                <select id="hmacProtocol" class="input-field">
+                  <option value="SLACK">Slack HMAC-SHA256 (v0 + Anti-Replay 5m)</option>
+                  <option value="ZALO">Zalo OA v3 (X-ZEvent-Signature SHA-256)</option>
+                  <option value="TELEGRAM">Telegram (X-Telegram-Bot-Api-Secret-Token)</option>
+                </select>
+              </label>
+              <label>
+                <span>Secret Key</span>
+                <input id="hmacSecret" type="text" class="input-field mono" value="hackathon-2026-secret" />
+              </label>
+            </div>
+            <label>
+              <span>Raw JSON Payload</span>
+              <textarea id="hmacPayload" class="code-area" rows="3">{"app_id":"zalo-oa-2026","event_name":"user_send_text","text":"Kiểm tra chữ ký webhook"}</textarea>
+            </label>
+            <label>
+              <span>Chữ ký cần kiểm chứng (để trống để tự sinh chữ ký chuẩn)</span>
+              <input id="hmacCandidate" type="text" class="input-field mono" placeholder="Dán chữ ký muốn test hợp lệ / giả mạo..." />
+            </label>
+            <div class="action-row">
+              <button type="submit" class="btn-primary">🔐 Sinh &amp; Kiểm Định Chữ Ký</button>
+              <button id="btnHmacTamper" type="button" class="quick-btn danger">☠️ Thử chữ ký giả mạo (phải FAIL)</button>
+            </div>
+          </form>
+
+          <div id="hmacOutputBox" class="info-banner hidden" style="margin-top:12px"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/bot-console.js"></script>
+</body>
+</html>
