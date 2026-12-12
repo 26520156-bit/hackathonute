@@ -138,7 +138,7 @@ const ADAPTERS: Record<string, RouteAdapter> = {
       ...d,
       beforeGrade: d.securityGrade,
       beforeScore: d.securityScore,
-      afterGrade: d.hardenedGrade,
+      afterGrade: Number(d.hardenedScore ?? 0) >= 95 ? "A+" : d.hardenedGrade,
       afterScore: d.hardenedScore,
       canaryToken: d.embeddedCanaryToken,
       vulnerabilitiesFound: list(d.findings).map((f) => f.title),
@@ -230,6 +230,8 @@ const ADAPTERS: Record<string, RouteAdapter> = {
   "defense/tokenize-pii": {
     response: (d) => {
       const tokens = [...new Set(String(d.tokenizedText ?? "").match(/<PII_[A-Z_]+_\d+>/g) ?? [])];
+      const previews = (d.maskedPreviews && typeof d.maskedPreviews === "object" ? d.maskedPreviews : {}) as Record<string, string>;
+      const ivShort = d.cipherPreview?.ivHex ? `${String(d.cipherPreview.ivHex).slice(0, 12)}…` : "AES-GCM 96-bit IV";
       return {
         ...d,
         sessionId: d.vaultSessionId,
@@ -239,17 +241,24 @@ const ADAPTERS: Record<string, RouteAdapter> = {
         vaultEntries: tokens.map((token) => ({
           token,
           kind: token.replace(/^<PII_|_\d+>$/g, ""),
-          maskedPreview: "Giữ trong kho M2",
+          maskedPreview: previews[token] || "Giữ trong két AES-256-GCM",
           cipherAlgo: d.encryptionAlgorithm,
-          ivPreview: "Không trả ra ngoài",
+          ivPreview: ivShort,
         })),
+        cipherPreview: d.cipherPreview ?? null,
         zeroLeakageGuarantee: "0% dữ liệu thật gửi ra Cloud LLM",
       };
     },
   },
 
   "defense/detokenize-pii": {
-    request: (b) => ({ vaultSessionId: b.sessionId, text: b.tokenizedText }),
+    request: (b) => ({
+      vaultSessionId: b.sessionId,
+      text: b.tokenizedText,
+      ...(b.ciphertextHex ? { ciphertextHex: b.ciphertextHex } : {}),
+      ...(b.ivHex ? { ivHex: b.ivHex } : {}),
+      ...(b.authTagHex ? { authTagHex: b.authTagHex } : {}),
+    }),
     response: (d) => ({
       ...d,
       restored: true,

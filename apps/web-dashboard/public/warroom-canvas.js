@@ -296,7 +296,7 @@
       ctx.restore();
     }
 
-    // Floating intercept labels
+    // Floating intercept labels (giữ nhãn gọn trong khung canvas, tránh cắt chữ sát mép Mobile)
     for (let i = wrState.labels.length - 1; i >= 0; i--) {
       const lb = wrState.labels[i];
       lb.y -= 0.65;
@@ -310,7 +310,10 @@
       ctx.font = `500 13px ${ui.color("font")}`;
       ctx.fillStyle = ui.color("danger-ink");
       ctx.textAlign = "center";
-      ctx.fillText(lb.text, lb.x, lb.y);
+      const halfW = ctx.measureText(lb.text).width / 2;
+      const drawX = Math.max(halfW + 14, Math.min(w - halfW - 14, lb.x));
+      const drawY = Math.max(18, Math.min(h - 10, lb.y));
+      ctx.fillText(lb.text, drawX, drawY);
       ctx.restore();
     }
 

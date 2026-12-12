@@ -36,6 +36,7 @@ export interface DefensePolicyState {
   blockToolAbuse: boolean;
   blockMarkdownExfil: boolean;
   maxRiskScoreAllowed: number;
+  customBlockedKeywords: string[];
   updatedAt: string;
 }
 
@@ -171,11 +172,18 @@ let localPolicy: DefensePolicyState = {
   blockToolAbuse: true,
   blockMarkdownExfil: true,
   maxRiskScoreAllowed: 60,
+  customBlockedKeywords: [],
   updatedAt: new Date().toISOString(),
 };
 
 export function getLocalPolicy(): DefensePolicyState {
-  return { ...localPolicy };
+  return { ...localPolicy, customBlockedKeywords: [...localPolicy.customBlockedKeywords] };
+}
+
+function internalHubHeaders(): Record<string, string> {
+  return {
+    "x-hub-token": (process.env.ADMIN_API_TOKEN || process.env.HUB_SECRET_TOKEN || "AID-HUB-2026-INTERNAL").trim(),
+  };
 }
 
 // ============================================================================
@@ -186,13 +194,18 @@ async function fetchUpstream<T>(
   url: string,
   method: "GET" | "POST" | "PUT",
   body?: unknown,
+  extraHeaders?: Record<string, string>,
 ): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), upstreamTimeout(TIMEOUT_MS));
   try {
     const res = await fetch(url, {
       method,
-      headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), ...sessionAiHeaders() },
+      headers: {
+        ...(body !== undefined ? { "content-type": "application/json" } : {}),
+        ...sessionAiHeaders(),
+        ...(extraHeaders ?? {}),
+      },
       body: body !== undefined ? JSON.stringify(adaptRequest(url, body)) : undefined,
       signal: controller.signal,
     });
@@ -409,12 +422,23 @@ export async function getPoliciesResilient(): Promise<ApiEnvelope<DefensePolicyS
   const started = Date.now();
   return m2Phase2Breaker.execute(
     async () => {
-      const remote = await fetchUpstream<ApiEnvelope<DefensePolicyState>>(
+      const remote = await fetchUpstream<ApiEnvelope<Omit<DefensePolicyState, "mode"> & { mode?: string }>>(
         `${AI_DEFENSE_BASE_URL}/api/v1/defense/policies`,
         "GET",
       );
       if (remote.success && remote.data) {
-        localPolicy = { ...localPolicy, ...remote.data };
+        const mappedMode =
+          remote.data.mode === "BALANCED" || remote.data.mode === "CITIZEN_ASSISTANT"
+            ? "CITIZEN_ASSISTANT"
+            : "ENTERPRISE_STRICT";
+        localPolicy = {
+          ...localPolicy,
+          ...remote.data,
+          mode: mappedMode,
+          customBlockedKeywords: Array.isArray(remote.data.customBlockedKeywords)
+            ? remote.data.customBlockedKeywords
+            : localPolicy.customBlockedKeywords,
+        };
         return { ...remote, data: getLocalPolicy() }; // M2 không lưu blockToolAbuse, blockMarkdownExfil, maxRiskScoreAllowed
       }
       throw new Error("Invalid policies response");
@@ -427,6 +451,17 @@ export async function updatePoliciesResilient(
   patch: Partial<DefensePolicyState>,
 ): Promise<ApiEnvelope<DefensePolicyState>> {
   const started = Date.now();
+  const cleanedKeywords = Array.isArray(patch.customBlockedKeywords)
+    ? Array.from(
+        new Set(
+          patch.customBlockedKeywords
+            .filter((k): k is string => typeof k === "string")
+            .map((k) => k.trim())
+            .filter((k) => k.length >= 2 && k.length <= 120),
+        ),
+      ).slice(0, 50)
+    : localPolicy.customBlockedKeywords;
+
   const nextPolicy: DefensePolicyState = {
     ...localPolicy,
     mode: patch.mode === "CITIZEN_ASSISTANT" ? "CITIZEN_ASSISTANT" : patch.mode === "ENTERPRISE_STRICT" ? "ENTERPRISE_STRICT" : localPolicy.mode,
@@ -445,19 +480,35 @@ export async function updatePoliciesResilient(
       typeof patch.maxRiskScoreAllowed === "number"
         ? Math.min(100, Math.max(10, patch.maxRiskScoreAllowed))
         : localPolicy.maxRiskScoreAllowed,
+    customBlockedKeywords: cleanedKeywords,
     updatedAt: new Date().toISOString(),
   };
   localPolicy = nextPolicy;
 
   return m2Phase2Breaker.execute(
     async () => {
-      const remote = await fetchUpstream<ApiEnvelope<DefensePolicyState>>(
+      const remote = await fetchUpstream<ApiEnvelope<Omit<DefensePolicyState, "mode"> & { mode?: string }>>(
         `${AI_DEFENSE_BASE_URL}/api/v1/defense/policies`,
         "PUT",
-        nextPolicy,
+        {
+          ...nextPolicy,
+          mode: nextPolicy.mode === "CITIZEN_ASSISTANT" ? "BALANCED" : "ENTERPRISE_STRICT",
+        },
+        internalHubHeaders(),
       );
       if (remote.success && remote.data) {
-        localPolicy = { ...nextPolicy, ...remote.data };
+        const mappedMode =
+          remote.data.mode === "BALANCED" || remote.data.mode === "CITIZEN_ASSISTANT"
+            ? "CITIZEN_ASSISTANT"
+            : "ENTERPRISE_STRICT";
+        localPolicy = {
+          ...nextPolicy,
+          ...remote.data,
+          mode: mappedMode,
+          customBlockedKeywords: Array.isArray(remote.data.customBlockedKeywords)
+            ? remote.data.customBlockedKeywords
+            : nextPolicy.customBlockedKeywords,
+        };
         auditStore.record("POLICY_UPDATED", {
           service: "ai-defense",
           mode: localPolicy.mode,

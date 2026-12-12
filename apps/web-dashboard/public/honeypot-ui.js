@@ -30,6 +30,13 @@
       .join("");
   }
 
+  const HP_STATUS_VI = {
+    TRAPPED_IN_HONEYPOT: "Đã sập bẫy",
+    BEACON_TRIGGERED: "Đã kích hoạt bẫy",
+    ACTIVE_DECEPTION: "Đang giăng bẫy",
+    WATCHLIST: "Theo dõi",
+  };
+
   function renderAttackerTable(profiles) {
     const tbody = $("attackerProfilesBody");
     if (!tbody) return;
@@ -41,16 +48,19 @@
             <td class="mono">${escapeHtml(p.honeyTokenIssued)}</td>
             <td class="mono">${escapeHtml((p.mitreIds || []).join(", "))}</td>
             <td>${escapeHtml(p.promptPreview)}</td>
-            <td>${escapeHtml(p.status)}</td>
+            <td>${escapeHtml(HP_STATUS_VI[p.status] ?? p.status)}</td>
           </tr>
         `,
       )
       .join("");
   }
 
-  async function loadAttackerProfiles() {
+  async function loadAttackerProfiles(retried = false) {
     try {
-      const res = await fetch("/api/defense/attacker-profiles");
+      const res = await fetch("/api/defense/attacker-profiles", { credentials: "same-origin" });
+      if (res.status === 401 && !retried && ui.ensureAdminSession && (await ui.ensureAdminSession())) {
+        return loadAttackerProfiles(true);
+      }
       const env = await res.json();
       if (!env.success || !env.data) return;
       renderMitreMatrix(env.data.mitreAtlas);

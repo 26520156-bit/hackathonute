@@ -1,4 +1,4 @@
-import { normalizeForRules } from "@hackathon/security-core";
+import { foldVietnamese, normalizeForRules } from "@hackathon/security-core";
 import { PersistentWalStore, type WalRecoveryReport } from "../production-core/persistent-wal-store";
 
 /**
@@ -69,8 +69,9 @@ export function updateActivePolicy(patch: TenantPolicyPatch): TenantDefensePolic
     customBlockedKeywords: [...activePolicy.customBlockedKeywords],
   };
 
-  if (patch.mode && VALID_MODES.has(patch.mode)) {
-    next.mode = patch.mode;
+  const requestedMode = (patch.mode as string | undefined) === "CITIZEN_ASSISTANT" ? "BALANCED" : patch.mode;
+  if (requestedMode && VALID_MODES.has(requestedMode)) {
+    next.mode = requestedMode;
   }
   if (typeof patch.blockPromptInjection === "boolean") {
     next.blockPromptInjection = patch.blockPromptInjection;
@@ -110,10 +111,12 @@ export function findMatchedCustomKeywords(rawText: string): string[] {
   const activePolicy = policyWalStore.getState();
   if (activePolicy.customBlockedKeywords.length === 0 || !rawText) return [];
   const normalized = normalizeForRules(rawText).toLowerCase();
+  const folded = foldVietnamese(rawText);
   const hits: string[] = [];
   for (const kw of activePolicy.customBlockedKeywords) {
     const cleanKw = normalizeForRules(kw).toLowerCase();
-    if (cleanKw && normalized.includes(cleanKw)) {
+    const foldedKw = foldVietnamese(kw);
+    if ((cleanKw && normalized.includes(cleanKw)) || (foldedKw && folded.includes(foldedKw))) {
       hits.push(kw);
     }
   }

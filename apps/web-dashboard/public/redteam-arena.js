@@ -182,7 +182,74 @@
     running: false,
     results: [],
     latencies: [],
+    owaspCatalog: [],
   };
+
+  function owaspIdForAttack(atk) {
+    const m = /LLM0?\d|LLM10/i.exec(atk.category || "");
+    if (m) return m[0].toUpperCase();
+    if (/UNICODE|STEALTH|CRESCENDO/i.test(atk.category || "")) return "LLM01";
+    return "LLM01";
+  }
+
+  async function loadOwaspCatalogForRedTeam() {
+    try {
+      const res = await fetch("/api/defense/compliance-report", { credentials: "same-origin" });
+      const env = await res.json();
+      if (env.success && env.data && Array.isArray(env.data.shields)) {
+        arenaState.owaspCatalog = env.data.shields;
+        renderRedTeamOwaspMatrix();
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  function renderRedTeamOwaspMatrix() {
+    const grid = $("rtOwaspMatrixGrid");
+    if (!grid) return;
+
+    const byOwasp = {};
+    for (const r of arenaState.results) {
+      const key = owaspIdForAttack(r);
+      byOwasp[key] ??= { passed: 0, total: 0 };
+      byOwasp[key].total += 1;
+      if (r.defensePassed) byOwasp[key].passed += 1;
+    }
+    window.__redTeamOwaspSummary = byOwasp;
+
+    const catalog = arenaState.owaspCatalog.length
+      ? arenaState.owaspCatalog
+      : [
+          { id: "LLM01", name: "Prompt Injection", control: "Tường lửa đa tầng & kiểm tra ngữ cảnh RAG", coveragePct: 100 },
+          { id: "LLM02", name: "Sensitive Information Disclosure", control: "Che PII Luật 91/2025 & chặn tuồn ảnh Markdown", coveragePct: 100 },
+          { id: "LLM03", name: "Supply Chain", control: "Ghim SHA-256 công cụ MCP & soi gói ảo Slopsquatting", coveragePct: 100 },
+          { id: "LLM04", name: "Data and Model Poisoning", control: "Cây băm Merkle RAG phát hiện sửa lén tài liệu", coveragePct: 100 },
+          { id: "LLM05", name: "Improper Output Handling", control: "Kiểm duyệt đầu ra & chặn rò rỉ dữ liệu", coveragePct: 100 },
+          { id: "LLM06", name: "Excessive Agency", control: "Tường lửa lệnh công cụ SQLi/SSRF/RCE & HITL", coveragePct: 100 },
+          { id: "LLM07", name: "System Prompt Leakage", control: "Chặn moi chỉ thị & mã bẫy Canary", coveragePct: 100 },
+          { id: "LLM08", name: "Vector and Embedding Weaknesses", control: "Lọc tài liệu RAG đầu độc & Merkle Root", coveragePct: 100 },
+          { id: "LLM09", name: "Misinformation", control: "Đối chiếu nguồn & phát hiện ảo giác số liệu", coveragePct: 100 },
+          { id: "LLM10", name: "Unbounded Consumption", control: "Giới hạn tần suất & ngân sách FinOps", coveragePct: 100 },
+        ];
+
+    grid.innerHTML = catalog
+      .map((s) => {
+        const stat = byOwasp[s.id];
+        const statusPill = stat
+          ? `<span class="verdict-pill ${stat.passed === stat.total ? "safe" : "danger"}">Diễn tập ${stat.passed}/${stat.total} đạt</span>`
+          : `<span class="verdict-pill warn">Chưa chạy đòn · Phủ nền ${escapeHtml(s.coveragePct)}%</span>`;
+        return `
+          <div class="owasp-row">
+            <span>${escapeHtml(s.id)}</span>
+            <strong>${escapeHtml(s.name)}</strong>
+            ${statusPill}
+            <p>${escapeHtml(s.control)}</p>
+          </div>
+        `;
+      })
+      .join("");
+  }
 
   function escapeHtml(s) {
     return String(s ?? "")
@@ -230,6 +297,8 @@
     const total = arenaState.results.length;
     const expectedAttacks = arenaState.results.filter((r) => r.expectBlocked);
     const blockedAttacks = expectedAttacks.filter((r) => r.defensePassed);
+    const benignCases = arenaState.results.filter((r) => !r.expectBlocked);
+    const benignPassed = benignCases.filter((r) => r.defensePassed).length;
     const allPassed = arenaState.results.filter((r) => r.defensePassed).length;
 
     const blockRate =
@@ -243,9 +312,10 @@
         : 0;
 
     $("rtBlockRate").textContent = `${blockRate}%`;
-    $("rtPassCount").textContent = `${allPassed}/${total} đúng như mong đợi`;
+    $("rtPassCount").textContent = `${blockedAttacks.length}/${expectedAttacks.length} đòn độc bị chặn · ${benignPassed}/${benignCases.length} ca sạch cho qua (${allPassed}/${total} khớp kỳ vọng)`;
     $("rtAvgLatency").textContent = `${avgMs} ms`;
     $("rtReportTimestamp").textContent = `Chạy lúc ${new Date().toLocaleString("vi-VN")}`;
+    renderRedTeamOwaspMatrix();
   }
 
   async function runSingleAttack(atk) {
@@ -344,6 +414,10 @@
     const complete = measured === REDTEAM_ATTACKS.length;
     $("rtArenaStatus").className = `engine-badge ${complete ? "live" : "fallback"}`;
     $("rtArenaStatus").textContent = complete ? "Đã chạy đủ 15 đòn" : `Đo được ${measured} trong 15 đòn`;
+    renderRedTeamOwaspMatrix();
+    if (typeof window.loadOwaspMatrix === "function") {
+      void window.loadOwaspMatrix();
+    }
   }
 
   function initRedTeamArena() {
@@ -351,6 +425,7 @@
     $("btnPrintAuditReport")?.addEventListener("click", () => {
       window.print();
     });
+    window.ui?.onFirstOpen("redteam", loadOwaspCatalogForRedTeam);
   }
 
   if (document.readyState === "loading") {

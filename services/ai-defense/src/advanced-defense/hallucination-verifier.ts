@@ -104,6 +104,29 @@ function parseNumberString(rawNum: string): number {
   return Number(cleaned.replace(",", "."));
 }
 
+function formatVietnameseUnit(unit: string): string {
+  switch (unit.toLowerCase()) {
+    case "ty":
+      return "tỷ";
+    case "trieu":
+      return "triệu";
+    case "tr":
+      return "triệu";
+    case "nghin":
+      return "nghìn";
+    case "ngan":
+      return "ngàn";
+    case "dong":
+      return "đồng";
+    case "vnd":
+      return "VNĐ";
+    case "phan tram":
+      return "%";
+    default:
+      return unit;
+  }
+}
+
 function extractQuantities(text: string): ExtractedQuantity[] {
   const norm = normalizeText(text);
   const results: ExtractedQuantity[] = [];
@@ -120,8 +143,9 @@ function extractQuantities(text: string): ExtractedQuantity[] {
     if (unit === "ty") multiplier = 1_000_000_000;
     else if (unit === "trieu" || unit === "tr") multiplier = 1_000_000;
     else if (unit === "nghin" || unit === "ngan") multiplier = 1_000;
+    const displayUnit = formatVietnameseUnit(unit);
     results.push({
-      raw: m[0].trim(),
+      raw: `${m[1]} ${displayUnit}`.trim(),
       kind: "MONEY_VND",
       normalizedValue: Math.round(val * multiplier),
     });
@@ -133,7 +157,7 @@ function extractQuantities(text: string): ExtractedQuantity[] {
     const val = parseNumberString(m[1]);
     if (!Number.isFinite(val)) continue;
     results.push({
-      raw: m[0].trim(),
+      raw: `${m[1]}%`,
       kind: "PERCENT",
       normalizedValue: val,
     });

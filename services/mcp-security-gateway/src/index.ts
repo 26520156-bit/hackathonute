@@ -481,7 +481,7 @@ export function createMcpSecurityGatewayServer(options: McpGatewayServerOptions 
           200,
           {
             success: true,
-            data: { scenario, ...result },
+            data: { scenario, ...result, dashboardState: firewall.getDashboardState() },
             meta: {
               requestId,
               service: "mcp-security-gateway",
@@ -553,6 +553,7 @@ export function createMcpSecurityGatewayServer(options: McpGatewayServerOptions 
               violations: outcome.violations,
               piiRedactedCount: outcome.piiRedactedCount,
               response: outcome.finalJsonRpcResponse,
+              dashboardState: firewall.getDashboardState(),
             },
             meta: {
               requestId,
@@ -600,7 +601,7 @@ export function createMcpSecurityGatewayServer(options: McpGatewayServerOptions 
           );
           return;
         }
-        sendJson(200, { success: true, data: decided.ticket }, rateHeaders);
+        sendJson(200, { success: true, data: { ...decided.ticket, dashboardState: firewall.getDashboardState() } }, rateHeaders);
         return;
       }
 

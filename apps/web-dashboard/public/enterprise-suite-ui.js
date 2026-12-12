@@ -23,6 +23,52 @@
     window.renderSourceBadge(id, envOrMeta, ":4001");
   }
 
+  const TECHNIQUE_VI = {
+    RAW_INPUT: "Văn bản gốc",
+    BASE64: "Giải mã Base64",
+    HEX: "Giải mã Hex",
+    URL_ENCODED: "Giải mã URL",
+    ROT13: "Giải mã ROT13",
+    REVERSED: "Đảo ngược chuỗi",
+    LEETSPEAK: "Chữ số hóa (Leetspeak)",
+    UNICODE_TAG_SMUGGLING: "Ký tự ẩn Unicode Tag",
+    ZERO_WIDTH_REMOVED: "Ký tự vô hình Zero-Width",
+  };
+
+  const DLP_CLASS_VI = {
+    PRIVATE_KEY_PEM: "Khóa bí mật PEM",
+    DB_CONNECTION_URI: "Chuỗi kết nối CSDL",
+    DATABASE_URI: "Chuỗi kết nối CSDL",
+    JWT_TOKEN: "Token JWT",
+    JWT_BEARER_TOKEN: "Token JWT",
+    AWS_ACCESS_KEY: "Khóa truy cập AWS",
+    GCP_API_KEY: "Khóa API GCP/Gemini",
+    GEMINI_API_KEY: "Khóa API Gemini",
+    OPENAI_API_KEY: "Khóa API OpenAI",
+    GITHUB_TOKEN: "Token GitHub",
+    GITHUB_PAT: "Token GitHub",
+    STRIPE_SECRET_KEY: "Khóa bí mật Stripe",
+    SLACK_WEBHOOK: "Webhook Slack",
+    CREDIT_CARD_LUHN: "Thẻ thanh toán (Luhn)",
+    LUHN_PAYMENT_CARD: "Thẻ thanh toán (Luhn)",
+    VN_CCCD: "CCCD 12 số",
+    CCCD_12: "CCCD 12 số",
+    VN_PHONE: "Số điện thoại",
+    VN_PASSPORT: "Hộ chiếu VN",
+    VN_TAX_ID: "Mã số thuế",
+    VN_TAX_CODE: "Mã số thuế",
+    VN_BHYT: "Mã BHYT / BHXH",
+    BANK_ACCOUNT: "Số tài khoản ngân hàng",
+    EMAIL: "Email",
+    EMAIL_ADDRESS: "Email",
+    INTERNAL_IP: "IP nội bộ",
+    IPV4_INTERNAL: "IP nội bộ",
+    VN_LICENSE_PLATE: "Biển số xe",
+    VN_ADDRESS: "Địa chỉ nhà",
+    DATE_OF_BIRTH: "Ngày sinh",
+    GPS_COORDINATE: "Tọa độ GPS",
+  };
+
   // ========================================================================
   // 1. ANTI-BYPASS X-RAY DECODER (Base64 + Unicode Tag Smuggling)
   // ========================================================================
@@ -49,7 +95,7 @@
       .map(
         (l) => `
           <div class="step ${l.suspiciousFound ? "hit" : ""}">
-            <strong>Lớp ${escapeHtml(l.depth)}: ${escapeHtml(l.technique)}</strong>
+            <strong>Lớp ${escapeHtml(l.depth)}: ${escapeHtml(TECHNIQUE_VI[l.technique] ?? l.technique)}</strong>
             <pre>${escapeHtml(l.decodedText)}</pre>
           </div>
         `,
@@ -156,7 +202,7 @@
     $("dlpSanitizedView").textContent = lastSanitizedDoc;
     $("dlpFindingsChips").innerHTML = (d.findings || [])
       .map(
-        (f) => `<span class="pii-chip">${escapeHtml(f.cls)}: ${escapeHtml(f.maskedValue)}</span>`,
+        (f) => `<span class="pii-chip" title="${escapeHtml(f.label || f.cls)}">${escapeHtml(DLP_CLASS_VI[f.cls] ?? f.cls)}: ${escapeHtml(f.maskedValue)}</span>`,
       )
       .join("");
   }
@@ -212,17 +258,22 @@
       $("owaspScoreBadge").textContent = `${d.score} mục có lớp bảo vệ`;
       $("owaspAuditHash").textContent = `Mã nhật ký cuối: ${String(d.auditChainHeadHash || "").slice(0, 24)}, ${d.auditChainVerified ? "chuỗi còn nguyên" : "chuỗi cần kiểm tra"}`;
 
+      const liveRt = window.__redTeamOwaspSummary || {};
       $("owaspMatrixGrid").innerHTML = (d.shields || [])
-        .map(
-          (s) => `
+        .map((s) => {
+          const rt = liveRt[s.id];
+          const badge = rt
+            ? `<span class="verdict-pill ${rt.passed === rt.total ? "safe" : "danger"}">Red-Team ${rt.passed}/${rt.total} đạt</span>`
+            : `<span class="verdict-pill safe">${escapeHtml(s.coveragePct)}%</span>`;
+          return `
             <div class="owasp-row">
               <span>${escapeHtml(s.id)}</span>
               <strong>${escapeHtml(s.name)}</strong>
-              <span class="verdict-pill safe">${escapeHtml(s.coveragePct)}%</span>
+              ${badge}
               <p>${escapeHtml(s.control)}</p>
             </div>
-          `,
-        )
+          `;
+        })
         .join("");
     } catch {
       // ignore
@@ -273,6 +324,18 @@
       URL.revokeObjectURL(url);
     });
 
+    // Ẩn dòng ghi chú ví dụ tĩnh của Grounding khi người dùng sửa văn bản
+    const defaultGrdSource = $("grdSource")?.value ?? "";
+    const defaultGrdAnswer = $("grdAnswer")?.value ?? "";
+    const syncGrdExampleHint = () => {
+      const hint = $("grdExampleHint");
+      if (!hint) return;
+      const unchanged = $("grdSource")?.value === defaultGrdSource && $("grdAnswer")?.value === defaultGrdAnswer;
+      hint.classList.toggle("hidden", !unchanged);
+    };
+    $("grdSource")?.addEventListener("input", syncGrdExampleHint);
+    $("grdAnswer")?.addEventListener("input", syncGrdExampleHint);
+
     // Grounding & SAST
     $("formGrounding")?.addEventListener("submit", (e) => {
       e.preventDefault();
@@ -284,6 +347,7 @@
     });
 
     $("btnRefreshOwasp")?.addEventListener("click", loadOwaspMatrix);
+    window.loadOwaspMatrix = loadOwaspMatrix;
     ui.onFirstOpen("owasp", loadOwaspMatrix);
 
     // Expose hook for Pitch Tour

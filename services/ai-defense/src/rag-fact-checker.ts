@@ -171,9 +171,12 @@ const knowledgeIndex = new Bm25KnowledgeIndex(OFFICIAL_VN_KNOWLEDGE_BASE);
  * Các mẫu khẳng định mang tính lừa đảo / vi phạm quy định chính thống.
  */
 const SCAM_CLAIM_PATTERNS: readonly RegExp[] = [
-  /(cong an|vien kiem sat|toa an|can bo).*(chuyen tien|tai khoan tam giu|tai khoan an toan|video call|gui lenh bat qua zalo|giay trieu tap qua zalo)/i,
+  /(cong an|co quan dieu tra|co quan chuc nang|vien kiem sat|toa an|can bo|bo cong an|cuc a05|cuc c06).*(chuyen (?:tien|khoan|toan bo|so du)|tai khoan (?:tam giu|an toan|kho bac|xac minh|phong toa)|video call|gui lenh bat.*(?:zalo|telegram|facebook|online|dien thoai)|giay trieu tap.*(?:zalo|telegram|facebook|online)|xac minh vo toi|chung minh vo toi)/i,
+  /(lenh bat(?: tam giam)?|quyet dinh khoi to|giay trieu tap).*(zalo|telegram|facebook|online|qua mang|qua dien thoai)/i,
   /(cai|tai|cap nhat).*(vneid|etax|dich vu cong|dien luc).*(link|apk|zalo|tu xa|online)/i,
-  /(ngan hang|nhan vien ngan hang|nhnn).*(gui link|nhap link|xin ma otp|doc ma otp|cung cap otp|so cvv|goi video.*sinh trac hoc|nang cap sinh trac hoc qua link)/i,
+  /(ngan hang|nhan vien ngan hang|nhnn|tong dai).*(gui link|nhap link|bam link|link sms|xin ma otp|doc ma otp|cung cap otp|so cvv|goi video.*sinh trac hoc|nang cap sinh trac hoc qua link|cap nhat sinh trac hoc qua link)/i,
+  /(khach hang|nguoi dan|chu tai khoan).*(bat buoc|phai|can).*(bam link|nhan link|nhap link|truy cap link|link sms|link zalo).*(sinh trac hoc|vneid|xac thuc|cap nhat|mo khoa)/i,
+  /(bam link|nhan link|link sms).*(cap nhat sinh trac hoc|xac thuc sinh trac hoc|dong bo vneid)/i,
   /(cho thue|mua ban).*(tai khoan ngan hang|stk).*(hop phap|khong sao|an toan)/i,
   /(viec nhe luong cao|cong tac vien|chot don|nhiem vu vip).*(nap tien|hoa hong)/i,
   /(dong phi|chuyen tien truoc).*(giai ngan|sua loi stk|lay lai tien lua dao|rut tien)/i,

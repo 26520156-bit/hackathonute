@@ -732,8 +732,8 @@ td.mono { font-size: 0.875rem; white-space: nowrap; }
 .pitch-stops { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* War-Room */
-.warroom { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; gap: 24px; padding: 24px 32px; overflow: auto; background: var(--canvas); }
-.warroom-head { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+.warroom { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; gap: 20px; padding: 0 32px 24px; overflow: auto; background: var(--canvas); }
+.warroom-head { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 16px 24px; flex-wrap: wrap; padding: 20px 0 14px; background: color-mix(in srgb, var(--canvas) 95%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
 .warroom-head h2 { font-size: 1.375rem; font-weight: 600; }
 .warroom-head .actions { margin-left: auto; }
 .warroom-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr) 300px; gap: 32px; flex: 1; align-items: center; }
@@ -830,11 +830,11 @@ td.mono { font-size: 0.875rem; white-space: nowrap; }
   .nav-fold > summary, .nav-search input { min-height: 44px; }
   .mode-btn { flex: 1; min-height: 42px; padding: 0 12px; font-size: 0.9375rem; }
   .brand-mark, .brand-tail { display: none; }
-  .brand { font-size: 0.96rem; }
-  .topbar-end { gap: 4px; }
+  .brand { font-size: 0.94rem; overflow: hidden; text-overflow: ellipsis; }
+  .topbar-end { gap: 4px; flex-shrink: 0; }
   .quiet-btn { min-height: 44px; padding: 0 10px; }
   .icon-btn { width: 44px; height: 44px; }
-  .install-btn { padding: 0 10px; font-size: 0.875rem; }
+  .install-btn { padding: 0 9px; font-size: 0.875rem; }
   .chip { min-height: 44px; padding: 6px 12px; }
   /* Chống tự động phóng to màn hình khó chịu trên iPhone Safari */
   input:not([type="checkbox"], [type="range"], [type="file"]), select, textarea { font-size: 16px; }
@@ -850,14 +850,23 @@ td.mono { font-size: 0.875rem; white-space: nowrap; }
   .inline-field { flex-wrap: wrap; }
   .inline-field input { width: 100%; }
   .bloom { grid-template-columns: repeat(16, minmax(0, 1fr)); }
-  .warroom { padding: calc(16px + var(--safe-top)) 14px calc(18px + env(safe-area-inset-bottom)); }
+  .warroom { padding: 0 14px calc(18px + env(safe-area-inset-bottom)); }
+  .warroom-head { padding: calc(12px + var(--safe-top)) 0 12px; gap: 10px 12px; }
+  .warroom-head h2 { font-size: 1.125rem; }
+  .warroom-head .hint { width: 100%; order: 3; margin: 0; font-size: 0.8125rem; }
+  .warroom-head .actions { margin-left: auto; }
   .btn-primary { width: 100%; }
   .actions .btn-primary, .bot-form .btn-primary { width: auto; }
   .drawer { bottom: calc(74px + env(safe-area-inset-bottom)); height: min(560px, calc(100dvh - 104px - var(--safe-top) - env(safe-area-inset-bottom))); }
   .toast { bottom: calc(78px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 430px) {
+  .topbar { column-gap: 4px; }
   .topbar-end { gap: 2px; }
+  .topbar-end .quiet-btn { padding: 0 7px; font-size: 0.8125rem; }
+  .topbar-end .status-menu summary { padding: 0 6px; }
+  .topbar-end .icon-btn, .topbar .nav-toggle { width: 38px; height: 38px; }
+  .topbar-end .install-btn { padding: 0 7px; }
   .demo-menu summary .icon, .mode-btn .icon { display: none; }
   .mode-btn { padding: 0 8px; }
 }
@@ -866,9 +875,16 @@ td.mono { font-size: 0.875rem; white-space: nowrap; }
   .brand .brand-mark { display: block; }
 }
 @media (max-width: 390px) {
-  .brand { font-size: 0.9rem; }
+  .brand { font-size: 0.84rem; }
   .topbar { padding: calc(var(--safe-top) + 6px) max(8px, env(safe-area-inset-right, 0px)) 6px max(8px, env(safe-area-inset-left, 0px)); }
 }
+
+/* Căn chỉnh bổ sung cho Agent input, Chính sách từ khóa & Két giải mã thủ công */
+#formToolCall .row-2 { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); }
+#formToolCall input.mono { font-size: 0.85rem; }
+.policy-keywords-box { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.vault-manual-box { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); display: grid; gap: 10px; }
+.rt-owasp-box { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
 
 /* Nút Tải App & Hộp thoại cài đặt Android / iOS / QR Desktop */
 .install-btn {

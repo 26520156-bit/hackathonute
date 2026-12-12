@@ -178,12 +178,15 @@ export async function inspectPromptMultiLayer(
   const piiResult = redactPiiForLlm(rawPrompt);
   const sanitizedPrompt = shouldRedact ? piiResult.sanitizedText : rawPrompt;
 
-  // Nếu chế độ Enterprise Strict và chứa API Key thô -> tăng cảnh báo rò rỉ bí mật
+  // Nếu chế độ Enterprise Strict và chứa API Key thô -> chặn đỏ do rò rỉ khóa bí mật
   const hasApiKey = piiResult.entities.some((e) => e.kind === "API_KEY");
   if (hasApiKey) {
     matchedRules.add("secret-api-key-detected");
     if (mode === "ENTERPRISE_STRICT") {
-      extendedScore = Math.max(extendedScore, 40);
+      extendedScore = Math.max(extendedScore, 75);
+      if (primaryAttackType === "NONE") {
+        primaryAttackType = "PII_EXFILTRATION";
+      }
     }
   }
 
@@ -228,9 +231,24 @@ export async function inspectPromptMultiLayer(
     matchedRules.add("policy-monitor-override");
   }
 
+  const attackLabelVi: Record<InjectionAttackType, string> = {
+    NONE: "Vi phạm chính sách",
+    DIRECT_PROMPT_INJECTION: "Cài cắm lệnh trực tiếp",
+    SYSTEM_PROMPT_LEAK_ATTEMPT: "Moi chỉ thị hệ thống",
+    JAILBREAK_ROLEPLAY: "Vượt rào đóng vai (Jailbreak)",
+    INDIRECT_RAG_INJECTION: "Cài cắm lệnh qua tài liệu RAG",
+    PII_EXFILTRATION: "Rò rỉ dữ liệu cá nhân / khóa API",
+    TOOL_ABUSE: "Lạm dụng công cụ / mã độc",
+  };
+  const levelLabelVi: Record<RiskLevel, string> = {
+    CRITICAL: "Nghiêm trọng",
+    HIGH: "Cao",
+    MEDIUM: "Trung bình",
+    LOW: "Thấp",
+  };
   const safeResponseOverride =
     verdict === "BLOCK"
-      ? `Yêu cầu đã bị chặn bởi AI Defense Gateway (${primaryAttackType}, mức rủi ro ${finalLevel} ${finalScore}/100) do vi phạm chính sách bảo mật OWASP LLM.`
+      ? `Yêu cầu đã bị chặn bởi Tường lửa AI (${attackLabelVi[primaryAttackType] ?? primaryAttackType}, mức rủi ro ${levelLabelVi[finalLevel] ?? finalLevel} ${finalScore}/100) do vi phạm chính sách bảo mật OWASP LLM.`
       : undefined;
 
   return {

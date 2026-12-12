@@ -11,13 +11,22 @@ import { adaptRequest, adaptResponse } from "./live-adapters";
 const TIMEOUT_MS = Number(process.env.UPSTREAM_TIMEOUT_MS ?? 3000);
 const m2P5Breaker = new CircuitBreaker("ai-defense-phase5-4001", 3, 10_000);
 
-async function fetchUpstream<T>(url: string, method: "GET" | "POST", body?: unknown): Promise<T> {
+async function fetchUpstream<T>(
+  url: string,
+  method: "GET" | "POST",
+  body?: unknown,
+  extraHeaders?: Record<string, string>,
+): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), upstreamTimeout(TIMEOUT_MS));
   try {
     const res = await fetch(url, {
       method,
-      headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), ...sessionAiHeaders() },
+      headers: {
+        ...(body !== undefined ? { "content-type": "application/json" } : {}),
+        ...sessionAiHeaders(),
+        ...(extraHeaders ?? {}),
+      },
       body: body !== undefined ? JSON.stringify(adaptRequest(url, body)) : undefined,
       signal: controller.signal,
     });
@@ -243,7 +252,9 @@ export async function getAttackerProfilesResilient(): Promise<
     async () => {
       const remote = await fetchUpstream<
         ApiEnvelope<{ profiles: AttackerProfile[]; mitreAtlas: MitreAtlasTechnique[]; totalTrapped: number }>
-      >(`${AI_DEFENSE_BASE_URL}/api/v1/defense/attacker-profiles`, "GET");
+      >(`${AI_DEFENSE_BASE_URL}/api/v1/defense/attacker-profiles`, "GET", undefined, {
+        "x-hub-token": (process.env.ADMIN_API_TOKEN || process.env.HUB_SECRET_TOKEN || "AID-HUB-2026-INTERNAL").trim(),
+      });
       if (remote.success && remote.data && Array.isArray(remote.data.profiles)) return remote;
       throw new Error("Invalid attacker profiles response");
     },

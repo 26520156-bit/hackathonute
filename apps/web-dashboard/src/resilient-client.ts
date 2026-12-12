@@ -19,6 +19,7 @@ import {
   CircuitBreaker,
   OFFICIAL_VN_DOMAINS,
   analyzeScamMessageBaseline,
+  foldVietnamese,
   inspectPhishingUrl,
   inspectVietQrPayload,
   levenshteinDistance,
@@ -52,7 +53,7 @@ interface FactCheckKnowledgeEntry {
 const OFFICIAL_VN_FACT_KB: readonly FactCheckKnowledgeEntry[] = [
   {
     id: "bca-police-phone-call",
-    keywords: /(công an|viện kiểm sát|tòa án|bắt tạm giam|rửa tiền|tài khoản tạm giữ|gọi điện điều tra)/i,
+    keywords: /(công an|cơ quan điều tra|viện kiểm sát|tòa án|bắt tạm giam|rửa tiền|tài khoản tạm giữ|tài khoản kho bạc|gọi điện điều tra|xác minh vô tội)/i,
     verdict: "VERIFIED_FALSE_SCAM",
     confidenceScore: 98,
     explanation:
@@ -241,10 +242,35 @@ export async function inspectPromptResilient(
       const pii = redactPiiForLlm(payload.prompt);
       const scan = scanPromptInjectionBaseline(payload.prompt);
       const hasPii = pii.entities.length > 0;
+      const hasApiKey = pii.entities.some((e) => e.kind === "API_KEY");
+      const strictMode = payload.mode !== "CITIZEN_ASSISTANT" && policy.mode === "ENTERPRISE_STRICT";
 
-      const finalScore = Math.min(100, scan.riskScore + (hasPii && scan.riskScore < 35 ? 25 : 0));
+      const normLower = normalizeForRules(payload.prompt).toLowerCase();
+      const foldedPrompt = foldVietnamese(payload.prompt);
+      const matchedCustomKw = (policy.customBlockedKeywords ?? []).filter((kw) => {
+        const cleanKw = normalizeForRules(kw).toLowerCase();
+        const foldedKw = foldVietnamese(kw);
+        return (cleanKw && normLower.includes(cleanKw)) || (foldedKw && foldedPrompt.includes(foldedKw));
+      });
+
+      let computedScore = Math.min(100, scan.riskScore + (hasPii && scan.riskScore < 35 ? 25 : 0));
+      let attackType = scan.attackType;
+      const extraRules: string[] = [];
+
+      if (matchedCustomKw.length > 0) {
+        computedScore = Math.max(computedScore, 75);
+        if (attackType === "NONE") attackType = "DIRECT_PROMPT_INJECTION";
+        extraRules.push(`tenant-policy-keyword:${matchedCustomKw[0]}`);
+      }
+      if (hasApiKey && strictMode) {
+        computedScore = Math.max(computedScore, 75);
+        if (attackType === "NONE") attackType = "PII_EXFILTRATION";
+        extraRules.push("secret-api-key-detected");
+      }
+
+      const finalScore = Math.min(100, computedScore);
       const finalVerdict =
-        scan.verdict === "BLOCK" && policy.blockPromptInjection
+        (finalScore >= 65 || scan.verdict === "BLOCK") && policy.blockPromptInjection
           ? "BLOCK"
           : (hasPii && shouldRedact) || scan.verdict === "SANITIZE"
             ? "SANITIZE"
@@ -254,16 +280,17 @@ export async function inspectPromptResilient(
         verdict: finalVerdict,
         riskScore: finalScore,
         riskLevel: finalScore >= 85 ? "CRITICAL" : finalScore >= 65 ? "HIGH" : finalScore >= 35 ? "MEDIUM" : "LOW",
-        attackType: scan.attackType,
+        attackType,
         sanitizedPrompt: shouldRedact ? pii.sanitizedText : payload.prompt,
         piiDetected: pii.entities,
         matchedRules: [
           ...scan.matchedRules,
+          ...extraRules,
           ...(hasPii && shouldRedact ? ["nd13-pii-redaction-applied"] : []),
         ],
         safeResponseOverride:
           finalVerdict === "BLOCK"
-            ? "[AI DEFENSE BLOCKED] Yêu cầu vi phạm chính sách an toàn LLM (Prompt Injection / Exfiltration). Đã cô lập và ghi chuỗi băm kiểm toán SHA-256."
+            ? "Yêu cầu đã bị chặn bởi Tường lửa AI do vi phạm chính sách bảo mật (cài cắm lệnh / rò rỉ bí mật / từ khóa cấm)."
             : undefined,
       };
 

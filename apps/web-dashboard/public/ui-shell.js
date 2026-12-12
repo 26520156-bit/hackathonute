@@ -46,7 +46,7 @@
     const quickBar = $("quickBar");
     let examples = 0;
     for (const btn of quickBar.querySelectorAll("[data-for-page]")) {
-      const match = btn.dataset.forPage === page.dataset.page;
+      const match = btn.dataset.forTool ? btn.dataset.forTool === tool : btn.dataset.forPage === page.dataset.page;
       btn.hidden = !match;
       if (match) examples += 1;
     }
@@ -287,15 +287,28 @@
     toast(message);
   }
 
-  async function request(url, { method = "POST", body } = {}) {
+  async function ensureAdminSession() {
+    try {
+      const r = await fetch("/api/auth/session", { method: "POST", credentials: "same-origin" });
+      return r.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  async function request(url, { method = "POST", body, _retriedAuth = false } = {}) {
     const button = trigger;
     const section = button?.closest(".tool") ?? null;
     button?.setAttribute("aria-busy", "true");
     try {
       const res = await fetch(url, {
         method,
+        credentials: "same-origin",
         ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
       });
+      if (res.status === 401 && !_retriedAuth && (await ensureAdminSession())) {
+        return request(url, { method, body, _retriedAuth: true });
+      }
       const envelope = await res.json();
       showRaw(section, `${method} ${url}`, envelope);
       if (envelope.success === false && button) failed(section, envelope.error?.message ?? "Máy chủ từ chối yêu cầu này.");
@@ -314,6 +327,7 @@
 
   window.ui = {
     stream,
+    ensureAdminSession,
     openTool, onFirstOpen, openPage, openPersona, color, verdict, list, clean, eventName, toast, request,
     postJson: (url, body) => request(url, { body }),
     onTheme: (fn) => themeListeners.push(fn),

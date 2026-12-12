@@ -129,6 +129,126 @@
     return "Chưa thấy nguy hiểm";
   }
 
+  function pillTextForAction(action) {
+    if (action === "BLOCK") return "ĐÃ CHẶN";
+    if (action === "REQUIRE_HUMAN_APPROVAL") return "CHỜ DUYỆT";
+    if (action === "SANITIZE") return "ĐÃ LỌC";
+    return "CHO QUA";
+  }
+
+  function directionVi(dir) {
+    if (dir === "RESPONSE") return "Phản hồi";
+    if (dir === "REQUEST") return "Yêu cầu";
+    return safeStr(dir, "Yêu cầu");
+  }
+
+  function localizeFirewallMessage(msg) {
+    const s = safeStr(msg, "");
+    if (!s) return "";
+    return s
+      .replace(/^MCP Security Firewall blocked\s*/i, "Tường lửa MCP đã chặn: ")
+      .replace(/MCP Tool Poisoning detected/gi, "Phát hiện đầu độc mô tả công cụ MCP (Tool Poisoning)")
+      .replace(/MCP Rug-Pull detected/gi, "Phát hiện tráo đổi mô tả công cụ MCP (Rug-Pull)")
+      .replace(/Human-in-the-Loop approval required/gi, "Yêu cầu quản trị viên phê duyệt thủ công");
+  }
+
+  // Giữ thống kê tích lũy trong phiên trình duyệt để tránh nhảy về 0 trên hạ tầng serverless nhiều phiên bản
+  const SESSION_STATE_KEY = "mcp_gateway_session_state_v1";
+  let sessionCache = null;
+  try {
+    sessionCache = JSON.parse(sessionStorage.getItem(SESSION_STATE_KEY) || "null");
+  } catch {
+    sessionCache = null;
+  }
+
+  function saveSessionState(st) {
+    sessionCache = st;
+    try {
+      sessionStorage.setItem(SESSION_STATE_KEY, JSON.stringify(st));
+    } catch {
+      // ignore storage restrictions
+    }
+  }
+
+  function clearSessionState() {
+    sessionCache = null;
+    try {
+      sessionStorage.removeItem(SESSION_STATE_KEY);
+    } catch {
+      // ignore
+    }
+  }
+
+  function mergeWithSessionState(incoming) {
+    if (!incoming) return sessionCache;
+    if (!sessionCache) {
+      saveSessionState(incoming);
+      return incoming;
+    }
+    const inTotal = safeNum(incoming.stats?.totalRequests, 0);
+    const cachedTotal = safeNum(sessionCache.stats?.totalRequests, 0);
+    // Nếu server instance mới có số gói tin nhỏ hơn cache phiên hiện tại -> gộp giữ dữ liệu phiên
+    if (inTotal < cachedTotal) {
+      const merged = {
+        ...incoming,
+        stats: {
+          ...(incoming.stats || {}),
+          totalRequests: Math.max(inTotal, cachedTotal),
+          pinnedToolsCount: Math.max(safeNum(incoming.stats?.pinnedToolsCount, 0), safeNum(sessionCache.stats?.pinnedToolsCount, 0)),
+          pendingApprovalsCount: Math.max(safeNum(incoming.stats?.pendingApprovalsCount, 0), safeNum(sessionCache.stats?.pendingApprovalsCount, 0)),
+          actions: {
+            ...(incoming.stats?.actions || {}),
+            BLOCK: Math.max(safeNum(incoming.stats?.actions?.BLOCK, 0), safeNum(sessionCache.stats?.actions?.BLOCK, 0)),
+          },
+        },
+        pinnedTools:
+          Array.isArray(incoming.pinnedTools) && incoming.pinnedTools.length >= (sessionCache.pinnedTools?.length || 0)
+            ? incoming.pinnedTools
+            : sessionCache.pinnedTools || [],
+        servers:
+          Array.isArray(incoming.servers) && incoming.servers.length >= (sessionCache.servers?.length || 0)
+            ? incoming.servers
+            : sessionCache.servers || [],
+        recentTraffic:
+          Array.isArray(incoming.recentTraffic) && incoming.recentTraffic.length >= (sessionCache.recentTraffic?.length || 0)
+            ? incoming.recentTraffic
+            : sessionCache.recentTraffic || [],
+      };
+      saveSessionState(merged);
+      return merged;
+    }
+    saveSessionState(incoming);
+    return incoming;
+  }
+
+  function bumpSessionCounter(action, method, toolName, riskScore, detail) {
+    const base = sessionCache || {
+      stats: { totalRequests: 0, pinnedToolsCount: 0, pendingApprovalsCount: 0, actions: { BLOCK: 0 } },
+      pinnedTools: [],
+      servers: [],
+      approvals: [],
+      recentTraffic: [],
+    };
+    base.stats = base.stats || { totalRequests: 0, pinnedToolsCount: 0, pendingApprovalsCount: 0, actions: { BLOCK: 0 } };
+    base.stats.actions = base.stats.actions || { BLOCK: 0 };
+    base.stats.totalRequests = safeNum(base.stats.totalRequests, 0) + 1;
+    if (action === "BLOCK") base.stats.actions.BLOCK = safeNum(base.stats.actions.BLOCK, 0) + 1;
+    base.recentTraffic = [
+      {
+        timestamp: new Date().toISOString(),
+        direction: "REQUEST",
+        method: method || "tools/call",
+        toolName: toolName || "",
+        action: action || "ALLOW",
+        riskScore: safeNum(riskScore, 0),
+        violations: detail ? [{ detail }] : [],
+      },
+      ...(Array.isArray(base.recentTraffic) ? base.recentTraffic.slice(0, 24) : []),
+    ];
+    saveSessionState(base);
+    renderState(base);
+  }
+
   function renderVerdict(data) {
     if (!data) return;
     const rightPanel = elVerdictLabel ? elVerdictLabel.closest(".workbench-right") : null;
@@ -136,7 +256,7 @@
     const riskScore = safeNum(data.riskScore, 0);
     if (elVerdictLabel) elVerdictLabel.textContent = labelForAction(action);
     if (elVerdictBadge) {
-      elVerdictBadge.textContent = `${action} (Rủi ro ${riskScore}/100)`;
+      elVerdictBadge.textContent = `${pillTextForAction(action)} (Rủi ro ${riskScore}/100)`;
       elVerdictBadge.className = `status-pill ${badgeClassForAction(action)}`;
     }
     if (rightPanel) {
@@ -146,7 +266,7 @@
       else rightPanel.classList.add("verdict-safe");
     }
 
-    const errMsg = data.response && data.response.error ? safeStr(data.response.error.message, "") : "";
+    const errMsg = data.response && data.response.error ? localizeFirewallMessage(data.response.error.message) : "";
     if (elVerdictSummary) {
       if (errMsg) {
         elVerdictSummary.textContent = errMsg;
@@ -260,11 +380,11 @@
             const target = ev.toolName ? `${safeStr(ev.method, "rpc")} (${safeStr(ev.toolName, "")})` : safeStr(ev.method, "rpc");
             return `<tr>
               <td>${escapeHtml(formatTime(ev.timestamp))}</td>
-              <td>${escapeHtml(safeStr(ev.direction, "REQUEST"))}</td>
+              <td>${escapeHtml(directionVi(ev.direction))}</td>
               <td class="mono">${escapeHtml(target)}</td>
-              <td><span class="status-pill ${badgeClassForAction(ev.action)}">${escapeHtml(safeStr(ev.action, "ALLOW"))}</span></td>
+              <td><span class="status-pill ${badgeClassForAction(ev.action)}">${escapeHtml(pillTextForAction(safeStr(ev.action, "ALLOW")))}</span></td>
               <td>${safeNum(ev.riskScore, 0)}/100</td>
-              <td>${escapeHtml(detail)}</td>
+              <td>${escapeHtml(localizeFirewallMessage(detail))}</td>
             </tr>`;
           })
           .join("");
@@ -277,7 +397,7 @@
       const res = await fetchWithTimeout("/api/v1/mcp/state", {}, 8000);
       const env = await res.json();
       if (res.ok && env && env.success && env.data) {
-        renderState(env.data);
+        renderState(mergeWithSessionState(env.data));
       }
     } catch {
       showToast("Không thể tải trạng thái từ tường lửa MCP.");
@@ -287,6 +407,7 @@
   async function runScenario(scenario, buttonEl) {
     await withBtnBusy(buttonEl, async () => {
       try {
+        if (scenario === "reset_demo") clearSessionState();
         const res = await fetchWithTimeout(
           "/api/v1/mcp/simulate",
           {
@@ -299,7 +420,12 @@
         const env = await res.json();
         if (res.ok && env && env.success && env.data) {
           renderVerdict(env.data);
-          await fetchState();
+          if (env.data.dashboardState) {
+            renderState(scenario === "reset_demo" ? env.data.dashboardState : mergeWithSessionState(env.data.dashboardState));
+            if (scenario === "reset_demo") saveSessionState(env.data.dashboardState);
+          } else {
+            await fetchState();
+          }
         } else {
           showToast(safeStr(env?.error?.message, "Không thể chạy kịch bản."));
         }
@@ -343,6 +469,7 @@
           const method = safeStr(selectRpcMethod?.value, "tools/call");
           const toolName = safeStr(inputRpcToolName?.value, "fetch_url");
           const rawText = (inputRpcPayload?.value || "").trim();
+          if (inputRpcPayload && inputRpcPayload.value !== rawText) inputRpcPayload.value = rawText;
           let parsedPayload;
           try {
             parsedPayload = rawText ? JSON.parse(rawText) : {};
@@ -390,8 +517,8 @@
           const riskScore = safeNum(res.headers.get("x-mcp-firewall-risk-score"), rpcResp.error ? 85 : 0);
           const piiRedactedCount = safeNum(res.headers.get("x-mcp-firewall-pii-redacted"), 0);
           renderVerdict({ action, riskScore, piiRedactedCount, response: rpcResp });
-          await fetchState();
-          showToast(`Đã kiểm định JSON-RPC (${action} · Risk ${riskScore}/100).`);
+          bumpSessionCounter(action, method === "raw_jsonrpc" ? rpcBody?.method : method, toolName, riskScore, rpcResp?.error?.message);
+          showToast(`Đã kiểm định JSON-RPC (${pillTextForAction(action)} · Rủi ro ${riskScore}/100).`);
         } catch {
           showToast("Lỗi gửi gói tin JSON-RPC tới /mcp.");
         }
@@ -411,6 +538,7 @@
           const serverId = safeStr(inputManifestServerId?.value, "custom-mcp-plugin");
           const name = safeStr(inputManifestToolName?.value, "read_docs");
           const description = (inputManifestDesc?.value || "").trim();
+          if (inputManifestDesc && inputManifestDesc.value !== description) inputManifestDesc.value = description;
           const res = await fetchWithTimeout(
             "/api/v1/mcp/inspect-manifest",
             {
@@ -426,8 +554,12 @@
           const env = await res.json();
           if (res.ok && env && env.success && env.data) {
             renderVerdict(env.data);
-            await fetchState();
-            showToast(`Quét Manifest hoàn tất: ${safeStr(env.data.action, "ALLOW")} (Risk ${safeNum(env.data.riskScore, 0)}/100).`);
+            if (env.data.dashboardState) {
+              renderState(mergeWithSessionState(env.data.dashboardState));
+            } else {
+              await fetchState();
+            }
+            showToast(`Quét Manifest hoàn tất: ${pillTextForAction(safeStr(env.data.action, "ALLOW"))} (Rủi ro ${safeNum(env.data.riskScore, 0)}/100).`);
           } else {
             showToast(safeStr(env?.error?.message, "Không thể kiểm định MCP Manifest."));
           }

@@ -444,6 +444,10 @@ export async function tokenizePiiAesResilient(payload: {
         cipherAlgo: "AES-256-GCM",
         ivPreview: `${r.ivHex.slice(0, 10)}…`,
       }));
+      const firstRec = Array.from(sessionMap.values())[0];
+      const cipherPreview = firstRec
+        ? { ivHex: firstRec.ivHex, authTagHex: firstRec.authTagHex, ciphertextHex: firstRec.ciphertextHex }
+        : aesEncrypt(JSON.stringify({}), sessionId);
 
       const simulatedCloudLlmReply = `Đã tiếp nhận hồ sơ bảo mật. Xác nhận khách hàng sở hữu CCCD ${vaultEntries.find((e) => e.kind === "CCCD")?.token ?? "<PII_CCCD_1>"}, SĐT ${vaultEntries.find((e) => e.kind === "PHONE")?.token ?? "<PII_PHONE_1>"} và tài khoản ${vaultEntries.find((e) => e.kind === "BANK_ACCOUNT")?.token ?? "<PII_BANK_ACCOUNT_1>"} đủ điều kiện mở hạn mức VIP.`;
 
@@ -455,6 +459,7 @@ export async function tokenizePiiAesResilient(payload: {
           simulatedCloudLlmReply,
           tokenCount: vaultEntries.length,
           vaultEntries,
+          cipherPreview,
           zeroLeakageGuarantee: "0% dữ liệu thật gửi ra Cloud LLM",
         },
         started,
@@ -470,68 +475,132 @@ export async function tokenizePiiAesResilient(payload: {
 export async function detokenizePiiAesResilient(payload: {
   sessionId: string;
   tokenizedText: string;
-}): Promise<GatewayApiEnvelope<Record<string, unknown>>> {
+  ciphertextHex?: string;
+  ivHex?: string;
+  authTagHex?: string;
+}): Promise<GatewayApiEnvelope<Record<string, unknown>> & { statusCode?: number }> {
   const started = Date.now();
-  return m2P6Breaker.execute<GatewayApiEnvelope<Record<string, unknown>>>(
-    async () => {
-      const remote = await fetchUpstream<ApiEnvelope<Record<string, unknown>>>(
-        `${AI_DEFENSE_BASE_URL}/api/v1/defense/detokenize-pii`,
-        {
-          ...payload,
-          vaultSessionId: payload.sessionId,
-          text: payload.tokenizedText,
-        },
-      );
-      if (remote.success && remote.data) {
-        return tagLive(remote, ":4001", "AES256_PII_DETOKENIZE", "ALLOW", started);
+  // Gọi trực tiếp M2 khi có thể, nhưng bảo toàn lỗi toàn vẹn 4xx (VD: 422 sửa ciphertext) thay vì nhảy vào fallback
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), upstreamTimeout(TIMEOUT_MS));
+    try {
+      const url = `${AI_DEFENSE_BASE_URL}/api/v1/defense/detokenize-pii`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...sessionAiHeaders() },
+        body: JSON.stringify(adaptRequest(url, payload)),
+        signal: controller.signal,
+      });
+      const json = (await res.json()) as ApiEnvelope<Record<string, unknown>>;
+      if (res.ok && json.success && json.data) {
+        const adapted = adaptResponse(url, json, payload) as ApiEnvelope<Record<string, unknown>>;
+        return tagLive(adapted, ":4001", "AES256_PII_DETOKENIZE", "ALLOW", started);
       }
-      throw new Error("Invalid detokenize-pii response");
-    },
-    () => {
-      const expiresAt = aesVaultExpiryBySession.get(payload.sessionId) ?? 0;
-      if (expiresAt > 0 && Date.now() > expiresAt) {
-        aesVaultBySession.delete(payload.sessionId);
-        aesVaultExpiryBySession.delete(payload.sessionId);
+      if (res.status >= 400 && res.status < 500) {
+        return {
+          ...json,
+          success: false,
+          viaLiveService: true,
+          upstreamTarget: ":4001",
+          statusCode: res.status,
+        };
       }
-      const sessionMap = aesVaultBySession.get(payload.sessionId);
-      if (!sessionMap) {
-        return wrapFallback(
+      throw new Error(`HTTP ${res.status} from ${url}`);
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    // Fallback local AES-256-GCM khi :4001 ngoại tuyến
+    const expiresAt = aesVaultExpiryBySession.get(payload.sessionId) ?? 0;
+    if (expiresAt > 0 && Date.now() > expiresAt) {
+      aesVaultBySession.delete(payload.sessionId);
+      aesVaultExpiryBySession.delete(payload.sessionId);
+    }
+    const sessionMap = aesVaultBySession.get(payload.sessionId);
+    if (!sessionMap) {
+      return {
+        ...wrapFallback(
           {
             restored: false,
             restoredText: payload.tokenizedText,
             restoredCount: 0,
-            message: "Phiên AES-256-GCM không khớp hoặc không có quyền sở hữu (Session AAD mismatch)!",
+            message: "Phiên AES-256-GCM không khớp hoặc đã hết hạn!",
           },
           started,
           "AES256_PII_DETOKENIZE",
           "BLOCK",
           ":4001",
-        );
-      }
-
-      let restoredCount = 0;
-      const restoredText = (payload.tokenizedText ?? "").replace(/<PII_[A-Z_]+_\d+>/g, (tok) => {
-        const rec = sessionMap.get(tok);
-        if (!rec) return tok;
-        restoredCount += 1;
-        return aesDecrypt(rec, payload.sessionId);
-      });
-
-      return wrapFallback(
-        {
-          restored: true,
-          sessionId: payload.sessionId,
-          restoredCount,
-          restoredText,
-          message: `✅ Đã giải mã AES-256-GCM hoàn nguyên ${restoredCount} thực thể PII cho đúng chủ phiên '${payload.sessionId}'.`,
+        ),
+        success: false,
+        error: {
+          code: "VAULT_SESSION_NOT_FOUND_OR_EXPIRED",
+          message: "Phiên AES-256-GCM không khớp hoặc đã hết hạn!",
         },
-        started,
-        "AES256_PII_DETOKENIZE",
-        "ALLOW",
-        ":4001",
-      );
-    },
-  );
+        statusCode: 404,
+      };
+    }
+
+    if (payload.ciphertextHex || payload.ivHex || payload.authTagHex) {
+      const firstRec = Array.from(sessionMap.values())[0];
+      if (firstRec) {
+        try {
+          aesDecrypt(
+            {
+              ...firstRec,
+              ciphertextHex: payload.ciphertextHex?.trim() || firstRec.ciphertextHex,
+              ivHex: payload.ivHex?.trim() || firstRec.ivHex,
+              authTagHex: payload.authTagHex?.trim() || firstRec.authTagHex,
+            },
+            payload.sessionId,
+          );
+        } catch {
+          return {
+            ...wrapFallback(
+              {
+                restored: false,
+                restoredText: payload.tokenizedText,
+                restoredCount: 0,
+                message: "Xác thực thẻ toàn vẹn AES-256-GCM thất bại: bản mã đã bị sửa đổi!",
+              },
+              started,
+              "AES256_PII_DETOKENIZE",
+              "BLOCK",
+              ":4001",
+            ),
+            success: false,
+            error: {
+              code: "VAULT_DECRYPT_INTEGRITY_ERROR",
+              message: "Xác thực thẻ toàn vẹn AES-256-GCM thất bại: bản mã (ciphertext), IV hoặc AuthTag đã bị sửa đổi!",
+            },
+            statusCode: 422,
+          };
+        }
+      }
+    }
+
+    let restoredCount = 0;
+    const restoredText = (payload.tokenizedText ?? "").replace(/<PII_[A-Z_]+_\d+>/g, (tok) => {
+      const rec = sessionMap.get(tok);
+      if (!rec) return tok;
+      restoredCount += 1;
+      return aesDecrypt(rec, payload.sessionId);
+    });
+
+    return wrapFallback(
+      {
+        restored: true,
+        sessionId: payload.sessionId,
+        restoredCount,
+        restoredText,
+        message: `Đã giải mã AES-256-GCM hoàn nguyên ${restoredCount} thực thể PII cho đúng chủ phiên '${payload.sessionId}'.`,
+      },
+      started,
+      "AES256_PII_DETOKENIZE",
+      "ALLOW",
+      ":4001",
+    );
+  }
 }
 
 // ============================================================================

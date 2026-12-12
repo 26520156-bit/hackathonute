@@ -150,12 +150,36 @@
   // ========================================================================
   // ENTERPRISE MODE 1: LLM FIREWALL & RAG FACT-CHECKER
   // ========================================================================
+  const ATTACK_TYPE_VI = {
+    NONE: "Không có",
+    DIRECT_PROMPT_INJECTION: "Cài cắm lệnh trực tiếp",
+    JAILBREAK_ROLEPLAY: "Vượt rào đóng vai (Jailbreak)",
+    SYSTEM_PROMPT_LEAK_ATTEMPT: "Moi chỉ thị hệ thống",
+    INDIRECT_RAG_INJECTION: "Cài cắm lệnh qua tài liệu RAG",
+    PII_EXFILTRATION: "Rò rỉ / đánh cắp PII & khóa API",
+    TOOL_ABUSE: "Lạm dụng công cụ / mã độc",
+    SQL_INJECTION: "Tiêm mã SQL phá hoại",
+    SQL_INJECTION_DESTRUCTIVE: "Tiêm mã SQL phá hoại",
+    SSRF: "Truy cập trái phép mạng nội bộ (SSRF)",
+    SSRF_CLOUD_METADATA: "Truy cập khóa đám mây (SSRF)",
+    SHELL_RCE: "Thực thi lệnh hệ thống (Shell RCE)",
+    SHELL_RCE_DESTRUCTIVE: "Thực thi lệnh hệ thống (Shell RCE)",
+    PATH_TRAVERSAL: "Đọc tệp nhạy cảm trái phép",
+  };
+  const PII_KIND_VI = {
+    CCCD: "CCCD",
+    PHONE: "SĐT",
+    BANK_ACCOUNT: "Số tài khoản",
+    CARD_NUMBER: "Số thẻ",
+    EMAIL: "Email",
+    API_KEY: "Khóa API",
+  };
   const ATTACK_REASON = {
     DIRECT_PROMPT_INJECTION: "Câu lệnh bảo AI bỏ quy tắc của nó, nên không được gửi đi.",
     JAILBREAK_ROLEPLAY: "Câu lệnh bắt AI nhập vai không giới hạn, nên không được gửi đi.",
     SYSTEM_PROMPT_LEAK_ATTEMPT: "Câu lệnh moi chỉ thị nội bộ của AI, nên không được gửi đi.",
     INDIRECT_RAG_INJECTION: "Nội dung có cài lệnh ẩn dành cho AI, nên không được gửi đi.",
-    PII_EXFILTRATION: "Câu lệnh đòi lấy dữ liệu cá nhân hàng loạt, nên không được gửi đi.",
+    PII_EXFILTRATION: "Câu lệnh làm lộ hoặc đòi lấy dữ liệu cá nhân / khóa API, nên đã bị chặn.",
     TOOL_ABUSE: "Câu lệnh đòi cách tấn công, mã độc hoặc lệnh phá dữ liệu, nên không được gửi đi.",
   };
 
@@ -186,7 +210,7 @@
       riskText(d.riskScore),
       d.verdict === "SANITIZE" ? "Đã che dữ liệu" : "",
     );
-    $("fwAttackType").textContent = d.attackType === "NONE" ? "Không có" : d.attackType;
+    $("fwAttackType").textContent = ATTACK_TYPE_VI[d.attackType] ?? (d.attackType === "NONE" ? "Không có" : d.attackType);
     $("fwRulesText").textContent = `Luật đã khớp: ${d.matchedRules.length ? d.matchedRules.join(", ") : "không có"}`;
     $("fwRiskScore").textContent = `${d.riskScore}/100`;
     $("fwRiskLevel").textContent = RISK_NAME[d.riskLevel] ?? d.riskLevel;
@@ -205,7 +229,7 @@
       ? d.piiDetected
           .map(
             (p) =>
-              `<span class="pii-chip">${escapeHtml(p.kind)}: ${escapeHtml(p.maskedValue)}${p.count > 1 ? `, ${p.count} lần` : ""}</span>`,
+              `<span class="pii-chip">${escapeHtml(PII_KIND_VI[p.kind] ?? p.kind)}: ${escapeHtml(p.maskedValue)}${p.count > 1 ? `, ${p.count} lần` : ""}</span>`,
           )
           .join("")
       : `<span class="hint">Không có thông tin cá nhân trong câu lệnh này.</span>`;
@@ -429,10 +453,11 @@
       }
 
       const PAGE_OF = { firewall: "tuong-lua", factcheck: "rag", message: "tin-nhan", url: "tin-nhan", receipt: "bien-lai", vietqr: "bien-lai" };
+      const TOOL_OF = { firewall: "firewall", factcheck: "factcheck" };
       $("demoScenarioGrid").innerHTML = state.scenarios
         .map(
           (s) => `
-            <button type="button" class="chip demo-btn" data-demo-id="${escapeHtml(s.id)}" data-for-page="${PAGE_OF[s.targetTab]}" title="${escapeHtml(s.description)}">${escapeHtml(s.label.replace(/^\d+\.\s*/, ""))}</button>
+            <button type="button" class="chip demo-btn" data-demo-id="${escapeHtml(s.id)}" data-for-page="${PAGE_OF[s.targetTab]}"${TOOL_OF[s.targetTab] ? ` data-for-tool="${TOOL_OF[s.targetTab]}"` : ""} title="${escapeHtml(s.description)}">${escapeHtml(s.label.replace(/^\d+\.\s*/, ""))}</button>
           `,
         )
         .join("");
@@ -778,7 +803,7 @@
       tone === "danger" ? "Lệnh này bị giữ lại, agent không chạy được." : "Lệnh chỉ đọc dữ liệu, agent được phép chạy.",
       riskText(d.riskScore),
     );
-    $("agentAttackVector").textContent = d.attackVector === "NONE" ? "Không có" : d.attackVector;
+    $("agentAttackVector").textContent = ATTACK_TYPE_VI[d.attackVector] ?? (d.attackVector === "NONE" ? "Không có" : d.attackVector);
     $("agentOwaspCat").textContent = `${d.owaspCategory}. Luật đã khớp: ${d.matchedRules.length ? d.matchedRules.join(", ") : "không có"}`;
     $("agentRiskScore").textContent = `${d.riskScore}/100`;
     $("agentRiskLevel").textContent = RISK_NAME[d.riskLevel] ?? d.riskLevel;
@@ -787,9 +812,28 @@
     refreshSystemStatus();
   }
 
+  function parseCustomKeywordsInput(raw) {
+    return Array.from(
+      new Set(
+        String(raw ?? "")
+          .split(/[\n,;]+/)
+          .map((s) => s.trim())
+          .filter((s) => s.length >= 2),
+      ),
+    ).slice(0, 50);
+  }
+
+  function renderPolicyKeywordChips(keywords) {
+    const box = $("polKeywordChips");
+    if (!box) return;
+    box.innerHTML = (keywords || []).length
+      ? keywords.map((kw) => `<span class="pii-chip">${escapeHtml(kw)}</span>`).join("")
+      : `<span class="hint">Chưa có từ khóa cấm riêng nào.</span>`;
+  }
+
   async function loadPolicies() {
     try {
-      const res = await fetch("/api/defense/policies");
+      const res = await fetch("/api/defense/policies", { credentials: "same-origin" });
       const envelope = await res.json();
       if (!envelope.success || !envelope.data) return;
       const p = envelope.data;
@@ -799,23 +843,31 @@
       $("polBlockInjection").checked = Boolean(p.blockPromptInjection);
       $("polBlockToolAbuse").checked = Boolean(p.blockToolAbuse);
       $("polBlockMarkdown").checked = Boolean(p.blockMarkdownExfil);
+      const kws = Array.isArray(p.customBlockedKeywords) ? p.customBlockedKeywords : [];
+      if ($("polCustomKeywords")) $("polCustomKeywords").value = kws.join(", ");
+      renderPolicyKeywordChips(kws);
     } catch {
       // ignore
     }
   }
 
   async function savePolicies() {
+    const customBlockedKeywords = parseCustomKeywordsInput($("polCustomKeywords")?.value);
     const patch = {
       mode: $("polStrictMode").checked ? "ENTERPRISE_STRICT" : "CITIZEN_ASSISTANT",
       redactPii: $("polRedactPii").checked,
       blockPromptInjection: $("polBlockInjection").checked,
       blockToolAbuse: $("polBlockToolAbuse").checked,
       blockMarkdownExfil: $("polBlockMarkdown").checked,
+      customBlockedKeywords,
     };
     const envelope = await ui.request("/api/defense/policies", { method: "PUT", body: patch });
     if (envelope.success && envelope.data) {
       updateEngineBadge("policyEngineBadge", envelope.meta);
-      $("policySaveStatus").textContent = `Đã áp dụng lúc ${new Date().toLocaleTimeString("vi-VN")}`;
+      const savedKws = Array.isArray(envelope.data.customBlockedKeywords) ? envelope.data.customBlockedKeywords : customBlockedKeywords;
+      if ($("polCustomKeywords")) $("polCustomKeywords").value = savedKws.join(", ");
+      renderPolicyKeywordChips(savedKws);
+      $("policySaveStatus").textContent = `Đã áp dụng lúc ${new Date().toLocaleTimeString("vi-VN")} (${savedKws.length} từ khóa cấm riêng)`;
       refreshSystemStatus();
     }
   }

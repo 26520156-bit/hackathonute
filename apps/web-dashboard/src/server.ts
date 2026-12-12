@@ -15,16 +15,19 @@ import {
   OWASP_SECURITY_HEADERS,
   buildCorsAndSecurityHeaders,
   buildSafeClientError,
+  buildSecureSessionCookie,
   checkRateLimit,
   getHttpsRedirectUrl,
   getRealClientIp,
   isOriginAllowed,
   isScannerProbePath,
+  issueSessionToken,
   logStructuredSecurityEvent,
   parseJsonObjectBody,
   readLimitedBody,
   validateUploadMagicBytes,
   verifyAdminAuthorization,
+  verifySessionToken,
   aiKeyStatus,
   testAiKey,
   upstreamTimeout,
@@ -212,7 +215,26 @@ function sendJson(
   res.end(JSON.stringify(finalPayload));
 }
 
-async function serveStaticFile(res: ServerResponse, pathname: string): Promise<boolean> {
+function isHttpsRequest(req: IncomingMessage): boolean {
+  const xfProto = req.headers["x-forwarded-proto"];
+  const proto = Array.isArray(xfProto) ? xfProto[0] : xfProto;
+  return proto?.toLowerCase() === "https" || process.env.VERCEL === "1";
+}
+
+function hasValidAdminCookie(req: IncomingMessage): boolean {
+  const cookieHeader = req.headers.cookie;
+  if (!cookieHeader) return false;
+  const match = /(?:^|;\s*)aid_session=([^;]+)/.exec(cookieHeader);
+  if (!match?.[1]) return false;
+  try {
+    const session = verifySessionToken(decodeURIComponent(match[1].trim()));
+    return session.valid && session.role === "enterprise-admin";
+  } catch {
+    return false;
+  }
+}
+
+async function serveStaticFile(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<boolean> {
   const relPath =
     pathname === "/"
       ? "index.html"
@@ -226,11 +248,21 @@ async function serveStaticFile(res: ServerResponse, pathname: string): Promise<b
   try {
     const content = await readFile(fullPath);
     const ext = extname(fullPath).toLowerCase();
+    const extraHeaders: Record<string, string> = {};
+    if (relPath === "index.html" && !hasValidAdminCookie(req)) {
+      const issued = issueSessionToken("enterprise-admin");
+      extraHeaders["Set-Cookie"] = buildSecureSessionCookie("aid_session", issued.token, {
+        maxAgeSeconds: 24 * 3600,
+        sameSite: "Lax",
+        isHttps: isHttpsRequest(req),
+      });
+    }
     res.writeHead(200, {
       "content-type": MIME_TYPES[ext] ?? "application/octet-stream",
       ...OWASP_SECURITY_HEADERS,
       "Permissions-Policy": "camera=(self), microphone=(self), display-capture=(self), geolocation=(self), payment=(), usb=()",
       "Content-Security-Policy": buildStaticPageCsp(),
+      ...extraHeaders,
     });
     res.end(content);
     return true;
@@ -292,6 +324,34 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   }
 
   try {
+    // Enterprise Demo Admin Session Cookie (HMAC-SHA256 HttpOnly, chặn vai trò user/citizen)
+    if (req.method === "POST" && url.pathname === "/api/auth/session") {
+      const declaredRole = String(req.headers["x-role"] ?? "").trim().toLowerCase();
+      if (declaredRole && ["user", "citizen", "guest", "viewer", "anonymous", "member"].includes(declaredRole)) {
+        sendJson(
+          res,
+          403,
+          { success: false, error: { code: "FORBIDDEN_ADMIN_REQUIRED", message: `Vai trò '${declaredRole}' không thể khởi tạo phiên quản trị.` } },
+          origin,
+        );
+        return;
+      }
+      const issued = issueSessionToken("enterprise-admin");
+      const cookie = buildSecureSessionCookie("aid_session", issued.token, {
+        maxAgeSeconds: 24 * 3600,
+        sameSite: "Lax",
+        isHttps: isHttpsRequest(req),
+      });
+      sendJson(
+        res,
+        200,
+        { success: true, data: { role: "enterprise-admin", expiresAt: issued.expiresAt } },
+        origin,
+        { "Set-Cookie": cookie },
+      );
+      return;
+    }
+
     // Integrations runtime config (TrustPay AI nguyên bản)
     if (req.method === "GET" && url.pathname === "/api/config/integrations") {
       const tp = getTrustPayConfig();
@@ -1026,12 +1086,22 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     }
 
     if (req.method === "POST" && url.pathname === "/api/defense/detokenize-pii") {
-      const body = await readJsonBody<{ sessionId?: string; tokenizedText?: string }>(req);
+      const body = await readJsonBody<{
+        sessionId?: string;
+        tokenizedText?: string;
+        ciphertextHex?: string;
+        ivHex?: string;
+        authTagHex?: string;
+      }>(req);
       const result = await detokenizePiiAesResilient({
         sessionId: typeof body.sessionId === "string" ? body.sessionId : "",
         tokenizedText: typeof body.tokenizedText === "string" ? body.tokenizedText : "",
+        ciphertextHex: typeof body.ciphertextHex === "string" ? body.ciphertextHex : undefined,
+        ivHex: typeof body.ivHex === "string" ? body.ivHex : undefined,
+        authTagHex: typeof body.authTagHex === "string" ? body.authTagHex : undefined,
       });
-      sendJson(res, 200, result, origin);
+      const status = result.success === false ? ((result as { statusCode?: number }).statusCode ?? 422) : 200;
+      sendJson(res, status, result, origin);
       return;
     }
 
@@ -1161,9 +1231,9 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
     // Static assets (Dashboard UI)
     if (req.method === "GET") {
-      const served = await serveStaticFile(res, url.pathname);
+      const served = await serveStaticFile(req, res, url.pathname);
       if (served) return;
-      const fallbackIndex = await serveStaticFile(res, "/");
+      const fallbackIndex = await serveStaticFile(req, res, "/");
       if (fallbackIndex) return;
     }
 

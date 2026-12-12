@@ -33,8 +33,22 @@ export function maskEmail(email: string): string {
 }
 
 const AMOUNT_UNIT_AFTER = /^\s*(?:(?:đ|vnđ|vnd|dong|đồng|k|nghìn|ngàn|triệu|tr|củ)(?![A-Za-zÀ-ỹ0-9])|₫)/i;
+const BANK_CONTEXT_BEFORE = /(?:stk|số\s*tài\s*khoản|so\s*tai\s*khoan|tài\s*khoản|tai\s*khoan|bank[_\s-]?acc(?:ount)?|account(?:\s*(?:no|number))?)\s*[:=#-]?\s*$/i;
+const PHONE_CONTEXT_BEFORE = /(?:sđt|sdt|điện\s*thoại|dien\s*thoai|di\s*động|di\s*dong|phone|mobile|tel|hotline)\s*[:=#-]?\s*$/i;
+const CARD_CONTEXT_BEFORE = /(?:thẻ|the|card|visa|mastercard|napas)\s*[:=#-]?\s*$/i;
 const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const API_KEY_RE = /\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,})\b/g;
+
+function isValidVnCccd(digits: string): boolean {
+  if (digits.length !== 12 || !digits.startsWith("0")) return false;
+  const provinceCode = Number(digits.slice(0, 3));
+  return provinceCode >= 1 && provinceCode <= 96;
+}
+
+function isLikelyCardNumber(digits: string): boolean {
+  if (digits.length !== 16) return false;
+  return /^(?:4\d{15}|5[1-5]\d{14}|2(?:22[1-9]|2[3-9]\d|[3-6]\d{2}|7[01]\d|720)\d{12}|35(?:2[89]|[3-8]\d)\d{12}|6(?:011|5\d{2}|2\d{2})\d{12}|9704\d{12})$/.test(digits);
+}
 
 export interface RedactionOutput {
   sanitizedText: string;
@@ -72,17 +86,30 @@ export function redactPiiForLlm(input: string | null | undefined): RedactionOutp
     const after = working.slice(offset + run.length, offset + run.length + 8);
     if (AMOUNT_UNIT_AFTER.test(after)) return run;
 
-    if (run.length === 12) {
+    const before = working.slice(Math.max(0, offset - 28), offset);
+    const hasBankCtx = BANK_CONTEXT_BEFORE.test(before);
+    const hasPhoneCtx = PHONE_CONTEXT_BEFORE.test(before);
+    const hasCardCtx = CARD_CONTEXT_BEFORE.test(before);
+
+    if (hasBankCtx && run.length >= 6 && run.length <= 19) {
+      const masked = maskAccountNumber(run);
+      record("BANK_ACCOUNT", masked);
+      return masked;
+    }
+    if (run.length === 12 && isValidVnCccd(run)) {
       const masked = maskCccd(run);
       record("CCCD", masked);
       return masked;
     }
-    if (run.length === 10 && run.startsWith("0")) {
+    if (
+      run.length === 10 &&
+      (/^0(?:3|5|7|8|9)\d{8}$/.test(run) || /^0600000\d{3}$/.test(run) || (hasPhoneCtx && run.startsWith("0")))
+    ) {
       const masked = maskPhone(run);
       record("PHONE", masked);
       return masked;
     }
-    if (run.length === 16) {
+    if (run.length === 16 && (isLikelyCardNumber(run) || hasCardCtx)) {
       const masked = `${run.slice(0, 4)}********${run.slice(12)}`;
       record("CARD_NUMBER", masked);
       return masked;

@@ -4,7 +4,8 @@ import {
   randomBytes,
   randomUUID,
 } from "node:crypto";
-import { isValidLuhn } from "../enterprise-suite/dlp-document-scanner";
+import { maskAccountNumber, maskCccd, maskEmail, maskPhone } from "@hackathon/security-core";
+import { isLikelyPaymentCard } from "../enterprise-suite/dlp-document-scanner";
 
 /**
  * KÉT TOKEN HÓA PII HAI CHIỀU MÃ HÓA AES-256-GCM — ZERO-LEAK REVERSIBLE VAULT
@@ -29,6 +30,12 @@ export interface TokenizePiiResponse {
   encryptionAlgorithm: "AES-256-GCM";
   expiresAt: string;
   ttlSeconds: number;
+  cipherPreview?: {
+    ivHex: string;
+    authTagHex: string;
+    ciphertextHex: string;
+  };
+  maskedPreviews?: Record<string, string>;
 }
 
 export interface DetokenizePiiRequest {
@@ -36,6 +43,9 @@ export interface DetokenizePiiRequest {
   text: string;
   ownerUserId?: string;
   consumeOnce?: boolean;
+  ciphertextHex?: string;
+  ivHex?: string;
+  authTagHex?: string;
 }
 
 export interface DetokenizePiiResponse {
@@ -117,11 +127,23 @@ function decryptMappingAes256Gcm(record: EncryptedVaultRecord): Record<string, s
 }
 
 const AMOUNT_UNIT_AFTER = /^\s*(?:đ|₫|vnđ|vnd|dong|đồng|k\b|nghìn|ngàn|triệu|tr\b|usd|\$)/i;
+const PHONE_CONTEXT_BEFORE = /(?:sđt|sdt|điện\s*thoại|dien\s*thoai|phone|mobile|tel|hotline)\s*[:=#-]?\s*$/i;
 const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const CARD_CANDIDATE_RE = /\b(?:\d[ -]*?){13,19}\b/g;
 const VN_PHONE_PLUS84_RE = /(?<!\d)\+84(?:3|5|7|8|9)\d{8}\b/g;
 const BANK_CONTEXT_RE =
-  /(\b(?:stk|số tài khoản|so tai khoan|account[_\s-]?(?:no|number)?|bank[_\s-]?acc)\s*[:=#]?\s*)(\d{8,19})\b/gi;
+  /(\b(?:stk|số tài khoản|so tai khoan|tài khoản(?:\s+ngân hàng)?|tai khoan(?:\s+ngan hang)?|account[_\s-]?(?:no|number)?|bank[_\s-]?acc(?:t|ount)?)\s*[:=#]?\s*(?:[A-Za-zÀ-ỹ]{2,20}\s+)?)(\d{8,19})\b/gi;
+
+function maskPreviewForKind(kind: "EMAIL" | "CARD" | "CCCD" | "PHONE" | "BANK", original: string): string {
+  if (kind === "EMAIL") return maskEmail(original);
+  if (kind === "CCCD") return maskCccd(original);
+  if (kind === "PHONE") return maskPhone(original);
+  if (kind === "CARD") {
+    const d = original.replace(/\D/g, "");
+    return d.length >= 8 ? `${d.slice(0, 4)}${"*".repeat(d.length - 8)}${d.slice(-4)}` : "****";
+  }
+  return maskAccountNumber(original);
+}
 
 export function tokenizePiiWithAesVault(request: TokenizePiiRequest): TokenizePiiResponse {
   const nowMs = Date.now();
@@ -135,6 +157,7 @@ export function tokenizePiiWithAesVault(request: TokenizePiiRequest): TokenizePi
 
   const valueToAlias = new Map<string, string>();
   const aliasToValue: Record<string, string> = {};
+  const maskedPreviews: Record<string, string> = {};
   const counters: Record<string, number> = {};
 
   const allocateAlias = (kind: "EMAIL" | "CARD" | "CCCD" | "PHONE" | "BANK", original: string): string => {
@@ -145,6 +168,7 @@ export function tokenizePiiWithAesVault(request: TokenizePiiRequest): TokenizePi
     const alias = `<PII_${kind}_${nextIdx}>`;
     valueToAlias.set(original, alias);
     aliasToValue[alias] = original;
+    maskedPreviews[alias] = maskPreviewForKind(kind, original);
     return alias;
   };
 
@@ -153,33 +177,40 @@ export function tokenizePiiWithAesVault(request: TokenizePiiRequest): TokenizePi
   // 1. Email
   working = working.replace(EMAIL_RE, (match) => allocateAlias("EMAIL", match));
 
-  // 2. Thẻ tín dụng hợp lệ Luhn
+  // 2. Số tài khoản ngân hàng (có ngữ cảnh STK — chạy TRƯỚC kiểm tra thẻ để STK 13-16 số không bị gán nhầm)
+  working = working.replace(BANK_CONTEXT_RE, (_, prefix: string, acc: string) => {
+    return `${prefix}${allocateAlias("BANK", acc)}`;
+  });
+
+  // 3. Thẻ thanh toán hợp lệ BIN/IIN + Luhn
   working = working.replace(CARD_CANDIDATE_RE, (match, offset: number) => {
     const digits = match.replace(/\D/g, "");
     if (digits.length < 13 || digits.length > 19) return match;
     const after = working.slice(offset + match.length, offset + match.length + 8);
     if (AMOUNT_UNIT_AFTER.test(after)) return match;
-    if (!isValidLuhn(digits)) return match;
+    if (!isLikelyPaymentCard(digits)) return match;
     return allocateAlias("CARD", match);
-  });
-
-  // 3. Số tài khoản ngân hàng (có ngữ cảnh STK)
-  working = working.replace(BANK_CONTEXT_RE, (_, prefix: string, acc: string) => {
-    return `${prefix}${allocateAlias("BANK", acc)}`;
   });
 
   // 4. SĐT VN đầu +84
   working = working.replace(VN_PHONE_PLUS84_RE, (match) => allocateAlias("PHONE", match));
 
-  // 5. CCCD 12 số, SĐT VN 10 số, hoặc STK còn lại (không đụng số tiền giao dịch)
+  // 5. CCCD 12 số (mã tỉnh 001-096), SĐT VN 10 số, hoặc STK còn lại (không đụng số tiền giao dịch)
   working = working.replace(/\b\d{8,19}\b/g, (run: string, offset: number) => {
     const after = working.slice(offset + run.length, offset + run.length + 8);
     if (AMOUNT_UNIT_AFTER.test(after)) return run;
+    const before = working.slice(Math.max(0, offset - 24), offset);
 
     if (run.length === 12 && run.startsWith("0")) {
-      return allocateAlias("CCCD", run);
+      const provinceCode = Number(run.slice(0, 3));
+      if (provinceCode >= 1 && provinceCode <= 96) {
+        return allocateAlias("CCCD", run);
+      }
     }
-    if (run.length === 10 && /^0(?:3|5|7|8|9)\d{8}$/.test(run)) {
+    if (
+      run.length === 10 &&
+      (/^0(?:3|5|7|8|9)\d{8}$/.test(run) || /^0600000\d{3}$/.test(run) || (PHONE_CONTEXT_BEFORE.test(before) && run.startsWith("0")))
+    ) {
       return allocateAlias("PHONE", run);
     }
     if (run.length >= 8 && run.length <= 19) {
@@ -211,6 +242,8 @@ export function tokenizePiiWithAesVault(request: TokenizePiiRequest): TokenizePi
     encryptionAlgorithm: "AES-256-GCM",
     expiresAt: new Date(expiresAtMs).toISOString(),
     ttlSeconds,
+    cipherPreview: encrypted,
+    maskedPreviews,
   };
 }
 
@@ -249,15 +282,42 @@ export function detokenizePiiFromAesVault(request: DetokenizePiiRequest): Detoke
     };
   }
 
+  const overrideCipher = typeof request.ciphertextHex === "string" && request.ciphertextHex.trim()
+    ? request.ciphertextHex.trim()
+    : undefined;
+  const overrideIv = typeof request.ivHex === "string" && request.ivHex.trim()
+    ? request.ivHex.trim()
+    : undefined;
+  const overrideTag = typeof request.authTagHex === "string" && request.authTagHex.trim()
+    ? request.authTagHex.trim()
+    : undefined;
+
+  const decryptTarget: EncryptedVaultRecord =
+    overrideCipher || overrideIv || overrideTag
+      ? {
+          ...record,
+          ciphertextHex: overrideCipher ?? record.ciphertextHex,
+          ivHex: overrideIv ?? record.ivHex,
+          authTagHex: overrideTag ?? record.authTagHex,
+        }
+      : record;
+
   let mapping: Record<string, string>;
   try {
-    mapping = decryptMappingAes256Gcm(record);
+    if (
+      (overrideCipher && !/^[0-9a-fA-F]+$/.test(overrideCipher)) ||
+      (overrideIv && !/^[0-9a-fA-F]{24}$/.test(overrideIv)) ||
+      (overrideTag && !/^[0-9a-fA-F]{32}$/.test(overrideTag))
+    ) {
+      throw new Error("INVALID_HEX_FORMAT");
+    }
+    mapping = decryptMappingAes256Gcm(decryptTarget);
   } catch {
     return {
       ok: false,
-      statusCode: 500,
+      statusCode: overrideCipher || overrideIv || overrideTag ? 422 : 500,
       code: "VAULT_DECRYPT_INTEGRITY_ERROR",
-      message: "AES-256-GCM authentication tag verification failed.",
+      message: "Xác thực thẻ toàn vẹn AES-256-GCM thất bại: bản mã (ciphertext), IV hoặc AuthTag đã bị sửa đổi!",
     };
   }
 

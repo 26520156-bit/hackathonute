@@ -206,6 +206,32 @@ export function verifyAdminAuthorization(
     return { authorized: true, principalRole: session.role };
   }
 
+  // 3b. Xác thực phiên quản trị qua HttpOnly Cookie `aid_session` (dùng cho trình duyệt Dashboard)
+  const cookieHeader = read("cookie");
+  if (cookieHeader) {
+    const match = /(?:^|;\s*)aid_session=([^;]+)/.exec(cookieHeader);
+    if (match?.[1]) {
+      let decodedCookie = match[1].trim();
+      try {
+        decodedCookie = decodeURIComponent(decodedCookie);
+      } catch {
+        // giữ nguyên nếu không phải percent-encoded
+      }
+      const cookieSession = verifySessionToken(decodedCookie);
+      if (cookieSession.valid) {
+        if (cookieSession.role !== "enterprise-admin") {
+          return {
+            authorized: false,
+            statusCode: 403,
+            code: "FORBIDDEN_ADMIN_REQUIRED",
+            message: `Vai trò '${cookieSession.role ?? "unknown"}' không có quyền quản trị.`,
+          };
+        }
+        return { authorized: true, principalRole: cookieSession.role };
+      }
+    }
+  }
+
   // 4. Ở Production hoặc khi bật REQUIRE_ADMIN_AUTH=1 -> bắt buộc phải có chứng thực Admin
   const strictRequired =
     process.env.REQUIRE_ADMIN_AUTH === "1" || process.env.NODE_ENV === "production";

@@ -160,6 +160,16 @@
   // ========================================================================
   // 3. 3-COLUMN AES-256-GCM PII TOKENIZATION VAULT
   // ========================================================================
+  let activeVaultTokenizedText = "";
+
+  function showVaultDecryptStatus(ok, message) {
+    const el = $("vaultDecryptStatus");
+    if (!el) return;
+    el.classList.remove("hidden");
+    el.className = `audit-banner ${ok ? "done" : "fail"}`;
+    el.textContent = message;
+  }
+
   async function runAesPiiVaultFlow() {
     const rawText = $("vaultRawInput").value.trim();
     if (!rawText) return;
@@ -169,11 +179,19 @@
     if (!tokEnv.success || !tokEnv.data) return;
     const t = tokEnv.data;
     activeVaultSessionId = String(t.sessionId || "");
+    activeVaultTokenizedText = String(t.tokenizedText || "");
     renderBadge("vaultBadge", tokEnv, ":4001");
 
     $("vaultCol1Raw").textContent = rawText;
     $("vaultCol2Token").textContent =
       `${t.tokenizedText}\n\nAI trả lời (mô phỏng):\n${t.simulatedCloudLlmReply}`;
+
+    if (t.cipherPreview) {
+      if ($("vaultCipherHex")) $("vaultCipherHex").value = String(t.cipherPreview.ciphertextHex || "");
+      if ($("vaultIvHex")) $("vaultIvHex").value = String(t.cipherPreview.ivHex || "");
+      if ($("vaultAuthTagHex")) $("vaultAuthTagHex").value = String(t.cipherPreview.authTagHex || "");
+    }
+    $("vaultDecryptStatus")?.classList.add("hidden");
 
     // Step 2: Detokenize Cloud LLM reply back for authorized session owner
     const detokEnv = await postJson("/api/defense/detokenize-pii", {
@@ -196,6 +214,36 @@
     $("vaultResult").classList.remove("hidden");
   }
 
+  async function runManualVaultDecrypt(tamperOneChar) {
+    if (!activeVaultSessionId) return;
+    const cipherEl = $("vaultCipherHex");
+    if (tamperOneChar && cipherEl && cipherEl.value.trim().length > 0) {
+      const hex = cipherEl.value.trim();
+      const first = hex[0].toLowerCase();
+      const flipped = first === "a" ? "b" : "a";
+      cipherEl.value = `${flipped}${hex.slice(1)}`;
+    }
+    const env = await postJson("/api/defense/detokenize-pii", {
+      sessionId: activeVaultSessionId,
+      tokenizedText: activeVaultTokenizedText,
+      ciphertextHex: $("vaultCipherHex")?.value.trim() || undefined,
+      ivHex: $("vaultIvHex")?.value.trim() || undefined,
+      authTagHex: $("vaultAuthTagHex")?.value.trim() || undefined,
+    });
+    if (env.success && env.data) {
+      $("vaultCol3Restored").textContent = env.data.restoredText;
+      showVaultDecryptStatus(
+        true,
+        `Giải mã AES-256-GCM thành công (khôi phục ${env.data.restoredCount ?? 0} mục PII khớp 100% thẻ xác thực AuthTag).`,
+      );
+    } else {
+      showVaultDecryptStatus(
+        false,
+        env.error?.message || "Xác thực AES-256-GCM thất bại: bản mã (ciphertext) đã bị thay đổi, từ chối giải mã!",
+      );
+    }
+  }
+
   function initNextGenEnterprise() {
     $("btnSwarmMorris")?.addEventListener("click", () => runSwarmScenario("morris"));
     $("btnSwarmDeputy")?.addEventListener("click", () => runSwarmScenario("deputy"));
@@ -214,6 +262,8 @@
       e.preventDefault();
       runAesPiiVaultFlow();
     });
+    $("btnVaultManualDecrypt")?.addEventListener("click", () => runManualVaultDecrypt(false));
+    $("btnVaultTamperDecrypt")?.addEventListener("click", () => runManualVaultDecrypt(true));
   }
 
   if (document.readyState === "loading") {
