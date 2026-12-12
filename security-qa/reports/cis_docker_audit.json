@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-12T06:24:42.270290+00:00",
+  "generatedAt": "2026-12-12T07:06:36.136038+00:00",
   "owner": "Máy 5 (Kha — Principal AppSec & DevSecOps)",
   "discovered": {
     "dockerfiles": [
@@ -10,7 +10,9 @@
     "composeFiles": [
       "security-qa/docker-compose.yml"
     ],
-    "dockerignoreFiles": []
+    "dockerignoreFiles": [
+      ".dockerignore"
+    ]
   },
   "summary": {
     "total": 34,
@@ -307,7 +309,7 @@
       "title": "Port exposure scoped safely (no wildcard exposure on internal/DB services)",
       "status": "PASS",
       "severity": "INFO",
-      "detail": "Service `web-dashboard` port bindings=['3000:3000'] (internalService=False).",
+      "detail": "Service `web-dashboard` port bindings=['127.0.0.1:3000:3000'] (internalService=False).",
       "remediation": ""
     },
     {
@@ -353,12 +355,12 @@
     {
       "controlId": "CIS-4.10-IGN",
       "standard": "CIS Docker Benchmark 4.10 / NIST SP 800-190 4.1.3",
-      "target": ".dockerignore (repo root)",
-      "title": "Root .dockerignore exists and excludes .env, .git, keys & node_modules",
+      "target": ".dockerignore",
+      "title": "Root .dockerignore excludes .env, .git, keys & node_modules",
       "status": "FAIL",
       "severity": "HIGH",
-      "detail": "Missing `.dockerignore` at repository root! Build context (`context: ..`) sends `.git/`, `.env` (if present locally), and `node_modules/` to Docker daemon.",
-      "remediation": "Tech Lead (M1): Add root `.dockerignore` excluding `.env`, `.env.*`, `.git`, `node_modules`, `*.pem`, `*.key`, `security-qa/reports/`."
+      "detail": "Missing exclusion patterns in .dockerignore: ['*.pem', '*.key'].",
+      "remediation": "Add ['*.pem', '*.key'] to root `.dockerignore`."
     }
   ]
 }

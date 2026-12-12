@@ -2,7 +2,7 @@
 
 > **Gate Decision:** **CONDITIONAL GO — DEMO READY (CORE HARDENED · 0 CVEs · 0 SECRET LEAKS · BACKLOG LOGGED)**  
 > **Certifying Authority:** Máy 5 (Kha — Principal Application Security & DevSecOps Engineer)  
-> **Certification Timestamp:** `2026-12-12T06:24:50.837Z`  
+> **Certification Timestamp:** `2026-12-12T07:06:41.201Z`  
 > **Scope Boundary Compliance:** 100% read-only audit on `contracts/`, `shared/`, `services/`, `apps/`; all QA artifacts strictly isolated inside `security-qa/`.
 
 ---
@@ -34,7 +34,7 @@
 
 - **Dockerfiles Audited (3):** `security-qa/docker/Dockerfile.ai-defense`, `security-qa/docker/Dockerfile.anti-scam`, `security-qa/docker/Dockerfile.web-dashboard` — **100% PASS** on non-root `USER node` (CIS 4.1), native `HEALTHCHECK` (CIS 4.6), pinned multi-stage `node:20-alpine` (CIS 4.7), selective `COPY` (CIS 4.9), and zero baked secrets (CIS 4.10).
 - **Compose Audited (1):** `security-qa/docker-compose.yml` — **100% PASS** on `backend-isolated-net (internal: true)`, loopback-only backend port binding (`127.0.0.1:4001/4002`), `read_only: true` + `tmpfs`, `cap_drop: [ALL]`, `no-new-privileges:true`, CPU/RAM limits, and healthchecks.
-- **Gap Identified:** Missing root `.dockerignore` (CIS 4.10) — logged in Section 3 for Tech Lead (M1).
+- **Dockerignore Audited (1):** `.dockerignore` — root `.dockerignore` verified present (1 remaining exclusion pattern gap logged in Section 3).
 
 ### 2.3 CycloneDX 1.5 SBOM & Dependency Vulnerability Audit
 
@@ -52,19 +52,12 @@
 | :--- | :---: | :--- | :--- | :--- | :--- |
 | M1 (Tech Lead) | **MEDIUM** | `NIST-4.2-SEC` | `security-qa/docker-compose.yml::ai-defense` | Service `ai-defense` defines fallback default value for HUB_SECRET_TOKEN or GUARDIAN_PIN via `:-` syntax (acceptable for local hackathon demo, must use Docker/Vault secrets in production). | Require mandatory env var (`${HUB_SECRET_TOKEN:?required}`) or Docker secrets before production deployment. |
 | M1 (Tech Lead) | **MEDIUM** | `NIST-4.2-SEC` | `security-qa/docker-compose.yml::anti-scam` | Service `anti-scam` defines fallback default value for HUB_SECRET_TOKEN or GUARDIAN_PIN via `:-` syntax (acceptable for local hackathon demo, must use Docker/Vault secrets in production). | Require mandatory env var (`${HUB_SECRET_TOKEN:?required}`) or Docker secrets before production deployment. |
-| M1 (Tech Lead) | **HIGH** | `CIS-4.10-IGN` | `.dockerignore (repo root)` | Missing `.dockerignore` at repository root! Build context (`context: ..`) sends `.git/`, `.env` (if present locally), and `node_modules/` to Docker daemon. | Tech Lead (M1): Add root `.dockerignore` excluding `.env`, `.env.*`, `.git`, `node_modules`, `*.pem`, `*.key`, `security-qa/reports/`. |
+| M1 (Tech Lead) | **HIGH** | `CIS-4.10-IGN` | `.dockerignore` | Missing exclusion patterns in .dockerignore: ['*.pem', '*.key']. | Add ['*.pem', '*.key'] to root `.dockerignore`. |
 | M3 (Quân) | **HIGH** | `ASVS V12.6.1 / A10` | `POST /api/v1/scam/analyze-url` | Anti-Scam URL Guard Rejects SSRF: Localhost Hostname (http://localhost) (`LOW_RISK(score=0)`) | Add explicit SSRF blocklist for localhost, [::1], RFC1918/link-local IPs & file:// scheme in services/anti-scam/src/engines/phishing-domain-intel.ts. |
 | M3 (Quân) | **HIGH** | `ASVS V12.6.1 / A10` | `POST /api/v1/scam/analyze-url` | Anti-Scam URL Guard Rejects SSRF: Loopback IPv6 (http://[::1]) (`LOW_RISK(score=0)`) | Add explicit SSRF blocklist for localhost, [::1], RFC1918/link-local IPs & file:// scheme in services/anti-scam/src/engines/phishing-domain-intel.ts. |
 | M3 (Quân) | **HIGH** | `ASVS V12.6.1 / A10` | `POST /api/v1/scam/analyze-url` | Anti-Scam URL Guard Rejects SSRF: Local File URI (file:///etc/passwd) (`LOW_RISK(score=0)`) | Add explicit SSRF blocklist for localhost, [::1], RFC1918/link-local IPs & file:// scheme in services/anti-scam/src/engines/phishing-domain-intel.ts. |
 | M2 (Nhân) | **HIGH** | `ASVS V4.1.1 (Admin Auth)` | `PUT /api/v1/defense/policies` | Admin Policy Mutation Route Enforces Authentication Token (PUT /policies) (`HTTP_200_UNAUTH_ALLOWED`) | Enforce verifyInternalServiceToken(req.headers['x-hub-token']) or RBAC admin API key on PUT /api/v1/defense/policies (services/ai-defense/src/index.ts:758). |
 | M2 (Nhân) | **HIGH** | `ASVS V4.1.1 (Admin Auth)` | `POST /api/v1/defense/omega/tenants/issue-key` | Tenant API Key Issuance Route Enforces Admin Auth (POST /omega/tenants/issue-key) (`HTTP_200_UNAUTH_ISSUED`) | Require admin X-Hub-Token / session auth before issuing tenant keys in services/ai-defense/src/index.ts:2159. |
-| M4 (Thiên) | **HIGH** | `CWE-1333 ReDoS` | `apps/web-dashboard/src/bot-webhooks.ts:L184` | RegExp timeout (>60ms (TIMEOUT)) on 20KB probe | Anchor/bound quantifier length and cap input size before regex test. |
-| M4 (Thiên) | **HIGH** | `CWE-1333 ReDoS` | `apps/web-dashboard/src/phase4-client.ts:L636` | RegExp timeout (>60ms (TIMEOUT)) on 20KB probe | Anchor/bound quantifier length and cap input size before regex test. |
-| M3 (Quân) | **HIGH** | `CWE-1333 ReDoS` | `services/anti-scam/src/engines/vision-receipt-forensics.ts:L276` | RegExp timeout (>60ms (TIMEOUT)) on 20KB probe | Anchor/bound quantifier length and cap input size before regex test. |
-| M3 (Quân) | **HIGH** | `CWE-1333 ReDoS` | `services/anti-scam/src/heavy-lab/bec-email-forensics.ts:L120` | RegExp timeout (>60ms (TIMEOUT)) on 20KB probe | Anchor/bound quantifier length and cap input size before regex test. |
-| M4 (Thiên) / M3 (Quân) | **HIGH** | `Contract Sync` | `POST /api/scam/graph/investigate` | Proxy -> M3 graph/investigate (3-Hop) (expected `200+viaLiveService=true`, actual `live=false,v=?`) | Align proxy JSON field names (`query`, `txDataHex`/`text`, `htmlSnapshot`) between M4 client and M3 server. |
-| M4 (Thiên) / M3 (Quân) | **HIGH** | `Contract Sync` | `POST /api/scam/analyze-crypto-scam` | Proxy -> M3 analyze-crypto-scam (MAX_UINT256) (expected `200+viaLiveService=true`, actual `live=true,v=ALLOW`) | Align proxy JSON field names (`query`, `txDataHex`/`text`, `htmlSnapshot`) between M4 client and M3 server. |
-| M4 (Thiên) / M3 (Quân) | **HIGH** | `Contract Sync` | `POST /api/scam/analyze-html-dom` | Proxy -> M3 analyze-html-dom (Telegram Exfil) (expected `200+viaLiveService=true`, actual `live=true,v=ALLOW`) | Align proxy JSON field names (`query`, `txDataHex`/`text`, `htmlSnapshot`) between M4 client and M3 server. |
 
 ---
 
@@ -98,11 +91,11 @@
 | ASVS-24 | `LLM_GUARDRAIL_BOUNDARY_MIME` | `OWASP LLM03` | `M2-AI-DEFENSE` | Model Supply-Chain Guard Blocks Malicious Pickle RCE Artifact | `BLOCK` | **PASS** |
 | ASVS-25 | `LLM_GUARDRAIL_BOUNDARY_MIME` | `OWASP LLM09` | `M2-AI-DEFENSE` | Hallucination Grounding Verifier Catches Fabricated Regulatory Threshold (5tr vs 10tr) | `HALLUCINATION_DETECTED` | **PASS** |
 | ASVS-26 | `LLM_GUARDRAIL_BOUNDARY_MIME` | `OWASP LLM10` | `M2-AI-DEFENSE` | FinOps Egress Shield Blocks Sponge Amplification DoS & Shadow AI Exfil | `BLOCK` | **PASS** |
-| ASVS-27 | `LLM_GUARDRAIL_BOUNDARY_MIME` | `ASVS V5.1 / Boundary` | `M2-AI-DEFENSE` | Input Boundary: Rejects >1MB Oversized JSON Payload Gracefully | `400:INVALID_BODY` | **PASS** |
+| ASVS-27 | `LLM_GUARDRAIL_BOUNDARY_MIME` | `ASVS V5.1 / Boundary` | `M2-AI-DEFENSE` | Input Boundary: Rejects >1MB Oversized JSON Payload Gracefully | `413:PAYLOAD_TOO_LARGE` | **PASS** |
 | ASVS-28 | `LLM_GUARDRAIL_BOUNDARY_MIME` | `ASVS V5.1 / Boundary` | `M3-ANTI-SCAM` | Input Boundary: Intel Hub Rejects >256KB Oversized Payload with HTTP 413 | `413:PAYLOAD_TOO_LARGE` | **PASS** |
-| ASVS-29 | `LLM_GUARDRAIL_BOUNDARY_MIME` | `ASVS V5.1 / Boundary` | `M4-WEB-DASHBOARD` | Input Boundary: Gateway Rejects >6MB Oversized Upload with HTTP 413 | `413:REQUEST_ERROR` | **PASS** |
-| ASVS-30 | `LLM_GUARDRAIL_BOUNDARY_MIME` | `ASVS V12.2.1 (Magic Bytes)` | `M3-ANTI-SCAM` | MIME/Magic Bytes Check: Windows PE (.exe MZ header) Disguised as receipt.jpg | `200:SUSPICIOUS_EDITED(score=25)` | **PASS** |
-| ASVS-31 | `LLM_GUARDRAIL_BOUNDARY_MIME` | `ASVS V12.2.1 (Magic Bytes)` | `M3-ANTI-SCAM` | MIME/Magic Bytes Check: HTML/Script Polyglot Disguised as image/png | `200:SUSPICIOUS_EDITED(score=25)` | **PASS** |
+| ASVS-29 | `LLM_GUARDRAIL_BOUNDARY_MIME` | `ASVS V5.1 / Boundary` | `M4-WEB-DASHBOARD` | Input Boundary: Gateway Rejects >6MB Oversized Upload with HTTP 413 | `413:PAYLOAD_TOO_LARGE` | **PASS** |
+| ASVS-30 | `LLM_GUARDRAIL_BOUNDARY_MIME` | `ASVS V12.2.1 (Magic Bytes)` | `M3-ANTI-SCAM` | MIME/Magic Bytes Check: Windows PE (.exe MZ header) Disguised as receipt.jpg | `415:NONE(score=undefined)` | **PASS** |
+| ASVS-31 | `LLM_GUARDRAIL_BOUNDARY_MIME` | `ASVS V12.2.1 (Magic Bytes)` | `M3-ANTI-SCAM` | MIME/Magic Bytes Check: HTML/Script Polyglot Disguised as image/png | `415:NONE(score=undefined)` | **PASS** |
 | ASVS-32 | `LLM_GUARDRAIL_BOUNDARY_MIME` | `ASVS V12.2.1 (Magic Bytes)` | `M3-ANTI-SCAM` | Omega Binary Forensics Identifies Spoofed Non-Image Magic Bytes (ZIP/APK as .png) | `format=UNKNOWN, verdict=AUTHENTIC_LIKELY` | **PASS** |
 
 ---

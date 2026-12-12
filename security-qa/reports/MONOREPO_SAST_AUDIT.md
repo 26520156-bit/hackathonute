@@ -1,6 +1,6 @@
 # MONOREPO SAST, SECRET LEAK & ReDoS SECURITY AUDIT REPORT
 
-- **Generated At:** `2026-12-12T06:02:46.401Z`
+- **Generated At:** `2026-12-12T07:04:37.981Z`
 - **Owner:** Máy 5 (Kha — Principal Offensive Security & DevSecOps)
 - **Mode:** Read-Only Full Monorepo Scan (`contracts/`, `shared/`, `services/`, `apps/`, `security-qa/`)
 - **SARIF Output:** `security-qa/reports/monorepo-sast.sarif` (GitHub Code Scanning SARIF 2.1.0)
@@ -9,13 +9,13 @@
 
 | Metric | Value | Status |
 | :--- | :---: | :---: |
-| **Source Files Scanned** | **148** (`.ts`, `.js`, `.html`, `.json`, `.yml`) | COMPLETE |
-| **RegExp Expressions Benchmarked (20KB Probe)** | **747** | COMPLETE |
+| **Source Files Scanned** | **157** (`.ts`, `.js`, `.html`, `.json`, `.yml`) | COMPLETE |
+| **RegExp Expressions Benchmarked (20KB Probe)** | **783** | COMPLETE |
 | **Real Hardcoded Production Secrets** | **0** | PASS (0 LEAKS) |
 | **ReDoS Backtracking Findings (>15ms on 20KB)** | **0** | PASS |
 | **Production SAST Errors (non-fixture)** | **0** | PASS |
-| **Production SAST Warnings (non-fixture)** | **35** | REVIEW |
-| **Test/Fixture Informational Notes** | **111** | INFO |
+| **Production SAST Warnings (non-fixture)** | **45** | REVIEW |
+| **Test/Fixture Informational Notes** | **119** | INFO |
 
 ## Findings by Machine / Workspace
 
@@ -24,7 +24,7 @@
 | `M2-ai-defense` | 0 | 3 | 16 |
 | `M3-anti-scam` | 0 | 5 | 6 |
 | `M4-web-dashboard` | 0 | 27 | 71 |
-| `M5-security-qa` | 0 | 0 | 18 |
+| `M5-security-qa` | 0 | 10 | 26 |
 
 ## 1. Empirical ReDoS Hunter Results (20KB Hostile String Benchmark)
 
@@ -33,7 +33,7 @@
 ## 2. Secret & Shannon Entropy (>4.5) Attestation
 
 - **Real Production Secret Leaks:** **0** (Verified safe to push to public GitHub repository).
-- **Synthetic Demo/Test Fixtures Identified:** 44 (fake keys/PII inside self-tests & red-team datasets).
+- **Synthetic Demo/Test Fixtures Identified:** 46 (fake keys/PII inside self-tests & red-team datasets).
 
 ## 3. Actionable Production SAST Findings (Errors & Warnings)
 
@@ -66,6 +66,16 @@
 | `M5-SINK-002` | **WARNING** | `M4-web-dashboard` | `apps/web-dashboard/public/pitch-tour.js:L100` | DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby. |
 | `M5-SINK-002` | **WARNING** | `M4-web-dashboard` | `apps/web-dashboard/public/warroom-canvas.js:L107` | DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby. |
 | `M5-SINK-002` | **WARNING** | `M4-web-dashboard` | `apps/web-dashboard/public/warroom-canvas.js:L116` | DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby. |
+| `M5-SINK-002` | **WARNING** | `M5-security-qa` | `security-qa/soc-ops-platform/public/app.js:L185` | DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby. |
+| `M5-SINK-002` | **WARNING** | `M5-security-qa` | `security-qa/soc-ops-platform/public/app.js:L223` | DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby. |
+| `M5-SINK-002` | **WARNING** | `M5-security-qa` | `security-qa/soc-ops-platform/public/app.js:L235` | DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby. |
+| `M5-SINK-002` | **WARNING** | `M5-security-qa` | `security-qa/soc-ops-platform/public/app.js:L270` | DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby. |
+| `M5-SINK-002` | **WARNING** | `M5-security-qa` | `security-qa/soc-ops-platform/public/app.js:L332` | DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby. |
+| `M5-SINK-002` | **WARNING** | `M5-security-qa` | `security-qa/soc-ops-platform/public/app.js:L352` | DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby. |
+| `M5-SINK-002` | **WARNING** | `M5-security-qa` | `security-qa/soc-ops-platform/public/app.js:L402` | DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby. |
+| `M5-SINK-002` | **WARNING** | `M5-security-qa` | `security-qa/soc-ops-platform/public/app.js:L421` | DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby. |
+| `M5-SINK-002` | **WARNING** | `M5-security-qa` | `security-qa/soc-ops-platform/public/app.js:L424` | DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby. |
+| `M5-SINK-002` | **WARNING** | `M5-security-qa` | `security-qa/soc-ops-platform/public/app.js:L443` | DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby. |
 | `M5-SINK-002` | **WARNING** | `M2-ai-defense` | `services/ai-defense/omega-enterprise/openapi-portal.ts:L546` | DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby. |
 | `M5-SINK-002` | **WARNING** | `M2-ai-defense` | `services/ai-defense/omega-enterprise/openapi-portal.ts:L553` | DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby. |
 | `M5-SINK-002` | **WARNING** | `M2-ai-defense` | `services/ai-defense/omega-enterprise/openapi-portal.ts:L560` | DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby. |

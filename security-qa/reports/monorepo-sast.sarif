@@ -2939,6 +2939,440 @@
         },
         {
           "ruleId": "M5-SINK-002",
+          "level": "note",
+          "message": {
+            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "security-qa/soc-ops-platform/public/app.js"
+                },
+                "region": {
+                  "startLine": 171
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M5-security-qa",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "security-qa/soc-ops-platform/public/app.js"
+                },
+                "region": {
+                  "startLine": 185
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M5-security-qa",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "note",
+          "message": {
+            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "security-qa/soc-ops-platform/public/app.js"
+                },
+                "region": {
+                  "startLine": 213
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M5-security-qa",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "security-qa/soc-ops-platform/public/app.js"
+                },
+                "region": {
+                  "startLine": 223
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M5-security-qa",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "security-qa/soc-ops-platform/public/app.js"
+                },
+                "region": {
+                  "startLine": 235
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M5-security-qa",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "security-qa/soc-ops-platform/public/app.js"
+                },
+                "region": {
+                  "startLine": 270
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M5-security-qa",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "note",
+          "message": {
+            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "security-qa/soc-ops-platform/public/app.js"
+                },
+                "region": {
+                  "startLine": 306
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M5-security-qa",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "security-qa/soc-ops-platform/public/app.js"
+                },
+                "region": {
+                  "startLine": 332
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M5-security-qa",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "security-qa/soc-ops-platform/public/app.js"
+                },
+                "region": {
+                  "startLine": 352
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M5-security-qa",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "note",
+          "message": {
+            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "security-qa/soc-ops-platform/public/app.js"
+                },
+                "region": {
+                  "startLine": 374
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M5-security-qa",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "note",
+          "message": {
+            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "security-qa/soc-ops-platform/public/app.js"
+                },
+                "region": {
+                  "startLine": 392
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M5-security-qa",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "security-qa/soc-ops-platform/public/app.js"
+                },
+                "region": {
+                  "startLine": 402
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M5-security-qa",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "security-qa/soc-ops-platform/public/app.js"
+                },
+                "region": {
+                  "startLine": 421
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M5-security-qa",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "security-qa/soc-ops-platform/public/app.js"
+                },
+                "region": {
+                  "startLine": 424
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M5-security-qa",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "security-qa/soc-ops-platform/public/app.js"
+                },
+                "region": {
+                  "startLine": 443
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M5-security-qa",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "note",
+          "message": {
+            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "security-qa/soc-ops-platform/public/app.js"
+                },
+                "region": {
+                  "startLine": 525
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M5-security-qa",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SEC-001",
+          "level": "note",
+          "message": {
+            "text": "Synthetic test/demo OpenAI/Stripe-like Secret Key fixture detected (non-production)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "security-qa/soc-ops-platform/self-test.ts"
+                },
+                "region": {
+                  "startLine": 269
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M5-security-qa",
+            "category": "SECRET_ENTROPY",
+            "isTestFixture": true,
+            "metric": "FIXTURE"
+          }
+        },
+        {
+          "ruleId": "M5-SEC-001",
+          "level": "note",
+          "message": {
+            "text": "Synthetic test/demo OpenAI/Stripe-like Secret Key fixture detected (non-production)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "security-qa/soc-ops-platform/self-test.ts"
+                },
+                "region": {
+                  "startLine": 286
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M5-security-qa",
+            "category": "SECRET_ENTROPY",
+            "isTestFixture": true,
+            "metric": "FIXTURE"
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
           "level": "warning",
           "message": {
             "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."

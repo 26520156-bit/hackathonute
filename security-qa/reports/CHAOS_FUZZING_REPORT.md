@@ -1,6 +1,6 @@
 # CHAOS ENGINEERING & ADVERSARIAL FUZZING REPORT
 
-- **Generated At:** `2026-12-12T04:53:01.631Z`
+- **Generated At:** `2026-12-12T07:06:15.703Z`
 - **Owner:** Máy 5 (Kha — Offensive Security & DevSecOps)
 - **Ephemeral Chaos Cluster:** M2 `127.0.0.1:4111` | M3 `127.0.0.1:4112` | M4 `127.0.0.1:3110`
 
@@ -36,20 +36,20 @@
 
 - **Action:** Actively killed M2 (`:4111`) and M3 (`:4112`) mid-flight -> confirmed dead (`true`).
 - **Verification:** Fired 10 critical Enterprise SOC & Citizen Shield requests to M4 Web Dashboard (`:3110`).
-- **Result:** **10/10 HTTP 200 OK** via Local Fallback Engine (**4.95 ms avg**, **0ms downtime**).
+- **Result:** **10/10 HTTP 200 OK** via Local Fallback Engine (**3.31 ms avg**, **0ms downtime**).
 
 | M4 Gateway Endpoint (Backends DEAD) | HTTP | viaLiveService | Fallback Verdict | Latency | Result |
 | :--- | :---: | :---: | :--- | :---: | :---: |
-| `POST /api/defense/inspect-prompt` | 200 | `false` | `BLOCK` | 6.2 ms | PASS |
-| `POST /api/defense/fact-check` | 200 | `false` | `VERIFIED_FALSE_SCAM` | 7.5 ms | PASS |
-| `POST /api/defense/inspect-tool-call` | 200 | `false` | `BLOCK` | 6.2 ms | PASS |
-| `POST /api/defense/deep-inspect` | 200 | `false` | `BLOCK` | 4.6 ms | PASS |
-| `POST /api/defense/inspect-generated-code` | 200 | `false` | `BLOCK` | 5.7 ms | PASS |
-| `POST /api/scam/analyze-message` | 200 | `false` | `BLOCK` | 3.6 ms | PASS |
-| `POST /api/scam/analyze-url` | 200 | `false` | `DANGEROUS_PHISHING` | 3.3 ms | PASS |
-| `POST /api/scam/inspect-vietqr` | 200 | `false` | `BLOCK` | 5.7 ms | PASS |
-| `POST /api/scam/analyze-email` | 200 | `false` | `BLOCK` | 3.9 ms | PASS |
-| `POST /api/scam/intel/risk-fusion` | 200 | `false` | `HOLD_GUARDIAN` | 2.8 ms | PASS |
+| `POST /api/defense/inspect-prompt` | 200 | `false` | `BLOCK` | 5.5 ms | PASS |
+| `POST /api/defense/fact-check` | 200 | `false` | `VERIFIED_FALSE_SCAM` | 3.1 ms | PASS |
+| `POST /api/defense/inspect-tool-call` | 200 | `false` | `BLOCK` | 3.5 ms | PASS |
+| `POST /api/defense/deep-inspect` | 200 | `false` | `BLOCK` | 2.9 ms | PASS |
+| `POST /api/defense/inspect-generated-code` | 200 | `false` | `BLOCK` | 3.0 ms | PASS |
+| `POST /api/scam/analyze-message` | 200 | `false` | `BLOCK` | 3.1 ms | PASS |
+| `POST /api/scam/analyze-url` | 200 | `false` | `DANGEROUS_PHISHING` | 3.1 ms | PASS |
+| `POST /api/scam/inspect-vietqr` | 200 | `false` | `BLOCK` | 3.6 ms | PASS |
+| `POST /api/scam/analyze-email` | 200 | `false` | `BLOCK` | 2.9 ms | PASS |
+| `POST /api/scam/intel/risk-fusion` | 200 | `false` | `HOLD_GUARDIAN` | 2.4 ms | PASS |
 
 ## 3. Isolated Zero-Day DoS Advisories Discovered (Read-Only Audit)
 
@@ -57,7 +57,7 @@
 
 | Advisory ID | Severity | Target | Endpoint | Attack Vector | Observed Behavior | Recommended Fix |
 | :--- | :---: | :--- | :--- | :--- | :--- | :--- |
-| ADV-M2-01 | **CRITICAL** | `M2-AI-DEFENSE` | `POST /api/v1/defense/inspect-prompt` | JSON literal `null` request body | HTTP 0: Process crashed (unhandled TypeError on null): read ECONNRESET | Reject non-object JSON (null/array/primitive) with 400 in readJsonBody() and add top-level try/catch in createAiDefenseServer(). |
-| ADV-M3-01 | **MEDIUM** | `M3-ANTI-SCAM` | `POST /api/v1/scam/analyze-message` | JSON literal `null` request body | HTTP 500: Returns HTTP 500 instead of 400 Bad Request | Reject non-object JSON in parseJsonBody() with 400 INVALID_JSON (same guard already implemented in intel-hub/index.ts). |
-| ADV-M4-01 | **MEDIUM** | `M4-WEB-DASHBOARD` | `POST /api/defense/inspect-prompt` | JSON literal `null` request body | HTTP 500: Returns HTTP 500 instead of 400 Bad Request | Reject non-object JSON in readJsonBody() (apps/web-dashboard/src/server.ts) with 400. |
-| ADV-M4-02 | **HIGH** | `M4-WEB-DASHBOARD` | `POST /api/webhooks/telegram` | 520KB non-dotted alphanumeric string (Polynomial ReDoS probe) | HTTP 0: Event-loop blocked >2.5s (HTTP timeout (2500ms)) due to O(N^2) backtracking in bot-webhooks.ts:184 | Cap webhook text length (e.g. 16KB) and anchor/bound domain regex `[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63})+` in apps/web-dashboard/src/bot-webhooks.ts:184. |
+| ADV-M2-01 | **MEDIUM** | `M2-AI-DEFENSE` | `POST /api/v1/defense/inspect-prompt` | JSON literal `null` request body | HTTP 400: Graceful HTTP 400 | Validate parsed JSON is a non-null plain object in readJsonBody() and wrap server handler in try/catch. |
+| ADV-M3-01 | **MEDIUM** | `M3-ANTI-SCAM` | `POST /api/v1/scam/analyze-message` | JSON literal `null` request body | HTTP 400: Graceful HTTP 400 | Reject non-object JSON in parseJsonBody() with 400 INVALID_JSON (same guard already implemented in intel-hub/index.ts). |
+| ADV-M4-01 | **MEDIUM** | `M4-WEB-DASHBOARD` | `POST /api/defense/inspect-prompt` | JSON literal `null` request body | HTTP 400: Graceful HTTP 400 | Reject non-object JSON in readJsonBody() (apps/web-dashboard/src/server.ts) with 400. |
+| ADV-M4-02 | **HIGH** | `M4-WEB-DASHBOARD` | `POST /api/webhooks/telegram` | 520KB non-dotted alphanumeric string (Polynomial ReDoS probe) | HTTP 200: Responded HTTP 200 within 2.5s | No freeze observed. |

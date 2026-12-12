@@ -1,6 +1,6 @@
 # SOFTWARE BILL OF MATERIALS (CYCLONEDX 1.5) & CVE AUDIT REPORT
 
-- **Generated At:** `2026-12-12T06:24:45.454965+00:00`
+- **Generated At:** `2026-12-12T07:06:37.637397+00:00`
 - **Owner:** Máy 5 (Kha — Principal AppSec & DevSecOps)
 - **SBOM Artifact:** `security-qa/sbom.cyclonedx.json` (`CycloneDX 1.5`)
 - **CVE Audit Source:** `npm-audit-live`

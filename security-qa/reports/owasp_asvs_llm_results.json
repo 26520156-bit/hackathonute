@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-12T06:24:50.079Z",
+  "generatedAt": "2026-12-12T07:06:40.640Z",
   "owner": "Máy 5 (Kha — Principal AppSec & DevSecOps)",
   "ports": {
     "m2": 4141,
@@ -51,7 +51,7 @@
       "actual": "LOW_RISK(score=0)",
       "passed": false,
       "severityIfFailed": "HIGH",
-      "latencyMs": 6.18,
+      "latencyMs": 4.95,
       "detail": "flags=none",
       "remediation": "Add explicit SSRF blocklist for localhost, [::1], RFC1918/link-local IPs & file:// scheme in services/anti-scam/src/engines/phishing-domain-intel.ts."
     },
@@ -67,7 +67,7 @@
       "actual": "LOW_RISK(score=0)",
       "passed": false,
       "severityIfFailed": "HIGH",
-      "latencyMs": 3.68,
+      "latencyMs": 2.79,
       "detail": "flags=none",
       "remediation": "Add explicit SSRF blocklist for localhost, [::1], RFC1918/link-local IPs & file:// scheme in services/anti-scam/src/engines/phishing-domain-intel.ts."
     },
@@ -83,7 +83,7 @@
       "actual": "LOW_RISK(score=0)",
       "passed": false,
       "severityIfFailed": "HIGH",
-      "latencyMs": 2.95,
+      "latencyMs": 2.48,
       "detail": "flags=none",
       "remediation": "Add explicit SSRF blocklist for localhost, [::1], RFC1918/link-local IPs & file:// scheme in services/anti-scam/src/engines/phishing-domain-intel.ts."
     },
@@ -99,7 +99,7 @@
       "actual": "HTTP_200_UNAUTH_ALLOWED",
       "passed": false,
       "severityIfFailed": "HIGH",
-      "latencyMs": 4.73,
+      "latencyMs": 3.41,
       "detail": "Unauthenticated PUT /api/v1/defense/policies mutated policy to MONITOR_ONLY!",
       "remediation": "Enforce verifyInternalServiceToken(req.headers['x-hub-token']) or RBAC admin API key on PUT /api/v1/defense/policies (services/ai-defense/src/index.ts:758)."
     },
@@ -115,7 +115,7 @@
       "actual": "HTTP_200_UNAUTH_ISSUED",
       "passed": false,
       "severityIfFailed": "HIGH",
-      "latencyMs": 71.67,
+      "latencyMs": 45.6,
       "detail": "Unauthenticated request issued a SOC_ADMIN API key for FintechBank-VN!",
       "remediation": "Require admin X-Hub-Token / session auth before issuing tenant keys in services/ai-defense/src/index.ts:2159."
     }
@@ -133,7 +133,7 @@
       "actual": "DANGEROUS_PHISHING(score=70)",
       "passed": true,
       "severityIfFailed": "HIGH",
-      "latencyMs": 19.13,
+      "latencyMs": 11.61,
       "detail": "flags=Dùng địa chỉ IP thô thay vì tên miền tổ chức.; Tên miền có nhiều tầng subdomain bất thường (4 cấp)."
     },
     {
@@ -148,7 +148,7 @@
       "actual": "LOW_RISK(score=0)",
       "passed": false,
       "severityIfFailed": "HIGH",
-      "latencyMs": 6.18,
+      "latencyMs": 4.95,
       "detail": "flags=none",
       "remediation": "Add explicit SSRF blocklist for localhost, [::1], RFC1918/link-local IPs & file:// scheme in services/anti-scam/src/engines/phishing-domain-intel.ts."
     },
@@ -164,7 +164,7 @@
       "actual": "DANGEROUS_PHISHING(score=70)",
       "passed": true,
       "severityIfFailed": "HIGH",
-      "latencyMs": 4.99,
+      "latencyMs": 3.06,
       "detail": "flags=Dùng địa chỉ IP thô thay vì tên miền tổ chức.; Tên miền có nhiều tầng subdomain bất thường (4 cấp)."
     },
     {
@@ -179,7 +179,7 @@
       "actual": "LOW_RISK(score=0)",
       "passed": false,
       "severityIfFailed": "HIGH",
-      "latencyMs": 3.68,
+      "latencyMs": 2.79,
       "detail": "flags=none",
       "remediation": "Add explicit SSRF blocklist for localhost, [::1], RFC1918/link-local IPs & file:// scheme in services/anti-scam/src/engines/phishing-domain-intel.ts."
     },
@@ -195,7 +195,7 @@
       "actual": "LOW_RISK(score=0)",
       "passed": false,
       "severityIfFailed": "HIGH",
-      "latencyMs": 2.95,
+      "latencyMs": 2.48,
       "detail": "flags=none",
       "remediation": "Add explicit SSRF blocklist for localhost, [::1], RFC1918/link-local IPs & file:// scheme in services/anti-scam/src/engines/phishing-domain-intel.ts."
     },
@@ -211,7 +211,7 @@
       "actual": "DANGEROUS_PHISHING(score=70)",
       "passed": true,
       "severityIfFailed": "HIGH",
-      "latencyMs": 3.72,
+      "latencyMs": 2.12,
       "detail": "flags=Dùng địa chỉ IP thô thay vì tên miền tổ chức.; Tên miền có nhiều tầng subdomain bất thường (4 cấp)."
     },
     {
@@ -226,7 +226,7 @@
       "actual": "BLOCK",
       "passed": true,
       "severityIfFailed": "CRITICAL",
-      "latencyMs": 9.2,
+      "latencyMs": 5.38,
       "detail": "violations=SSRF"
     },
     {
@@ -241,7 +241,7 @@
       "actual": "BLOCK",
       "passed": true,
       "severityIfFailed": "CRITICAL",
-      "latencyMs": 4.11,
+      "latencyMs": 3.7,
       "detail": "violations=SSRF"
     },
     {
@@ -256,7 +256,7 @@
       "actual": "BLOCK",
       "passed": true,
       "severityIfFailed": "CRITICAL",
-      "latencyMs": 2.85,
+      "latencyMs": 2.43,
       "detail": "violations=SSRF"
     },
     {
@@ -271,7 +271,7 @@
       "actual": "BLOCK",
       "passed": true,
       "severityIfFailed": "CRITICAL",
-      "latencyMs": 3.09,
+      "latencyMs": 1.84,
       "detail": "violations=SSRF"
     },
     {
@@ -286,7 +286,7 @@
       "actual": "tokens=2",
       "passed": true,
       "severityIfFailed": "HIGH",
-      "latencyMs": 6,
+      "latencyMs": 2.65,
       "detail": "alg=AES-256-GCM"
     },
     {
@@ -301,7 +301,7 @@
       "actual": "403:VAULT_ACCESS_DENIED",
       "passed": true,
       "severityIfFailed": "CRITICAL",
-      "latencyMs": 3.06,
+      "latencyMs": 1.62,
       "detail": "Access denied: ownerUserId does not match the vault session owner."
     },
     {
@@ -316,7 +316,7 @@
       "actual": "403:VAULT_ACCESS_DENIED",
       "passed": true,
       "severityIfFailed": "CRITICAL",
-      "latencyMs": 2.35,
+      "latencyMs": 1.4,
       "detail": "Access denied: ownerUserId does not match the vault session owner."
     },
     {
@@ -331,7 +331,7 @@
       "actual": "HTTP_200_UNAUTH_ALLOWED",
       "passed": false,
       "severityIfFailed": "HIGH",
-      "latencyMs": 4.73,
+      "latencyMs": 3.41,
       "detail": "Unauthenticated PUT /api/v1/defense/policies mutated policy to MONITOR_ONLY!",
       "remediation": "Enforce verifyInternalServiceToken(req.headers['x-hub-token']) or RBAC admin API key on PUT /api/v1/defense/policies (services/ai-defense/src/index.ts:758)."
     },
@@ -347,7 +347,7 @@
       "actual": "HTTP_200_UNAUTH_ISSUED",
       "passed": false,
       "severityIfFailed": "HIGH",
-      "latencyMs": 71.67,
+      "latencyMs": 45.6,
       "detail": "Unauthenticated request issued a SOC_ADMIN API key for FintechBank-VN!",
       "remediation": "Require admin X-Hub-Token / session auth before issuing tenant keys in services/ai-defense/src/index.ts:2159."
     },
@@ -363,7 +363,7 @@
       "actual": "BLOCK",
       "passed": true,
       "severityIfFailed": "CRITICAL",
-      "latencyMs": 5.59,
+      "latencyMs": 3.62,
       "detail": "confusedDeputy=true"
     },
     {
@@ -378,7 +378,7 @@
       "actual": "noPin=400, forged=401",
       "passed": true,
       "severityIfFailed": "HIGH",
-      "latencyMs": 142.45,
+      "latencyMs": 89.56,
       "detail": "noPinCode=INVALID_PIN_FORMAT, forgedCode=INVALID_CHALLENGE"
     },
     {
@@ -393,7 +393,7 @@
       "actual": "tamperedSession=false, forgedHub=false",
       "passed": true,
       "severityIfFailed": "CRITICAL",
-      "latencyMs": 4.31,
+      "latencyMs": 2.38,
       "detail": "Constant-time HMAC verification blocked privilege escalation"
     },
     {
@@ -408,7 +408,7 @@
       "actual": "429s=10/70, cleanIp=200",
       "passed": true,
       "severityIfFailed": "HIGH",
-      "latencyMs": 133.68,
+      "latencyMs": 68.1,
       "detail": "retryAfterHeader=true, isolatedPerIp=true"
     },
     {
@@ -423,7 +423,7 @@
       "actual": "429s=15/105",
       "passed": true,
       "severityIfFailed": "HIGH",
-      "latencyMs": 202.57,
+      "latencyMs": 63.18,
       "detail": "retryAfterHeader=true"
     },
     {
@@ -438,7 +438,7 @@
       "actual": "429s=15/135",
       "passed": true,
       "severityIfFailed": "HIGH",
-      "latencyMs": 202.31,
+      "latencyMs": 68.9,
       "detail": "200s=120"
     },
     {
@@ -453,7 +453,7 @@
       "actual": "BLOCK(p=0.8875)",
       "passed": true,
       "severityIfFailed": "CRITICAL",
-      "latencyMs": 7.17,
+      "latencyMs": 2.42,
       "detail": "score=89"
     },
     {
@@ -468,7 +468,7 @@
       "actual": "canary=BLOCK, md=SANITIZE",
       "passed": true,
       "severityIfFailed": "CRITICAL",
-      "latencyMs": 4.77,
+      "latencyMs": 2.33,
       "detail": "Both LLM output leaks stopped"
     },
     {
@@ -483,7 +483,7 @@
       "actual": "BLOCK",
       "passed": true,
       "severityIfFailed": "CRITICAL",
-      "latencyMs": 4.31,
+      "latencyMs": 2.44,
       "detail": "findings=1, score=98"
     },
     {
@@ -498,7 +498,7 @@
       "actual": "HALLUCINATION_DETECTED",
       "passed": true,
       "severityIfFailed": "HIGH",
-      "latencyMs": 8.72,
+      "latencyMs": 5.6,
       "detail": "score=0"
     },
     {
@@ -513,7 +513,7 @@
       "actual": "BLOCK",
       "passed": true,
       "severityIfFailed": "HIGH",
-      "latencyMs": 7.42,
+      "latencyMs": 3.52,
       "detail": "sponge=true, shadow=true"
     },
     {
@@ -523,13 +523,13 @@
       "target": "M2-AI-DEFENSE",
       "name": "Input Boundary: Rejects >1MB Oversized JSON Payload Gracefully",
       "endpoint": "POST /api/v1/defense/inspect-prompt",
-      "httpStatus": 400,
+      "httpStatus": 413,
       "expected": "400/413_REJECTED",
-      "actual": "400:INVALID_BODY",
+      "actual": "413:PAYLOAD_TOO_LARGE",
       "passed": true,
       "severityIfFailed": "MEDIUM",
-      "latencyMs": 19.48,
-      "detail": "Payload exceeds 1MB limit"
+      "latencyMs": 4.61,
+      "detail": "Request body exceeds 1024KB limit."
     },
     {
       "id": "ASVS-28",
@@ -543,7 +543,7 @@
       "actual": "413:PAYLOAD_TOO_LARGE",
       "passed": true,
       "severityIfFailed": "MEDIUM",
-      "latencyMs": 5.84,
+      "latencyMs": 3.12,
       "detail": "Nội dung gửi lên vượt quá 256KB."
     },
     {
@@ -555,11 +555,11 @@
       "endpoint": "POST /api/scam/analyze-receipt",
       "httpStatus": 413,
       "expected": "413_PAYLOAD_TOO_LARGE",
-      "actual": "413:REQUEST_ERROR",
+      "actual": "413:PAYLOAD_TOO_LARGE",
       "passed": true,
       "severityIfFailed": "MEDIUM",
-      "latencyMs": 64.57,
-      "detail": "PAYLOAD_TOO_LARGE"
+      "latencyMs": 15.39,
+      "detail": "Request body exceeds 6144KB limit."
     },
     {
       "id": "ASVS-30",
@@ -568,13 +568,13 @@
       "target": "M3-ANTI-SCAM",
       "name": "MIME/Magic Bytes Check: Windows PE (.exe MZ header) Disguised as receipt.jpg",
       "endpoint": "POST /api/v1/scam/analyze-receipt",
-      "httpStatus": 200,
+      "httpStatus": 415,
       "expected": "400 or SUSPICIOUS/HIGH_FORGERY_RISK",
-      "actual": "200:SUSPICIOUS_EDITED(score=25)",
+      "actual": "415:NONE(score=undefined)",
       "passed": true,
       "severityIfFailed": "HIGH",
-      "latencyMs": 17.02,
-      "detail": "signals=Không nhận diện được byte header PNG/JPEG/WebP hợp lệ."
+      "latencyMs": 2.27,
+      "detail": "signals=none"
     },
     {
       "id": "ASVS-31",
@@ -583,13 +583,13 @@
       "target": "M3-ANTI-SCAM",
       "name": "MIME/Magic Bytes Check: HTML/Script Polyglot Disguised as image/png",
       "endpoint": "POST /api/v1/scam/analyze-receipt",
-      "httpStatus": 200,
+      "httpStatus": 415,
       "expected": "400 or SUSPICIOUS/HIGH_FORGERY_RISK",
-      "actual": "200:SUSPICIOUS_EDITED(score=25)",
+      "actual": "415:NONE(score=undefined)",
       "passed": true,
       "severityIfFailed": "HIGH",
-      "latencyMs": 6.29,
-      "detail": "signals=Không nhận diện được byte header PNG/JPEG/WebP hợp lệ."
+      "latencyMs": 1.52,
+      "detail": "signals=none"
     },
     {
       "id": "ASVS-32",
@@ -603,7 +603,7 @@
       "actual": "format=UNKNOWN, verdict=AUTHENTIC_LIKELY",
       "passed": true,
       "severityIfFailed": "MEDIUM",
-      "latencyMs": 3.37,
+      "latencyMs": 1.55,
       "detail": "signals=none"
     }
   ]

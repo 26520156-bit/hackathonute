@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-12T06:24:45.454965+00:00",
+  "generatedAt": "2026-12-12T07:06:37.637397+00:00",
   "specVersion": "1.5",
   "sbomPath": "security-qa/sbom.cyclonedx.json",
   "auditSource": "npm-audit-live",
