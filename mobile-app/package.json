@@ -1,0 +1,24 @@
+{
+  "name": "trustshield-mobile-native-kit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Native Android (.apk/.aab) & iOS (.ipa) packaging kit for TrustShield AI Super-App using Capacitor 6 & Bubblewrap TWA",
+  "scripts": {
+    "cap:sync": "npx cap sync",
+    "cap:android": "npx cap open android",
+    "cap:ios": "npx cap open ios",
+    "twa:init": "npx @bubblewrap/cli init --manifest=https://hackathonute.vercel.app/manifest.webmanifest",
+    "twa:build": "npx @bubblewrap/cli build"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.1.0",
+    "@capacitor/app": "^6.0.1",
+    "@capacitor/status-bar": "^6.0.1",
+    "@capacitor/splash-screen": "^6.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.0",
+    "@capacitor/android": "^6.1.0",
+    "@capacitor/ios": "^6.1.0"
+  }
+}

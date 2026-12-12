@@ -1,9 +1,19 @@
-const CACHE_NAME = "ai-defense-shield-2026-v8";
+const CACHE_NAME = "trustshield-pwa-2026-v10";
+const OFFLINE_URL = "/offline.html";
+
 const APP_SHELL = [
   "/",
   "/index.html",
+  "/landing.html",
+  "/offline.html",
   "/styles.css",
+  "/manifest.webmanifest",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+  "/icons/icon-maskable-512.png",
+  "/icons/apple-touch-icon-180.png",
   "/ui-shell.js",
+  "/mobile-install.js",
   "/app.js",
   "/ela-xray.js",
   "/graph-visualizer.js",
@@ -21,38 +31,100 @@ const APP_SHELL = [
   "/crypto-visual-lab.js",
   "/omega-citizen-ui.js",
   "/i18n-engine.js",
-  "/manifest.webmanifest",
+  "/motion-polish.js",
+  "/unified-apps.js",
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).catch(() => undefined),
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => Promise.allSettled(APP_SHELL.map((url) => cache.add(url))))
+      .catch(() => undefined),
   );
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))),
-    ),
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))),
   );
   self.clients.claim();
 });
 
 self.addEventListener("fetch", (event) => {
-  const url = new URL(event.request.url);
-  // Never cache API calls, webhooks, or SSE streams
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/v1/") || event.request.method !== "GET") {
+  const req = event.request;
+  if (req.method !== "GET") return;
+
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+
+  // Network-First & NEVER cache sensitive APIs, webhooks, SSE streams, or auth endpoints
+  if (
+    url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/v1/") ||
+    url.pathname.startsWith("/webhook/") ||
+    req.headers.get("accept")?.includes("text/event-stream")
+  ) {
+    event.respondWith(
+      fetch(req).catch(
+        () =>
+          new Response(
+            JSON.stringify({
+              success: false,
+              offline: true,
+              error: {
+                code: "OFFLINE_NETWORK",
+                message: "Thiết bị đang ngoại tuyến. Hãy kiểm tra kết nối mạng hoặc mở danh bạ khẩn cấp offline.",
+              },
+            }),
+            { status: 503, headers: { "content-type": "application/json; charset=utf-8" } },
+          ),
+      ),
+    );
     return;
   }
+
+  // Page navigations: Network-First -> cached page -> offline.html emergency hotline sheet
+  if (req.mode === "navigate") {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => undefined);
+          }
+          return res;
+        })
+        .catch(async () => {
+          const cached = await caches.match(req);
+          if (cached) return cached;
+          const offline = await caches.match(OFFLINE_URL);
+          if (offline) return offline;
+          return new Response("Đang mất kết nối mạng. Vui lòng thử lại.", {
+            status: 503,
+            headers: { "content-type": "text/plain; charset=utf-8" },
+          });
+        }),
+    );
+    return;
+  }
+
+  // Static App Shell (CSS, JS, fonts, icons): Stale-While-Revalidate for instant mobile boot
   event.respondWith(
-    fetch(event.request)
-      .then((res) => {
-        const clone = res.clone();
-        caches.open(CACHE_NAME).then((c) => c.put(event.request, clone)).catch(() => undefined);
-        return res;
-      })
-      .catch(() => caches.match(event.request)),
+    caches.match(req).then((cached) => {
+      const networkFetch = fetch(req)
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => undefined);
+          }
+          return res;
+        })
+        .catch(() => cached);
+      return cached || networkFetch;
+    }),
   );
 });

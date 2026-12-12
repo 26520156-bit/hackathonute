@@ -1,0 +1,64 @@
+{
+  "packageId": "vn.trustshield.ai.app",
+  "host": "hackathonute.vercel.app",
+  "name": "TrustShield AI — Chống Lừa Đảo & AI Defense",
+  "launcherName": "TrustShield",
+  "display": "standalone",
+  "themeColor": "#0F172A",
+  "themeColorDark": "#0A0B0E",
+  "navigationColor": "#FAFAF8",
+  "navigationColorDark": "#0A0B0E",
+  "navigationDividerColor": "#E6E4DF",
+  "navigationDividerColorDark": "#242834",
+  "backgroundColor": "#FAFAF8",
+  "enableNotifications": true,
+  "startUrl": "/?source=twa",
+  "iconUrl": "https://hackathonute.vercel.app/icons/icon-512.png",
+  "maskableIconUrl": "https://hackathonute.vercel.app/icons/icon-maskable-512.png",
+  "monochromeIconUrl": "https://hackathonute.vercel.app/icons/icon-192.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "trustshield-release"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [
+    {
+      "name": "Quét Tin Nhắn",
+      "shortName": "Quét Tin",
+      "url": "https://hackathonute.vercel.app/?source=twa#message",
+      "chosenIconUrl": "https://hackathonute.vercel.app/icons/icon-192.png"
+    },
+    {
+      "name": "Trợ Lý AI",
+      "shortName": "Trợ Lý AI",
+      "url": "https://hackathonute.vercel.app/?source=twa#app-assistant",
+      "chosenIconUrl": "https://hackathonute.vercel.app/icons/icon-192.png"
+    },
+    {
+      "name": "Ghi Âm Cuộc Gọi",
+      "shortName": "Cuộc Gọi",
+      "url": "https://hackathonute.vercel.app/?source=twa#app-voice-job",
+      "chosenIconUrl": "https://hackathonute.vercel.app/icons/icon-192.png"
+    },
+    {
+      "name": "Màn Hình & PIN",
+      "shortName": "Bảo Vệ",
+      "url": "https://hackathonute.vercel.app/?source=twa#app-guardian",
+      "chosenIconUrl": "https://hackathonute.vercel.app/icons/icon-192.png"
+    }
+  ],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://hackathonute.vercel.app/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {
+    "locationDelegation": { "enabled": false },
+    "playBilling": { "enabled": false }
+  },
+  "alphaDependencies": { "enabled": false },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "orientation": "default",
+  "fingerprints": []
+}
