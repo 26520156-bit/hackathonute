@@ -97,6 +97,7 @@ Viết hoa chữ đầu câu. Không in hoa toàn bộ, không giãn chữ.
 - **Lỗi.** Nói chuyện gì xảy ra và cách sửa, hiện ở góc màn hình.
 - **Kết quả.** Thứ tự cố định: câu trả lời, việc cần làm, vì sao, chi tiết kỹ thuật.
 - **Chi tiết kỹ thuật.** Đóng sẵn. Chứa dịch vụ đã trả lời, độ trễ, mã băm và JSON gốc cho Ban Giám khảo.
+- **Khóa AI.** Một nút `#btnOpenAiKeyHub`, nhập một lần dùng cho mọi tính năng. Có khóa thì hiện chấm xanh và tên hãng. Lưu và đồng bộ ở `public/ai-key-sync.js`, app con giữ bản chép, sửa xong chạy `build:detector`. Không đưa khóa vào localStorage, log hay địa chỉ.
 - **Khiên nhập liệu.** Mặc định tắt. Hỏi ALLOW hoặc DENY, nút an toàn đứng trước, chỉ hiện bản đã che. Không xác thực được thì giữ lại, không cho qua.
 - **Biểu đồ.** Màu nguy hiểm cho phần cần chú ý, còn lại dùng các nấc trung tính.
 

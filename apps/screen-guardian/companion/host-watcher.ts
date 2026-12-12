@@ -1,7 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createInterface } from "node:readline";
-import { SENSITIVE_LABEL_VI, detectSensitive, maskSensitive, redactPiiForLlm } from "@hackathon/security-core";
+import { SENSITIVE_LABEL_VI, detectSensitive, foldVietnamese, maskSensitive, redactPiiForLlm } from "@hackathon/security-core";
 
 /**
  * Theo dõi cửa sổ đang mở và clipboard trên chính máy này, sau khi chủ máy gõ ALLOW.
@@ -16,7 +16,7 @@ export interface HostSample {
 }
 
 export interface HostAlert {
-  category: "CLIPBOARD_PII_COPIED" | "PASTE_RISK_WINDOW";
+  category: "CLIPBOARD_PII_COPIED" | "PASTE_RISK_WINDOW" | "SENSITIVE_LOGIN_WINDOW" | "REMOTE_CONTROL_DURING_LOGIN";
   windowTitle: string;
   clipboardSample: string;
   detectedTypes: string[];
@@ -24,17 +24,35 @@ export interface HostAlert {
 
 const safeText = (text: string) => redactPiiForLlm(maskSensitive(text)).sanitizedText.slice(0, 160);
 
+const LOGIN_WINDOW = /vneid|dinh danh|dich vu cong|bo cong an|(?:dang nhap|login|sign in|xac thuc|smart ?otp).*(?:bank|ngan hang|vietcom|techcom|vietin|bidv|agri|mb|acb|tpb|momo|the)|(?:bank|ngan hang|vietcom|techcom|vietin|bidv|agri|momo).*(?:dang nhap|login|sign in|xac thuc|digibank|ibanking)/;
+const REMOTE_APP = /ultraviewer|teamviewer|anydesk|rustdesk|chrome remote desktop|quick assist|supremo/;
+const REMOTE_WINDOW_MS = 15 * 60_000;
+
 /**
- * Báo hai lúc: khi vừa sao chép thông tin nhạy cảm, và khi chuyển sang cửa sổ khác mà clipboard vẫn còn nó.
- * Mỗi cặp (nội dung, cửa sổ) chỉ báo một lần, nên để yên thì không bị nhắc liên tục.
+ * Báo bốn lúc: vừa sao chép thông tin nhạy cảm; chuyển sang cửa sổ khác mà clipboard vẫn còn nó;
+ * mở trang đăng nhập định danh hoặc ngân hàng; và mở trang đó trong lúc phần mềm điều khiển từ xa vừa chạy.
+ * Mỗi trường hợp báo một lần cho mỗi cửa sổ, nên để yên thì không bị nhắc liên tục.
  */
-export function createHostWatcher(onAlert: (alert: HostAlert) => void): (sample: HostSample) => void {
+export function createHostWatcher(onAlert: (alert: HostAlert) => void): (sample: HostSample, now?: number) => void {
   let clipHash = "";
   let summary: { types: string[]; masked: string } | null = null;
   let warnedWindows = new Set<string>();
+  const seenLogins = new Set<string>();
+  let remoteApp = { name: "", at: 0 };
 
-  return ({ windowTitle, clipboard }) => {
+  return ({ windowTitle, clipboard }, now = Date.now()) => {
     const title = safeText(windowTitle || "(không rõ cửa sổ)");
+    const folded = foldVietnamese(windowTitle);
+    const remote = REMOTE_APP.exec(folded)?.[0];
+    if (remote) remoteApp = { name: remote, at: now };
+    else if (LOGIN_WINDOW.test(folded)) {
+      const underControl = remoteApp.at > 0 && now - remoteApp.at < REMOTE_WINDOW_MS;
+      const id = `${underControl}:${title}`;
+      if (!seenLogins.has(id)) {
+        seenLogins.add(id);
+        onAlert({ category: underControl ? "REMOTE_CONTROL_DURING_LOGIN" : "SENSITIVE_LOGIN_WINDOW", windowTitle: title, clipboardSample: underControl ? `Phần mềm điều khiển từ xa: ${remoteApp.name}` : "", detectedTypes: [] });
+      }
+    }
     const hash = createHash("sha256").update(clipboard).digest("hex");
     if (hash !== clipHash) {
       clipHash = hash;

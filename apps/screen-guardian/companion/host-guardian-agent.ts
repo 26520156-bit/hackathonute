@@ -153,8 +153,13 @@ async function runHostCompanionAgent(): Promise<void> {
 
   let sampler: HostSampler | null = null;
   const watch = createHostWatcher((alert) => {
-    const what = alert.category === "CLIPBOARD_PII_COPIED" ? "Vừa sao chép" : "Sắp dán sang cửa sổ khác";
-    console.log(`\n[CẢNH BÁO] ${what}: ${alert.clipboardSample}\n           Cửa sổ: ${alert.windowTitle}\n           Chỉ dán vào trang bạn tự gõ địa chỉ. Xong việc thì sao chép thứ khác để xóa clipboard.\n`);
+    const [what, advice] = {
+      CLIPBOARD_PII_COPIED: [`Vừa sao chép: ${alert.clipboardSample}`, "Chỉ dán vào trang bạn tự gõ địa chỉ. Xong việc thì sao chép thứ khác để xóa clipboard."],
+      PASTE_RISK_WINDOW: [`Sắp dán sang cửa sổ khác: ${alert.clipboardSample}`, "Chỉ dán vào trang bạn tự gõ địa chỉ."],
+      SENSITIVE_LOGIN_WINDOW: ["Đang mở trang đăng nhập định danh hoặc ngân hàng", "Kiểm tra thanh địa chỉ. Không nhập theo lời người lạ gọi điện."],
+      REMOTE_CONTROL_DURING_LOGIN: [`DỪNG LẠI. ${alert.clipboardSample} vừa chạy mà bạn đang mở trang đăng nhập`, "Tắt phần mềm điều khiển từ xa trước khi nhập bất cứ gì."],
+    }[alert.category];
+    console.log(`\n[CẢNH BÁO] ${what}\n           Cửa sổ: ${alert.windowTitle}\n           ${advice}\n`);
     void sendTelemetry(alert).catch(() => console.error("[MẤT KẾT NỐI] Cảnh báo chỉ hiện tại máy này."));
   });
   sampler = await startHostSampler(watch, () => console.error("[CẢNH BÁO] Không đọc được cửa sổ và clipboard nữa. Chạy lại agent để tiếp tục giám sát."));

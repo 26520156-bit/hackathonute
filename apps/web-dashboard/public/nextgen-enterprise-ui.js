@@ -125,10 +125,10 @@
     const bad = d.totalFindings > 0;
     ui.verdict(
       "codeSastBanner",
-      bad ? "danger" : "safe",
-      bad ? `Có ${d.totalFindings} lỗi bảo mật. Sửa xong mới nên dùng đoạn mã này.` : "Không thấy lỗi trong các nhóm đã kiểm tra.",
+      bad ? "danger" : d.verdict === "WARN" ? "warn" : "safe",
+      `${bad ? `Có ${d.totalFindings} lỗi bảo mật. Sửa xong mới nên dùng đoạn mã này.` : "Không thấy lỗi trong các nhóm đã kiểm tra."}${d.aiReviewVi ? ` AI nhận xét: ${d.aiReviewVi}` : ""}`,
       `Điểm rủi ro ${d.riskScore}/100`,
-      bad ? "Đừng dùng đoạn mã này" : "Chưa thấy lỗi",
+      bad ? "Đừng dùng đoạn mã này" : d.verdict === "WARN" ? "Cần xem lại" : "Chưa thấy lỗi",
     );
 
     const findingsByLine = new Map();

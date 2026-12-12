@@ -3,13 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>VN AI Shield v3.1</title>
+    <title>VN AI Shield v3.2</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body class="popup-body">
     <header class="popup-header">
       <div>
-        <h1>🛡️ VN AI Shield v3.1</h1>
+        <h1>🛡️ VN AI Shield v3.2</h1>
         <p class="subtitle">Anti-Scam (:4002) &amp; AI PII Guard (:4001)</p>
       </div>
       <span id="engine-status" class="pill pill-neutral">Đang kiểm tra...</span>
@@ -22,6 +22,7 @@
         <button id="btn-pii-allow" type="button" aria-pressed="false">Cho phép (ALLOW)</button>
         <button id="btn-pii-deny" type="button" aria-pressed="true">Từ chối (DENY)</button>
       </div>
+      <label class="strict-row"><input id="chk-pii-strict" type="checkbox" checked /> Nhắc cả khi nhập định danh, mật khẩu, thẻ trên trang chính thức</label>
       <p id="pii-consent-state" class="hint-text" role="status">Đang tắt.</p>
       <button id="btn-pii-clear-trusted" type="button" class="btn-secondary" hidden></button>
     </section>

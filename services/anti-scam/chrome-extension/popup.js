@@ -27,20 +27,24 @@ function setStatusPill(online) {
 const piiAllowEl = document.getElementById("btn-pii-allow");
 const piiDenyEl = document.getElementById("btn-pii-deny");
 const piiStateEl = document.getElementById("pii-consent-state");
+const piiStrictEl = document.getElementById("chk-pii-strict");
 const piiTrustedEl = document.getElementById("btn-pii-clear-trusted");
 
 function renderPiiConsent() {
-  chrome.storage.local.get({ piiShield: "DENY", piiTrustedHosts: [] }, ({ piiShield, piiTrustedHosts }) => {
+  chrome.storage.local.get({ piiShield: "DENY", piiTrustedHosts: [], piiStrictForms: true }, ({ piiShield, piiTrustedHosts, piiStrictForms }) => {
     const on = piiShield === "ALLOW";
     piiAllowEl.setAttribute("aria-pressed", String(on));
     piiDenyEl.setAttribute("aria-pressed", String(!on));
-    piiStateEl.textContent = on ? "Đang canh trên mọi trang, trừ trang ngân hàng và cơ quan nhà nước đã xác thực." : "Đang tắt. Tiện ích không xem ô nhập nào.";
+    piiStateEl.textContent = on ? "Đang canh trên mọi trang. Trang lạ thì giữ nút gửi lại để hỏi." : "Đang tắt. Tiện ích không xem ô nhập nào.";
+    piiStrictEl.checked = piiStrictForms;
+    piiStrictEl.disabled = !on;
     piiTrustedEl.hidden = piiTrustedHosts.length === 0;
     piiTrustedEl.textContent = `Hỏi lại ở ${piiTrustedHosts.length} trang đã bỏ qua`;
   });
 }
 piiAllowEl.addEventListener("click", () => chrome.storage.local.set({ piiShield: "ALLOW" }, renderPiiConsent));
 piiDenyEl.addEventListener("click", () => chrome.storage.local.set({ piiShield: "DENY" }, renderPiiConsent));
+piiStrictEl.addEventListener("change", () => chrome.storage.local.set({ piiStrictForms: piiStrictEl.checked }, renderPiiConsent));
 piiTrustedEl.addEventListener("click", () => chrome.storage.local.set({ piiTrustedHosts: [] }, renderPiiConsent));
 renderPiiConsent();
 

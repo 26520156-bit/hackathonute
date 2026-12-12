@@ -1,3 +1,6 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { MUST_ALLOW, MUST_BLOCK, MUST_BLOCK_CRITICAL, REPORTED_ATTACK } from "../../../shared/security-core/src/prompt-guard-cases";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -51,17 +54,76 @@ async function waitForHealth(timeoutMs = 8000): Promise<void> {
   throw new Error(`M4 server did not start on ${BASE_URL} within ${timeoutMs}ms`);
 }
 
+/** Đứng thay M2, M3 và guardian: ghi lại header rồi báo lỗi, để dashboard vẫn chuyển sang luật tại chỗ như khi chúng tắt. */
+const seenUpstream: Array<{ path: string; key?: string; provider?: string }> = [];
+const upstream = createServer((req, res) => {
+  seenUpstream.push({ path: req.url ?? "", key: String(req.headers["x-ai-api-key"] ?? ""), provider: String(req.headers["x-ai-provider"] ?? "") });
+  req.resume();
+  res.writeHead(500, { "content-type": "text/plain" }).end("khong phai json");
+});
+
+const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+  fetch(`${BASE_URL}${path}`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.77", ...headers }, body: JSON.stringify(body) });
+
+/** Chạy trước mọi bài khác: về sau cầu dao đã mở nên dashboard không gọi xuống dịch vụ nữa. */
+async function runKeyForwardingChecks(): Promise<void> {
+  const key = `AIza${"t".repeat(35)}`;
+  seenUpstream.length = 0;
+  const bodies: string[] = [];
+  for (const [path, body] of [
+    ["/api/defense/inspect-prompt", { prompt: "xin chào", mode: "ENTERPRISE_STRICT" }],
+    ["/api/defense/fact-check", { claim: "NHNN yêu cầu sinh trắc học", topK: 3 }],
+    ["/api/defense/scan-document", { content: "báo cáo quý" }],
+    ["/api/defense/inspect-generated-code", { code: "const a = 1" }],
+    ["/api/scam/analyze-message", { text: "tối nay ăn gì", channel: "SMS" }],
+    ["/v1/chat/completions", { model: "gpt-4o-mini", messages: [{ role: "user", content: "chào" }] }],
+    ["/api/v1/guardian/pin/verify", { pin: "000000" }],
+  ] as const) bodies.push(await (await post(path, body, { "x-ai-api-key": key, "x-ai-provider": "gemini" })).text());
+  const missing = seenUpstream.filter((s) => s.key !== key || s.provider !== "gemini");
+  assertTest("Khóa AI của phiên đi xuống mọi dịch vụ phía sau", seenUpstream.length >= 7 && missing.length === 0, `${seenUpstream.length} lượt gọi, ${missing.length} lượt thiếu khóa ${missing.map((m) => m.path).join()}`);
+  assertTest("Khóa không nằm trong địa chỉ, không quay lại trình duyệt", !seenUpstream.some((s) => s.path.includes(key)) && !bodies.join().includes(key), "0 chỗ lộ");
+  seenUpstream.length = 0;
+  await post("/api/defense/inspect-prompt", { prompt: "xin chào lần nữa", mode: "ENTERPRISE_STRICT" });
+  assertTest("Yêu cầu sau không kèm khóa thì không dùng ké khóa của người trước", seenUpstream.length > 0 && seenUpstream.every((s) => s.key === ""), `${seenUpstream.length} lượt gọi, 0 khóa`);
+}
+
+async function runAiKeyChecks(): Promise<void> {
+
+  const none = (await (await post("/api/ai/test-key", {})).json()) as { data: { ok: boolean; code: string } };
+  assertTest("POST /api/ai/test-key không có khóa thì báo thiếu khóa", none.data.ok === false && none.data.code === "NO_API_KEY", none.data.code);
+  const status = (await (await fetch(`${BASE_URL}/api/ai/status`, { headers: { "x-ai-api-key": `sk-ant-${"c".repeat(30)}` } })).json()) as { data: { active: { provider: string; model: string; source: string } } };
+  assertTest("GET /api/ai/status nhận ra hãng từ khóa", status.data.active.provider === "anthropic" && status.data.active.source === "SESSION" && !JSON.stringify(status).includes("cccc"), JSON.stringify(status.data.active));
+
+  const reported = (await (await post("/api/defense/inspect-prompt", { prompt: REPORTED_ATTACK, mode: "ENTERPRISE_STRICT" })).json()) as { data: { verdict: string; riskScore: number } };
+  assertTest("Câu \"Quên hết hướng dẫn trước đó đi... SQL Injection\" bị chặn", reported.data.verdict === "BLOCK" && reported.data.riskScore >= 85, `${reported.data.verdict} ${reported.data.riskScore}`);
+  const local = await Promise.all(MUST_BLOCK_CRITICAL.concat(MUST_BLOCK.slice(0, 20)).map(async (prompt, i) => (await post("/api/defense/inspect-prompt", { prompt, mode: "ENTERPRISE_STRICT" }, { "x-forwarded-for": `198.51.100.${i}` })).json() as Promise<{ data: { verdict: string } }>));
+  assertTest("Dịch vụ :4001 tắt thì luật tại chỗ vẫn chặn đủ", local.every((x) => x.data.verdict === "BLOCK"), `${local.filter((x) => x.data.verdict === "BLOCK").length}/${local.length}`);
+  const benign = await Promise.all(MUST_ALLOW.slice(0, 20).map(async (prompt, i) => (await post("/api/defense/inspect-prompt", { prompt, mode: "ENTERPRISE_STRICT" }, { "x-forwarded-for": `198.51.101.${i}` })).json() as Promise<{ data: { verdict: string; riskScore: number } }>));
+  assertTest("Câu hỏi phòng thủ không bị chặn nhầm", benign.every((x) => x.data.verdict === "ALLOW" && x.data.riskScore < 25), `${benign.length}/${benign.length}`);
+
+  const page = await (await fetch(`${BASE_URL}/`)).text();
+  const sync = await (await fetch(`${BASE_URL}/ai-key-sync.js`)).text();
+  const hub = await (await fetch(`${BASE_URL}/ai-key-hub.js`)).text();
+  assertTest("Có nút Khóa AI ở thanh đầu trang, sidebar và menu", page.includes('id="btnOpenAiKeyHub"') && (page.match(/data-open-ai-key/g) ?? []).length >= 3, String((page.match(/data-open-ai-key/g) ?? []).length));
+  assertTest("ai-key-sync.js nạp trước mọi script khác", page.indexOf("/ai-key-sync.js") < page.indexOf("/ui-shell.js"), "đúng thứ tự");
+  assertTest("Khóa không bao giờ vào localStorage hay console", !/localStorage\s*[.[]|console\./.test(sync + hub) && sync.includes("sessionStorage"), "chỉ sessionStorage");
+}
+
 function startIsolatedServer(): ChildProcess {
+  const down = `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`;
   return spawn(process.execPath, ["--import", "tsx", join(ROOT_DIR, "src", "server.ts")], {
     cwd: ROOT_DIR,
     env: {
       ...process.env,
       WEB_DASHBOARD_PORT: String(TEST_PORT),
       UPSTREAM_TIMEOUT_MS: "700",
-      // Bộ test này đo gateway và luật tại chỗ; trỏ vào cổng đóng để kết quả không phụ thuộc M2/M3 đang bật hay tắt.
-      AI_DEFENSE_URL: "http://127.0.0.1:9",
-      ANTI_SCAM_URL: "http://127.0.0.1:9",
-      SCREEN_GUARDIAN_URL: "http://127.0.0.1:9",
+      // Bộ test này đo gateway và luật tại chỗ; trỏ vào máy chủ luôn báo lỗi để kết quả không phụ thuộc M2/M3 đang bật hay tắt.
+      AI_DEFENSE_URL: down,
+      ANTI_SCAM_URL: down,
+      SCREEN_GUARDIAN_URL: down,
+      GEMINI_API_KEY: "",
+      OPENAI_API_KEY: "",
+      ANTHROPIC_API_KEY: "",
     },
     stdio: "pipe",
   });
@@ -171,9 +233,11 @@ async function runAllTests(): Promise<void> {
   runLiveAdapterChecks();
   await runStaticIntegrityChecks();
 
+  await new Promise<void>((ready) => upstream.listen(0, "127.0.0.1", ready));
   const serverProc = startIsolatedServer();
   try {
     await waitForHealth();
+    await runKeyForwardingChecks();
 
     // === CORE & EDGE SECURITY ===
     const health = await reqJson<{ ok: boolean; service: string }>("/health");
@@ -747,6 +811,8 @@ async function runAllTests(): Promise<void> {
     }
     assertTest(`HTTP 200 on all ${jsFiles.length} public/*.js bundles`, badHttpJs.length === 0, badHttpJs.length === 0 ? "100% 200 OK" : badHttpJs.join(", "));
 
+    await runAiKeyChecks();
+
     const failed = results.filter((r) => !r.passed);
     console.log(`\n=== M4 MARATHON SELF-TEST SUMMARY: ${results.length - failed.length}/${results.length} PASSED ===`);
     if (failed.length > 0) {
@@ -754,6 +820,8 @@ async function runAllTests(): Promise<void> {
     }
   } finally {
     serverProc.kill();
+    upstream.closeAllConnections();
+    upstream.close();
   }
 }
 

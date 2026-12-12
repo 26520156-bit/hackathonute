@@ -776,7 +776,10 @@ export class ConsentAndDeviceGuard {
     let severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL" = "LOW";
     let adviceVi = "Host Companion Agent đang giám sát trạng thái thiết bị bình thường.";
 
-    if (suspiciousUrl || (detectedTypes.length > 0 && suspiciousLogin)) {
+    if (category === "REMOTE_CONTROL_DURING_LOGIN") {
+      severity = "CRITICAL";
+      adviceVi = "Dừng lại. Phần mềm điều khiển từ xa đang chạy trong lúc mở trang đăng nhập. Tắt nó trước khi nhập bất cứ gì.";
+    } else if (suspiciousUrl || (detectedTypes.length > 0 && suspiciousLogin)) {
       severity = "CRITICAL";
       adviceVi =
         "Dừng lại — Phát hiện dữ liệu cá nhân (PII) trên clipboard hoặc cửa sổ đăng nhập khả nghi. Kiểm tra lại cửa sổ trước khi dán thông tin.";

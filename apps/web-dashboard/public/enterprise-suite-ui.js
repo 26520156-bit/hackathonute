@@ -141,9 +141,9 @@
       tone,
       d.totalFindings
         ? `Tài liệu có ${d.totalFindings} chỗ lộ thông tin, thuộc ${d.classesHit.length} loại. Đừng gửi bản gốc.`
-        : "Không thấy thông tin nhạy cảm.",
+        : d.aiReviewVi || "Không thấy thông tin nhạy cảm.",
       `Điểm rủi ro ${d.riskScore}/100`,
-      d.totalFindings ? "Cần che trước khi gửi" : "Gửi được",
+      d.totalFindings ? "Cần che trước khi gửi" : tone === "warn" ? "Cần xem lại" : "Gửi được",
     );
 
     // Dịch vụ không trả giá trị gốc, nên tô đúng những cụm đã biến mất khỏi bản sạch.

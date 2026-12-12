@@ -259,7 +259,18 @@ async function run(): Promise<void> {
   check(alerts.length === 1, "Agent: để yên thì không nhắc lại");
   watch({ windowTitle: "Đăng nhập vietcombamk 0912345678 - Chrome", clipboard: "CCCD 079203001234, hộ chiếu C0123456" });
   watch({ windowTitle: "Đăng nhập vietcombamk 0912345678 - Chrome", clipboard: "CCCD 079203001234, hộ chiếu C0123456" });
-  check(alerts.length === 2 && alerts[1]?.category === "PASTE_RISK_WINDOW", "Agent: báo một lần khi chuyển sang cửa sổ khác mà clipboard còn CCCD");
+  check(alerts.filter((a) => a.category === "PASTE_RISK_WINDOW").length === 1, "Agent: báo một lần khi chuyển sang cửa sổ khác mà clipboard còn CCCD", JSON.stringify(alerts));
+  const windows: string[] = [];
+  const watchWindows = createHostWatcher((a) => windows.push(a.category));
+  watchWindows({ windowTitle: "Báo VnExpress - Chrome", clipboard: "" }, 1_000);
+  watchWindows({ windowTitle: "VNeID - Đăng nhập - Chrome", clipboard: "" }, 2_000);
+  watchWindows({ windowTitle: "VNeID - Đăng nhập - Chrome", clipboard: "" }, 3_000);
+  check(windows.join() === "SENSITIVE_LOGIN_WINDOW", "Agent: mở VNeID thì nhắc một lần, đọc báo thì không", windows.join());
+  watchWindows({ windowTitle: "UltraViewer 6.6", clipboard: "" }, 4_000);
+  watchWindows({ windowTitle: "VNeID - Đăng nhập - Chrome", clipboard: "" }, 5_000);
+  check(windows.at(-1) === "REMOTE_CONTROL_DURING_LOGIN" && windows.length === 2, "Agent: UltraViewer vừa chạy mà mở VNeID thì báo nguy hiểm", windows.join());
+  watchWindows({ windowTitle: "Vietcombank Digibank - Đăng nhập", clipboard: "" }, 4_000 + 16 * 60_000);
+  check(windows.at(-1) === "SENSITIVE_LOGIN_WINDOW", "Agent: điều khiển từ xa đã tắt hơn 15 phút thì trở lại mức nhắc thường", windows.join());
   check(!/203001234|0123456|912345678/.test(JSON.stringify(alerts)), "Agent: không có giá trị gốc trong cảnh báo, kể cả ở tên cửa sổ", JSON.stringify(alerts));
   if (process.platform === "win32") {
     const sample = await new Promise<unknown>((resolve) => {

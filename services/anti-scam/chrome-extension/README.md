@@ -8,8 +8,8 @@ Tiện ích trình duyệt thực tế cài trực tiếp trên **Google Chrome 
 3. Chọn **Load unpacked** và chọn thư mục: `services/anti-scam/chrome-extension/`.
 4. Mở trực tiếp file `test-phishing-page.html` trên Chrome để trình diễn ngay cả 3 tính năng sống!
 
-## Canh ô nhập thông tin cá nhân (v3.1)
-Mặc định tắt. Mở popup, bấm **Cho phép (ALLOW)** thì tiện ích mới xem các ô bạn gõ và dán. Thấy CCCD, hộ chiếu, số điện thoại, thẻ ngân hàng, OTP hoặc mật khẩu ở trang chưa xác thực, nó giữ nút gửi lại và hỏi bạn. Nội dung không rời khỏi trình duyệt. Bấm **Từ chối (DENY)** để tắt ngay.
+## Canh ô nhập thông tin cá nhân (v3.2)
+Mặc định tắt. Mở popup, bấm **Cho phép (ALLOW)** thì tiện ích mới xem các ô bạn gõ và dán. Thấy CCCD, hộ chiếu, số điện thoại, thẻ ngân hàng, OTP hoặc mật khẩu ở trang chưa xác thực, nó giữ nút gửi lại và hỏi bạn. Nội dung không rời khỏi trình duyệt. Ô hỏi số định danh, CCCD, hộ chiếu, OTP, thẻ hay mật khẩu còn có dòng nhắc ngay dưới ô, kể cả trên trang chính thức như vneid.gov.vn. Bấm **Từ chối (DENY)** để tắt ngay.
 
 `pii-detector.js` là tệp sinh tự động, xem dòng đầu của tệp để dựng lại.
 

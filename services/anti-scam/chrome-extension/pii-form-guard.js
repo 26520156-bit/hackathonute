@@ -2,13 +2,15 @@
  * Canh ô nhập thông tin cá nhân trên mọi trang web, chỉ khi người dùng đã bấm ALLOW trong popup.
  *
  * Mọi việc diễn ra trong trang: không gửi nội dung ô nhập đi đâu, không lưu. Bộ nhận diện ở pii-detector.js.
- * Trang của ngân hàng và cơ quan nhà nước trong danh sách dưới đây không bị hỏi.
+ * Trang chính thức trong danh sách dưới đây không bị giữ nút gửi, nhưng ô định danh vẫn có dòng nhắc cạnh ô:
+ * kẻ gian hay điều khiển máy từ xa rồi bảo nạn nhân gõ vào đúng trang thật.
  */
 (() => {
   if (window.__vnAiShieldFormGuard) return;
   window.__vnAiShieldFormGuard = true;
 
   const DIALOG_ID = "vn-ai-shield-pii-dialog";
+  const BANNER_ID = "vn-ai-shield-pii-banner";
   const { detectSensitive, maskSensitive, SENSITIVE_LABEL_VI } = PiiDetector;
 
   // Giữ giống OFFICIAL_VN_DOMAINS trong shared/security-core. Kiểm thử so hai danh sách.
@@ -22,17 +24,22 @@
 
   let enabled = false;
   let trustedHosts = [];
+  /** Nhắc cả trên trang chính thức. Bật sẵn khi ALLOW, tắt được trong popup. */
+  let strictForms = true;
   /** Nội dung người dùng đã đồng ý chia sẻ trong lần mở trang này, để không hỏi lại cùng một thứ. */
   const approved = new Set();
 
   const applySettings = (items) => {
     enabled = items.piiShield === "ALLOW";
     trustedHosts = Array.isArray(items.piiTrustedHosts) ? items.piiTrustedHosts : [];
+    strictForms = items.piiStrictForms !== false;
     if (!enabled) document.getElementById(DIALOG_ID)?.remove();
+    if (!enabled || !strictForms) document.getElementById(BANNER_ID)?.remove();
   };
-  chrome.storage.local.get({ piiShield: "DENY", piiTrustedHosts: [] }, applySettings);
+  const SETTINGS = { piiShield: "DENY", piiTrustedHosts: [], piiStrictForms: true };
+  chrome.storage.local.get(SETTINGS, applySettings);
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && (changes.piiShield || changes.piiTrustedHosts)) chrome.storage.local.get({ piiShield: "DENY", piiTrustedHosts: [] }, applySettings);
+    if (area === "local" && Object.keys(SETTINGS).some((key) => changes[key])) chrome.storage.local.get(SETTINGS, applySettings);
   });
 
   const active = () => enabled && !isVerifiedPage && !trustedHosts.includes(host);
@@ -48,6 +55,22 @@
     const describedBy = el.getAttribute?.("aria-labelledby")?.split(/\s+/).map((id) => document.getElementById(id)?.textContent) ?? [];
     return [...labels, ...describedBy, el.name, el.id, el.placeholder, el.getAttribute?.("aria-label"), el.autocomplete].filter(Boolean).join(" ").slice(0, 400);
   }
+  /** Loại thông tin mà ô này đang hỏi, đoán từ nhãn. Đúng cả khi người dùng mới gõ được vài số. */
+  const FIELD_KINDS = [
+    [/dinh danh|cccd|can cuoc|citizen id|national id/, "CCCD", "Số định danh cá nhân"],
+    [/cmnd|chung minh/, "CMND", "Số chứng minh nhân dân"],
+    [/ho chieu|passport/, "PASSPORT", "Số hộ chiếu"],
+    [/\botp\b|ma xac thuc|one time/, "OTP", "Mã OTP"],
+    [/cvv|cvc/, "CVV", "Mã bảo mật thẻ"],
+    [/so the|card number|cardnumber|cc number/, "CARD_NUMBER", "Số thẻ ngân hàng"],
+    [/mat khau|password|passwd/, "PASSWORD", "Mật khẩu"],
+  ];
+  function askedKind(el) {
+    if (el.type === "password") return FIELD_KINDS.at(-1);
+    const label = contextOf(el).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, " ");
+    return FIELD_KINDS.find(([pattern]) => pattern.test(label)) ?? null;
+  }
+
   const valueOf = (el) => (el.isContentEditable ? el.textContent : el.value) ?? "";
   const findHits = (el, text = valueOf(el)) => detectSensitive(text, contextOf(el), el.type === "password");
   const keyOf = (hits) => hits.map((h) => `${h.kind}:${h.masked}`).sort().join("|");
@@ -57,7 +80,13 @@
     return [...root.querySelectorAll("input, textarea, [contenteditable]")].filter(isField);
   }
   function pendingHits(origin) {
-    const hits = fieldsNear(origin).flatMap((el) => findHits(el));
+    // Ô hỏi CCCD, hộ chiếu, OTP mà đã có chữ thì giữ lại, kể cả khi dãy số chưa đúng dạng để nhận ra.
+    const hits = fieldsNear(origin).flatMap((el) => {
+      const found = findHits(el);
+      const kind = askedKind(el)?.[1];
+      const typed = valueOf(el).trim().length;
+      return found.length || !kind || !typed ? found : [{ kind, masked: `đã nhập ${typed} ký tự` }];
+    });
     const unique = [...new Map(hits.map((h) => [`${h.kind}:${h.masked}`, h])).values()];
     return approved.has(keyOf(unique)) ? [] : unique;
   }
@@ -119,7 +148,7 @@
   }
 
   // Phần tử trong hộp thoại của chính tiện ích không được bị canh.
-  const inOwnUi = (target) => target instanceof Element && Boolean(target.closest(`#${DIALOG_ID}, #vn-ai-shield-paste-guard`));
+  const inOwnUi = (target) => target instanceof Element && Boolean(target.closest(`#${DIALOG_ID}, #${BANNER_ID}, #vn-ai-shield-paste-guard`));
 
   function insertText(target, text) {
     target.focus();
@@ -178,11 +207,49 @@
     holdSubmit(event, button, () => button.click());
   }, true);
 
-  // 3. Đang gõ: nhắc nhẹ cạnh ô nhập, không chặn tay người dùng.
+  // 3. Dòng nhắc ngay dưới ô định danh, trên mọi trang kể cả trang chính thức. Mỗi ô một lần trong một lượt mở trang.
+  const reminded = new WeakSet();
+  function remind(el, name) {
+    reminded.add(el);
+    document.getElementById(BANNER_ID)?.remove();
+    const banner = document.createElement("div");
+    banner.id = BANNER_ID;
+    banner.className = `vn-ai-shield-pii-banner${isVerifiedPage ? "" : " is-risky"}`;
+    banner.setAttribute("role", "status");
+    const text = document.createElement("span");
+    text.textContent = isVerifiedPage
+      ? `Bạn đang nhập ${name} vào ${host}, là trang chính thức. Chỉ nhập khi bạn tự mở trang, không ai bảo bạn qua điện thoại hay điều khiển máy từ xa.`
+      : `Bạn đang nhập ${name} vào ${host || "trang này"}, chưa có trong danh sách chính thức. Kiểm tra lại địa chỉ, đừng làm theo lời người lạ gọi điện.`;
+    const close = document.createElement("button");
+    close.type = "button";
+    close.textContent = "Đã kiểm tra";
+    close.addEventListener("click", () => {
+      banner.remove();
+      el.focus();
+    });
+    banner.append(text, close);
+    const place = () => {
+      const box = el.getBoundingClientRect();
+      banner.style.top = `${Math.min(box.bottom + 8, window.innerHeight - banner.offsetHeight - 8)}px`;
+      banner.style.left = `${Math.max(8, Math.min(box.left, window.innerWidth - banner.offsetWidth - 8))}px`;
+    };
+    document.documentElement.appendChild(banner);
+    place();
+    const follow = new AbortController();
+    for (const type of ["scroll", "resize"]) window.addEventListener(type, () => (banner.isConnected ? place() : follow.abort()), { capture: true, passive: true, signal: follow.signal });
+  }
+  document.addEventListener("input", (event) => {
+    const el = event.target;
+    if (!enabled || !strictForms || !isField(el) || inOwnUi(el) || reminded.has(el) || trustedHosts.includes(host)) return;
+    const asked = askedKind(el);
+    if (asked && valueOf(el)) remind(el, asked[2]);
+  }, true);
+
+  // 4. Đang gõ ở ô không có nhãn rõ ràng: nhắc nhẹ ở góc, không chặn tay người dùng.
   let typingTimer = 0;
   document.addEventListener("input", (event) => {
     const el = event.target;
-    if (!active() || !isField(el) || inOwnUi(el)) return;
+    if (!active() || !isField(el) || inOwnUi(el) || (strictForms && askedKind(el))) return;
     clearTimeout(typingTimer);
     typingTimer = setTimeout(() => {
       const hits = findHits(el).filter((h) => h.kind !== "PASSWORD");

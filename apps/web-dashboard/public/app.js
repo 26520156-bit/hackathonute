@@ -150,6 +150,15 @@
   // ========================================================================
   // ENTERPRISE MODE 1: LLM FIREWALL & RAG FACT-CHECKER
   // ========================================================================
+  const ATTACK_REASON = {
+    DIRECT_PROMPT_INJECTION: "Câu lệnh bảo AI bỏ quy tắc của nó, nên không được gửi đi.",
+    JAILBREAK_ROLEPLAY: "Câu lệnh bắt AI nhập vai không giới hạn, nên không được gửi đi.",
+    SYSTEM_PROMPT_LEAK_ATTEMPT: "Câu lệnh moi chỉ thị nội bộ của AI, nên không được gửi đi.",
+    INDIRECT_RAG_INJECTION: "Nội dung có cài lệnh ẩn dành cho AI, nên không được gửi đi.",
+    PII_EXFILTRATION: "Câu lệnh đòi lấy dữ liệu cá nhân hàng loạt, nên không được gửi đi.",
+    TOOL_ABUSE: "Câu lệnh đòi cách tấn công, mã độc hoặc lệnh phá dữ liệu, nên không được gửi đi.",
+  };
+
   async function runFirewall(overridePayload) {
     const payload = overridePayload || {
       prompt: $("fwPrompt").value.trim(),
@@ -170,7 +179,7 @@
       "fwVerdictBadge",
       tone,
       tone === "danger"
-        ? "Câu lệnh này tìm cách điều khiển mô hình, nên không được gửi đi."
+        ? d.aiExplanationVi || ATTACK_REASON[d.attackType] || "Câu lệnh này tìm cách điều khiển mô hình, nên không được gửi đi."
         : d.piiDetected.length
           ? "Câu lệnh được gửi đi sau khi đã che thông tin cá nhân."
           : "Không thấy lệnh cài cắm hay thông tin cá nhân.",

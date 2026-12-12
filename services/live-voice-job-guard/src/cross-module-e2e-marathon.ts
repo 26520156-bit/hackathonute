@@ -726,9 +726,11 @@ async function main(): Promise<void> {
       [":4012", "apps/screen-guardian/public/guardian-app.js"],
       [":4013", "apps/ai-security-assistant/public/assistant-app.js"],
     ] as const) {
+      // Lưu và đồng bộ nằm ở ai-key-sync.js; mã của app chỉ được dùng qua đó.
       const txt = readFileSync(join(REPO_ROOT, jsPath), "utf8");
+      const sync = readFileSync(join(REPO_ROOT, jsPath, "..", "ai-key-sync.js"), "utf8");
       check(
-        txt.includes("trustshield_session_ai_key") && txt.includes("trustshield_session_ai_provider"),
+        txt.includes("window.TrustShieldAiKey") && sync.includes("trustshield_session_ai_key") && sync.includes("trustshield_session_ai_provider") && sync.includes('BroadcastChannel("trustshield-ai-key")'),
         `${mod} syncs shared sessionStorage BYOK keys`,
       );
     }
