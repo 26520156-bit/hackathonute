@@ -1,4 +1,4 @@
-const CACHE_NAME = "trustshield-pwa-2026-v10";
+const CACHE_NAME = "trustshield-pwa-2026-v11";
 const OFFLINE_URL = "/offline.html";
 
 const APP_SHELL = [
@@ -7,6 +7,7 @@ const APP_SHELL = [
   "/landing.html",
   "/offline.html",
   "/styles.css",
+  "/styles.css?v=11",
   "/manifest.webmanifest",
   "/icons/icon-192.png",
   "/icons/icon-512.png",

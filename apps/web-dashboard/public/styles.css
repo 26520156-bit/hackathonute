@@ -73,7 +73,24 @@
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --ux-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
   --sheen: rgba(255, 255, 255, 0.42);
-  --topbar: 60px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --topbar: calc(60px + var(--safe-top));
+}
+
+/* iPhone / iPad PWA cài ra Màn hình chính (black-translucent + viewport-fit=cover):
+   Đẩy thanh điều hướng xuống dưới hẳn thanh trạng thái, đồng hồ và Dynamic Island để chạm mượt không bị che. */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) {
+    :root {
+      --safe-top: max(env(safe-area-inset-top, 0px), 47px);
+    }
+  }
+}
+:root[data-ios-standalone="notch"] {
+  --safe-top: max(env(safe-area-inset-top, 0px), 54px);
+}
+:root[data-ios-standalone="classic"] {
+  --safe-top: max(env(safe-area-inset-top, 0px), 24px);
 }
 
 :root[data-theme="dark"] {
@@ -211,7 +228,7 @@ h1:focus, main:focus { outline: none; }
 .topbar {
   position: sticky; top: 0; z-index: 30;
   display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 12px;
-  min-height: var(--topbar); padding: 0 18px;
+  min-height: var(--topbar); padding: var(--safe-top) 18px 0;
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
@@ -665,13 +682,13 @@ td.mono { font-size: 0.875rem; white-space: nowrap; }
 
 /* Màn hình hẹp */
 @media (max-width: 1380px) {
-  .topbar { gap: 10px; padding: 0 14px; }
+  .topbar { gap: 10px; padding: var(--safe-top) 14px 0; }
   .brand-tail { display: none; }
   .mode-btn { padding: 0 13px; font-size: 0.9rem; }
   .quiet-btn { padding: 0 9px; font-size: 0.875rem; }
 }
 @media (max-width: 1180px) {
-  .topbar { grid-template-columns: auto 1fr auto; padding: 0 16px; }
+  .topbar { grid-template-columns: auto 1fr auto; padding: var(--safe-top) 16px 0; }
   .mode-switch { justify-self: center; }
   .workspace { padding: 28px 24px 56px; }
   .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -696,13 +713,13 @@ td.mono { font-size: 0.875rem; white-space: nowrap; }
   .owasp { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 900px) {
-  :root { --topbar: 106px; }
+  :root { --topbar: calc(112px + var(--safe-top)); }
   .topbar {
     grid-template-columns: auto 1fr auto;
-    grid-template-rows: 54px 48px;
+    grid-template-rows: 52px 48px;
     row-gap: 0;
     column-gap: 6px;
-    padding: 0 12px 4px;
+    padding: calc(var(--safe-top) + 6px) max(12px, env(safe-area-inset-right, 0px)) 6px max(12px, env(safe-area-inset-left, 0px));
   }
   .mode-switch { grid-row: 2; grid-column: 1 / -1; justify-self: stretch; }
   .mode-btn { flex: 1; min-height: 42px; padding: 0 12px; font-size: 0.9375rem; }
@@ -717,7 +734,7 @@ td.mono { font-size: 0.875rem; white-space: nowrap; }
   .chip { min-height: 44px; padding: 6px 12px; }
   /* Chống tự động phóng to màn hình khó chịu trên iPhone Safari */
   input:not([type="checkbox"], [type="range"], [type="file"]), select, textarea { font-size: 16px; }
-  .sidebar { z-index: 46; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  .sidebar { z-index: 46; padding-top: calc(14px + var(--safe-top)); padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
   .workspace { padding: 18px 14px calc(86px + env(safe-area-inset-bottom)); }
   .bench-in, .bench-out, .sheet, .dojo { padding: 18px 14px; }
   .row-2, .row-3, .senior-grid, .kpis-3 { grid-template-columns: minmax(0, 1fr); }
@@ -729,16 +746,16 @@ td.mono { font-size: 0.875rem; white-space: nowrap; }
   .inline-field { flex-wrap: wrap; }
   .inline-field input { width: 100%; }
   .bloom { grid-template-columns: repeat(16, minmax(0, 1fr)); }
-  .warroom { padding: 14px; }
+  .warroom { padding: calc(16px + var(--safe-top)) 14px calc(18px + env(safe-area-inset-bottom)); }
   .btn-primary { width: 100%; }
   .actions .btn-primary, .bot-form .btn-primary { width: auto; }
-  .drawer { bottom: calc(74px + env(safe-area-inset-bottom)); height: min(560px, calc(100dvh - 156px)); }
+  .drawer { bottom: calc(74px + env(safe-area-inset-bottom)); height: min(560px, calc(100dvh - 104px - var(--safe-top) - env(safe-area-inset-bottom))); }
   .toast { bottom: calc(78px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 390px) {
   .install-btn span { display: none; }
   .brand { font-size: 0.9rem; }
-  .topbar { padding: 0 8px 4px; }
+  .topbar { padding: calc(var(--safe-top) + 6px) max(8px, env(safe-area-inset-right, 0px)) 6px max(8px, env(safe-area-inset-left, 0px)); }
 }
 
 /* Nút Tải App & Hộp thoại cài đặt Android / iOS / QR Desktop */
@@ -759,7 +776,7 @@ td.mono { font-size: 0.875rem; white-space: nowrap; }
   z-index: 80;
   display: grid;
   place-items: center;
-  padding: 16px;
+  padding: calc(16px + var(--safe-top)) 16px calc(16px + env(safe-area-inset-bottom));
   background: rgb(15 23 42 / 0.56);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
@@ -897,7 +914,7 @@ td.mono { font-size: 0.875rem; white-space: nowrap; }
 }
 .embed-shell.is-loaded .embed-loading { opacity: 0; }
 @media (max-width: 900px) {
-  .embed-shell { height: calc(100dvh - 150px); min-height: 460px; border-radius: 10px; }
+  .embed-shell { height: calc(100dvh - 150px); height: calc(100dvh - 150px - var(--safe-top)); min-height: 460px; border-radius: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

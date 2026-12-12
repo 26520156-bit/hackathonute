@@ -12,6 +12,16 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
   <title>TrustShield.ai — AI Defense &amp; Anti-Scam 2026</title>
+  <script>
+    try {
+      const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const isStandalone = window.navigator.standalone === true || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+      if (isIos && isStandalone) {
+        const longEdge = Math.max(window.screen.width || 0, window.screen.height || 0);
+        document.documentElement.dataset.iosStandalone = longEdge >= 812 ? "notch" : "classic";
+      }
+    } catch {}
+  </script>
   <link
     rel="icon"
     type="image/svg+xml"
@@ -92,6 +102,21 @@
       --lede-max: 470px;
       --ux-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
       --ux-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+      --safe-top: env(safe-area-inset-top, 0px);
+    }
+
+    @supports (-webkit-touch-callout: none) {
+      @media (display-mode: standalone) {
+        :root {
+          --safe-top: max(env(safe-area-inset-top, 0px), 47px);
+        }
+      }
+    }
+    :root[data-ios-standalone="notch"] {
+      --safe-top: max(env(safe-area-inset-top, 0px), 54px);
+    }
+    :root[data-ios-standalone="classic"] {
+      --safe-top: max(env(safe-area-inset-top, 0px), 24px);
     }
 
     /* 4. Exact Reset & Base */
@@ -163,7 +188,7 @@
       display: grid;
       grid-template-columns: 1fr auto 1fr;
       align-items: center;
-      padding: var(--header-y) var(--header-x);
+      padding: calc(var(--header-y) + var(--safe-top)) var(--header-x) var(--header-y);
       gap: 20px;
       position: relative;
       z-index: 20;
@@ -759,7 +784,7 @@
         flex-direction: column;
         justify-content: center;
         gap: 14px;
-        padding: 80px 24px;
+        padding: calc(80px + var(--safe-top)) 24px 80px;
         opacity: 0;
         pointer-events: none;
         transform: translateY(-10px);
@@ -787,7 +812,7 @@
       }
 
       .video-toggle {
-        top: 68px;
+        top: calc(68px + var(--safe-top));
         right: 16px;
         bottom: auto;
       }

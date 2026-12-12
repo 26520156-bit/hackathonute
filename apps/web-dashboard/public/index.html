@@ -13,10 +13,18 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <title>AI Defense &amp; Anti-Scam 2026</title>
   <script>
-    // Đặt giao diện trước khi vẽ để không nháy sáng khi người dùng chọn tối.
-    try { if (localStorage.getItem("ui_theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch {}
+    // Đặt giao diện & vùng an toàn iPhone PWA trước khi vẽ để không nháy sáng hay đè thanh trạng thái.
+    try {
+      if (localStorage.getItem("ui_theme") === "dark") document.documentElement.dataset.theme = "dark";
+      const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const isStandalone = window.navigator.standalone === true || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+      if (isIos && isStandalone) {
+        const longEdge = Math.max(window.screen.width || 0, window.screen.height || 0);
+        document.documentElement.dataset.iosStandalone = longEdge >= 812 ? "notch" : "classic";
+      }
+    } catch {}
   </script>
-  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/styles.css?v=11" />
 </head>
 <body data-persona="CITIZEN_SHIELD">
   <!-- Một bộ biểu tượng, nét 1.5 -->

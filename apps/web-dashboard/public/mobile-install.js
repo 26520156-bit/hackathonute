@@ -243,7 +243,12 @@
   // Register Service Worker cleanly across both / and /landing
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+      navigator.serviceWorker
+        .register("/sw.js")
+        .then((reg) => {
+          reg.update().catch(() => undefined);
+        })
+        .catch(() => undefined);
     });
   }
 
