@@ -1,4 +1,4 @@
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type {
   ApiEnvelope,
   PhishingUrlAnalyzeRequest,
@@ -7,50 +7,188 @@ import type {
   ReceiptForensicsResponse,
   ScamMessageAnalyzeRequest,
   ScamMessageAnalyzeResponse,
+  VietQrInspectRequest,
+  VietQrInspectResponse,
 } from "@hackathon/contracts";
 import {
-  analyzeScamMessageBaseline,
+  type AuditChainEntry,
+  appendAuditEntry,
   buildCorsAndSecurityHeaders,
-  inspectPhishingUrl,
-  scanReceiptMetadataForensics,
+  checkRateLimit,
+  getRealClientIp,
+  isScannerProbePath,
 } from "@hackathon/security-core";
+import { analyzeMessageAndVoice } from "./engines/message-voice-radar.js";
+import { analyzePhishingUrl } from "./engines/phishing-domain-intel.js";
+import { analyzeReceiptForensics, inspectVietQr } from "./engines/vision-receipt-forensics.js";
+import {
+  type DeepfakeCallAnalyzeRequest,
+  type DeepfakeCallAnalyzeResponse,
+  analyzeDeepfakeCall,
+} from "./advanced/deepfake-call-shield.js";
+import {
+  type ApkMalwareAnalyzeRequest,
+  type ApkMalwareAnalyzeResponse,
+  analyzeApkMalware,
+} from "./advanced/apk-malware-inspector.js";
+import {
+  DEMO_SCENARIOS_2026,
+  type DemoScenarioItem,
+  type ScamTelemetrySnapshot,
+  getScamTelemetrySnapshot,
+  recordScamTelemetry,
+} from "./advanced/scam-telemetry.js";
 
 /**
  * MÁY 3 (QUÂN) — ANTI-SCAM SERVICE (Port 4002)
- * 1. POST /api/v1/scam/analyze-message : Phân tích SMS/Zalo/Voice lừa đảo
- * 2. POST /api/v1/scam/analyze-url     : Bắt link Phishing, Typosquatting ngân hàng VN & file .APK
- * 3. POST /api/v1/scam/analyze-receipt : Soi ảnh biên lai chuyển khoản giả (EXIF/ELA + Vision OCR)
+ * 1. POST /api/v1/scam/analyze-message : Phân tích SMS/Zalo/Telegram/Voice & thao túng tâm lý 4 giai đoạn
+ * 2. POST /api/v1/scam/analyze-url     : Bắt link Phishing 30+ thương hiệu VN, IDN Punycode & tệp .APK/.EXE
+ * 3. POST /api/v1/scam/analyze-receipt : Pháp y ảnh biên lai chuyển khoản (EXIF/PNG/JPEG + ELA + Vision OCR)
+ * 4. POST /api/v1/scam/inspect-vietqr  : Kiểm định chuẩn EMVCo NAPAS 247 (A000000727, CRC-16) & Quishing
+ * 5. ANY  /api/v1/scam/intel/*         : Ủy quyền động an toàn sang ./intel-hub/index.js
  */
 
 const PORT = Number(process.env.ANTI_SCAM_PORT || 4002);
+const MAX_BODY_BYTES = 8 * 1024 * 1024; // 8MB cho ảnh biên lai base64
+
+let latestAuditEntry: AuditChainEntry | null = null;
+
+function recordAudit(eventKind: string, summary: Record<string, string | number | boolean>): string {
+  latestAuditEntry = appendAuditEntry(latestAuditEntry, eventKind, summary);
+  return latestAuditEntry.hash;
+}
+
+async function readRequestBody(req: IncomingMessage): Promise<string> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const buf = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+    total += buf.length;
+    if (total > MAX_BODY_BYTES) {
+      throw new Error("PAYLOAD_TOO_LARGE");
+    }
+    chunks.push(buf);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+function parseJsonBody<T>(rawBody: string): T {
+  if (!rawBody.trim()) return {} as T;
+  return JSON.parse(rawBody) as T;
+}
+
+type IntelHubModule = {
+  handleIntelHubRequest?: (
+    req: IncomingMessage,
+    res: ServerResponse,
+    ctx: { pathname: string; rawBody: string; secHeaders: Record<string, string>; started: number },
+  ) => Promise<boolean | void> | boolean | void;
+  handleIntelRequest?: (
+    req: IncomingMessage,
+    res: ServerResponse,
+    ctx: { pathname: string; rawBody: string; secHeaders: Record<string, string>; started: number },
+  ) => Promise<boolean | void> | boolean | void;
+  default?: (
+    req: IncomingMessage,
+    res: ServerResponse,
+    ctx: { pathname: string; rawBody: string; secHeaders: Record<string, string>; started: number },
+  ) => Promise<boolean | void> | boolean | void;
+};
 
 const server = createServer(async (req, res) => {
   const started = performance.now();
   const secHeaders = buildCorsAndSecurityHeaders(req.headers.origin);
+
+  const sendJson = <T>(status: number, payload: ApiEnvelope<T>, extraHeaders?: Record<string, string>) => {
+    res.writeHead(status, {
+      "content-type": "application/json; charset=utf-8",
+      ...secHeaders,
+      ...extraHeaders,
+    });
+    res.end(JSON.stringify(payload));
+  };
+
   if (req.method === "OPTIONS") {
     res.writeHead(204, secHeaders).end();
     return;
   }
-  const sendJson = <T>(status: number, payload: ApiEnvelope<T>) => {
-    res.writeHead(status, { "content-type": "application/json; charset=utf-8", ...secHeaders });
-    res.end(JSON.stringify(payload));
-  };
 
-  if (req.method === "GET" && req.url === "/health") {
-    res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify({ ok: true, service: "anti-scam", owner: "M3-Quan" }));
+  const parsedUrl = new URL(req.url ?? "/", `http://localhost:${PORT}`);
+  const pathname = parsedUrl.pathname;
+
+  if (isScannerProbePath(pathname)) {
+    res.writeHead(403, secHeaders).end("Forbidden");
+    return;
+  }
+
+  if (req.method === "GET" && pathname === "/health") {
+    res.writeHead(200, { "content-type": "application/json; charset=utf-8", ...secHeaders });
+    res.end(
+      JSON.stringify({
+        ok: true,
+        service: "anti-scam",
+        owner: "M3-Quan",
+        port: PORT,
+        geminiEnabled: Boolean(process.env.GEMINI_API_KEY?.trim()),
+        endpoints: [
+          "POST /api/v1/scam/analyze-message",
+          "POST /api/v1/scam/analyze-url",
+          "POST /api/v1/scam/analyze-receipt",
+          "POST /api/v1/scam/inspect-vietqr",
+          "POST /api/v1/scam/analyze-deepfake-call",
+          "POST /api/v1/scam/analyze-apk",
+          "GET /api/v1/scam/metrics",
+          "GET /api/v1/scam/demo-scenarios",
+          "ANY /api/v1/scam/intel/*",
+        ],
+      }),
+    );
+    return;
+  }
+
+  // Sliding-window Rate Limit
+  const clientIp = getRealClientIp(req.headers) ?? req.socket.remoteAddress ?? "127.0.0.1";
+  const rate = checkRateLimit(clientIp, {
+    bucket: pathname.startsWith("/api/v1/scam/analyze-receipt") ? "anti-scam-receipt" : "anti-scam-api",
+    limit: pathname.startsWith("/api/v1/scam/analyze-receipt") ? 30 : 90,
+    windowMs: 60_000,
+  });
+
+  if (!rate.allowed) {
+    sendJson(
+      429,
+      {
+        success: false,
+        error: {
+          code: "RATE_LIMITED",
+          message: `Quá giới hạn truy vấn. Vui lòng thử lại sau ${rate.retryAfterSec} giây.`,
+        },
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs: Math.round(performance.now() - started),
+          engine: "deterministic-rules-fallback",
+          timestamp: new Date().toISOString(),
+        },
+      },
+      { "Retry-After": String(rate.retryAfterSec) },
+    );
     return;
   }
 
   let rawBody = "";
-  for await (const chunk of req) rawBody += chunk;
-
-  if (req.method === "POST" && req.url === "/api/v1/scam/analyze-message") {
-    const body = JSON.parse(rawBody || "{}") as ScamMessageAnalyzeRequest;
-    const data: ScamMessageAnalyzeResponse = analyzeScamMessageBaseline(body.text ?? "");
-    sendJson(200, {
-      success: true,
-      data,
+  try {
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      rawBody = await readRequestBody(req);
+    }
+  } catch (err) {
+    const isTooLarge = err instanceof Error && err.message === "PAYLOAD_TOO_LARGE";
+    sendJson(isTooLarge ? 413 : 400, {
+      success: false,
+      error: {
+        code: isTooLarge ? "PAYLOAD_TOO_LARGE" : "BODY_READ_ERROR",
+        message: isTooLarge ? "Dung lượng dữ liệu vượt quá giới hạn 8MB." : "Không thể đọc nội dung yêu cầu.",
+      },
       meta: {
         requestId: crypto.randomUUID(),
         service: "anti-scam",
@@ -62,12 +200,309 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  if (req.method === "POST" && req.url === "/api/v1/scam/analyze-url") {
-    const body = JSON.parse(rawBody || "{}") as PhishingUrlAnalyzeRequest;
-    const data: PhishingUrlAnalyzeResponse = inspectPhishingUrl(body.urlOrText ?? "");
-    sendJson(200, {
-      success: true,
-      data,
+  // Ủy quyền động các route /api/v1/scam/intel/* sang ./intel-hub/index.js (an toàn khi phát triển song song)
+  if (pathname.startsWith("/api/v1/scam/intel/")) {
+    try {
+      const intelHubPath = "./intel-hub/index.js";
+      const hub = (await import(intelHubPath)) as IntelHubModule;
+      const handler = hub.handleIntelHubRequest ?? hub.handleIntelRequest ?? hub.default;
+      if (typeof handler === "function") {
+        const handled = await handler(req, res, { pathname, rawBody, secHeaders, started });
+        if (handled !== false || res.writableEnded) return;
+      }
+      sendJson(501, {
+        success: false,
+        error: {
+          code: "INTEL_HUB_HANDLER_MISSING",
+          message: "Module intel-hub đã nạp nhưng chưa export hàm xử lý route.",
+        },
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs: Math.round(performance.now() - started),
+          engine: "deterministic-rules-fallback",
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    } catch {
+      sendJson(503, {
+        success: false,
+        error: {
+          code: "INTEL_HUB_UNAVAILABLE",
+          message: "Phân hệ Threat Intel Hub (/api/v1/scam/intel/*) đang khởi tạo hoặc chưa sẵn sàng.",
+        },
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs: Math.round(performance.now() - started),
+          engine: "deterministic-rules-fallback",
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+  }
+
+  try {
+    // 1. POST /api/v1/scam/analyze-message
+    if (req.method === "POST" && pathname === "/api/v1/scam/analyze-message") {
+      const body = parseJsonBody<ScamMessageAnalyzeRequest>(rawBody);
+      const result = await analyzeMessageAndVoice({
+        text: typeof body.text === "string" ? body.text : "",
+        channel: body.channel ?? "SMS",
+        senderId: body.senderId,
+      });
+      const auditHash = recordAudit("SCAM_MESSAGE_ANALYZED", {
+        channel: body.channel ?? "SMS",
+        category: result.data.category,
+        riskScore: result.data.riskScore,
+        verdict: result.data.verdict,
+        piiRedactedCount: result.piiRedactedCount,
+      });
+
+      const latencyMs = Math.round(performance.now() - started);
+      recordScamTelemetry({
+        endpoint: pathname,
+        category: result.data.category,
+        blocked: result.data.verdict === "BLOCK" || result.data.verdict === "HOLD_GUARDIAN",
+        latencyMs,
+      });
+
+      sendJson<ScamMessageAnalyzeResponse>(200, {
+        success: true,
+        data: result.data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs,
+          engine: result.engine,
+          auditHash,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 2. POST /api/v1/scam/analyze-url
+    if (req.method === "POST" && pathname === "/api/v1/scam/analyze-url") {
+      const body = parseJsonBody<PhishingUrlAnalyzeRequest>(rawBody);
+      const data: PhishingUrlAnalyzeResponse = analyzePhishingUrl(
+        typeof body.urlOrText === "string" ? body.urlOrText : "",
+      );
+      const auditHash = recordAudit("PHISHING_URL_ANALYZED", {
+        domain: data.domain ?? "none",
+        verdict: data.verdict,
+        riskScore: data.riskScore,
+        impersonatedBrand: data.impersonatedBrand ?? "none",
+      });
+
+      const latencyMs = Math.round(performance.now() - started);
+      recordScamTelemetry({
+        endpoint: pathname,
+        category: data.verdict === "DANGEROUS_PHISHING" ? "PHISHING_TYPOSQUATTING" : "NONE",
+        blocked: data.verdict === "DANGEROUS_PHISHING",
+        latencyMs,
+      });
+
+      sendJson<PhishingUrlAnalyzeResponse>(200, {
+        success: true,
+        data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs,
+          engine: "deterministic-rules-fallback",
+          auditHash,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 3. POST /api/v1/scam/analyze-receipt
+    if (req.method === "POST" && pathname === "/api/v1/scam/analyze-receipt") {
+      const body = parseJsonBody<ReceiptForensicsRequest>(rawBody);
+      const result = await analyzeReceiptForensics({
+        fileName: body.fileName ?? "receipt.jpg",
+        mimeType: body.mimeType ?? "image/jpeg",
+        imageBase64: body.imageBase64 ?? "",
+        claimedAmountVnd: body.claimedAmountVnd,
+        noteText: body.noteText,
+      });
+      const auditHash = recordAudit("RECEIPT_FORENSICS_ANALYZED", {
+        verdict: result.data.verdict,
+        suspicionScore: result.data.suspicionScore,
+        editorsCount: result.data.detectedEditors.length,
+        hasEla: typeof result.data.elaTamperingScore === "number",
+      });
+
+      const latencyMs = Math.round(performance.now() - started);
+      recordScamTelemetry({
+        endpoint: pathname,
+        category: result.data.verdict === "HIGH_FORGERY_RISK" ? "FAKE_RECEIPT_FORGERY" : "NONE",
+        blocked: result.data.verdict === "HIGH_FORGERY_RISK",
+        latencyMs,
+        protectedAmountVnd: body.claimedAmountVnd ?? result.data.ocrExtracted.amountVnd,
+      });
+
+      sendJson<ReceiptForensicsResponse>(200, {
+        success: true,
+        data: result.data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs,
+          engine: result.engine,
+          auditHash,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 4. POST /api/v1/scam/inspect-vietqr
+    if (req.method === "POST" && pathname === "/api/v1/scam/inspect-vietqr") {
+      const body = parseJsonBody<VietQrInspectRequest>(rawBody);
+      const data: VietQrInspectResponse = inspectVietQr({
+        qrPayload: typeof body.qrPayload === "string" ? body.qrPayload : "",
+      });
+      const auditHash = recordAudit("VIETQR_INSPECTED", {
+        isValidVietQr: data.isValidVietQr,
+        crcValid: data.crcValid,
+        riskScore: data.riskScore,
+        bankBin: data.bankBin ?? "none",
+      });
+
+      const latencyMs = Math.round(performance.now() - started);
+      recordScamTelemetry({
+        endpoint: pathname,
+        category: data.riskScore >= 60 ? "PHISHING_TYPOSQUATTING" : "NONE",
+        blocked: data.riskScore >= 60,
+        latencyMs,
+        protectedAmountVnd: data.amountVnd,
+      });
+
+      sendJson<VietQrInspectResponse>(200, {
+        success: true,
+        data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs,
+          engine: "deterministic-rules-fallback",
+          auditHash,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 5. POST /api/v1/scam/analyze-deepfake-call
+    if (req.method === "POST" && pathname === "/api/v1/scam/analyze-deepfake-call") {
+      const body = parseJsonBody<DeepfakeCallAnalyzeRequest>(rawBody);
+      const data: DeepfakeCallAnalyzeResponse = analyzeDeepfakeCall(body);
+      const latencyMs = Math.round(performance.now() - started);
+      const auditHash = recordAudit("DEEPFAKE_CALL_ANALYZED", {
+        verdict: data.verdict,
+        riskScore: data.riskScore,
+        deepfakeProbability: data.deepfakeProbability,
+      });
+      recordScamTelemetry({
+        endpoint: pathname,
+        category: data.riskScore >= 28 ? "DEEPFAKE_VIDEO_CALL" : "NONE",
+        blocked: data.verdict === "BLOCK" || data.verdict === "HOLD_GUARDIAN",
+        latencyMs,
+        protectedAmountVnd: body.requestedAmountVnd,
+      });
+
+      sendJson<DeepfakeCallAnalyzeResponse>(200, {
+        success: true,
+        data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs,
+          engine: "deterministic-rules-fallback",
+          auditHash,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 6. POST /api/v1/scam/analyze-apk
+    if (req.method === "POST" && pathname === "/api/v1/scam/analyze-apk") {
+      const body = parseJsonBody<ApkMalwareAnalyzeRequest>(rawBody);
+      const data: ApkMalwareAnalyzeResponse = analyzeApkMalware(body);
+      const latencyMs = Math.round(performance.now() - started);
+      const auditHash = recordAudit("APK_MALWARE_ANALYZED", {
+        verdict: data.verdict,
+        riskScore: data.riskScore,
+        lethalComboDetected: data.lethalComboDetected,
+        impersonatedApp: data.impersonatedApp ?? "none",
+      });
+      recordScamTelemetry({
+        endpoint: pathname,
+        category: data.riskScore >= 28 ? "FAKE_VNEID_MALWARE_APK" : "NONE",
+        blocked: data.verdict === "BLOCK",
+        latencyMs,
+      });
+
+      sendJson<ApkMalwareAnalyzeResponse>(200, {
+        success: true,
+        data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs,
+          engine: "deterministic-rules-fallback",
+          auditHash,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 7. GET /api/v1/scam/metrics
+    if (req.method === "GET" && pathname === "/api/v1/scam/metrics") {
+      const data: ScamTelemetrySnapshot = getScamTelemetrySnapshot();
+      sendJson<ScamTelemetrySnapshot>(200, {
+        success: true,
+        data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs: Math.round(performance.now() - started),
+          engine: "deterministic-rules-fallback",
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 8. GET /api/v1/scam/demo-scenarios
+    if (req.method === "GET" && pathname === "/api/v1/scam/demo-scenarios") {
+      sendJson<{ count: number; scenarios: readonly DemoScenarioItem[] }>(200, {
+        success: true,
+        data: {
+          count: DEMO_SCENARIOS_2026.length,
+          scenarios: DEMO_SCENARIOS_2026,
+        },
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs: Math.round(performance.now() - started),
+          engine: "deterministic-rules-fallback",
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    sendJson(404, {
+      success: false,
+      error: { code: "NOT_FOUND", message: `Route ${req.method} ${pathname} không tồn tại.` },
       meta: {
         requestId: crypto.randomUUID(),
         service: "anti-scam",
@@ -76,32 +511,16 @@ const server = createServer(async (req, res) => {
         timestamp: new Date().toISOString(),
       },
     });
-    return;
-  }
-
-  if (req.method === "POST" && req.url === "/api/v1/scam/analyze-receipt") {
-    const body = JSON.parse(rawBody || "{}") as ReceiptForensicsRequest;
-    const cleanB64 = (body.imageBase64 ?? "").replace(/^data:[^;]+;base64,/, "");
-    const rawBytes = Uint8Array.from(Buffer.from(cleanB64, "base64"));
-    const metaCheck = scanReceiptMetadataForensics({
-      fileName: body.fileName ?? "receipt.jpg",
-      rawBytes,
-      noteText: body.noteText,
-    });
-
-    const data: ReceiptForensicsResponse = {
-      ...metaCheck,
-      ocrExtracted: {
-        bankName: null,
-        amountVnd: body.claimedAmountVnd ?? null,
-        transactionRef: null,
-        recipientAccountMasked: null,
+  } catch (err) {
+    const isSyntax = err instanceof SyntaxError;
+    sendJson(isSyntax ? 400 : 500, {
+      success: false,
+      error: {
+        code: isSyntax ? "INVALID_JSON" : "INTERNAL_ERROR",
+        message: isSyntax
+          ? "JSON đầu vào không hợp lệ."
+          : "Lỗi nội bộ máy chủ Anti-Scam.",
       },
-    };
-
-    sendJson(200, {
-      success: true,
-      data,
       meta: {
         requestId: crypto.randomUUID(),
         service: "anti-scam",
@@ -110,10 +529,7 @@ const server = createServer(async (req, res) => {
         timestamp: new Date().toISOString(),
       },
     });
-    return;
   }
-
-  res.writeHead(404).end("Not Found");
 });
 
 server.listen(PORT, () => {
