@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Dán tin nhắn, liên kết đáng ngờ hoặc hỏi về an ninh AI. Thông tin cá nhân được che trước khi AI trả lời.">
+  <meta name="color-scheme" content="light dark">
+  <title>Trợ lý an ninh</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="assistant-app.js" defer></script>
+</head>
+<body data-mode="scam">
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9a4.2 4.2 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 .4l2.6-2.6a4 4 0 0 0-5.7-5.7L11.5 7.5M14 10a4 4 0 0 0-6-.4l-2.6 2.6a4 4 0 0 0 5.7 5.7l1.4-1.4"/></symbol>
+    <symbol id="i-message" viewBox="0 0 24 24"><path d="M4 5.5h16v11H10l-4.5 3.5v-3.5H4z"/></symbol>
+    <symbol id="i-job" viewBox="0 0 24 24"><rect x="3.5" y="8" width="17" height="11" rx="1.5"/><path d="M9 8V5.5h6V8M3.5 13h17"/></symbol>
+    <symbol id="i-law" viewBox="0 0 24 24"><path d="M12 4v16M7 20h10M5 7h14M5 7l-2.5 6h5zM19 7l-2.5 6h5z"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v15H7.5A2.5 2.5 0 0 0 5 20.5zM5 20.5A2.5 2.5 0 0 0 7.5 21H19v-3"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+  </svg>
+
+  <a class="skip" href="#message" data-i18n="skip">Tới ô nhập</a>
+
+  <header class="topbar">
+    <p class="brand" data-i18n="brand">Trợ lý an ninh</p>
+    <div class="switch" role="radiogroup" data-i18n-label="modeLabel" aria-label="Chế độ trợ lý">
+      <button type="button" role="radio" id="modeScam" aria-checked="true" data-i18n="modeScam">Chống lừa đảo</button>
+      <button type="button" role="radio" id="modeSecurity" aria-checked="false" tabindex="-1" data-i18n="modeSecurity">An ninh AI</button>
+    </div>
+    <div class="top-actions">
+      <button type="button" class="quiet" id="aiOpen" aria-haspopup="dialog"><span id="aiStatus">Kiến thức sẵn có</span></button>
+      <button type="button" class="icon-btn" id="readToggle" aria-pressed="false" data-i18n-label="readToggle" aria-label="Tự đọc câu trả lời"><svg class="icon" aria-hidden="true"><use href="#i-sound"/></svg></button>
+      <button type="button" class="icon-btn" id="themeToggle" aria-pressed="false" data-i18n-label="themeToggle" aria-label="Giao diện tối"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
+      <button type="button" class="quiet" id="langToggle" data-i18n-label="langToggle" aria-label="Switch to English">EN</button>
+    </div>
+  </header>
+
+  <main id="scroller">
+    <div class="column">
+      <section id="welcome" aria-labelledby="welcomeTitle">
+        <h1 id="welcomeTitle">Bạn vừa nhận được gì?</h1>
+        <p id="welcomeLead">Dán tin nhắn, liên kết, hoặc kể người ta bảo bạn làm gì.</p>
+        <ul id="suggestions" class="suggestions"></ul>
+      </section>
+
+      <div id="threadTools" class="thread-tools" hidden>
+        <button type="button" class="quiet" id="newChat" data-i18n="newChat">Cuộc mới</button>
+        <button type="button" class="quiet" id="exportChat" data-i18n="exportChat">Tải biên bản</button>
+        <button type="button" class="quiet" id="deleteChat" data-i18n="deleteChat">Xóa cuộc này</button>
+      </div>
+      <ol id="thread" class="thread" data-i18n-label="threadLabel" aria-label="Cuộc trò chuyện"></ol>
+    </div>
+  </main>
+
+  <footer class="dock">
+    <form id="composer" class="composer column" novalidate>
+      <label class="visually-hidden" for="message" id="messageLabel">Nội dung câu hỏi</label>
+      <textarea id="message" rows="1" maxlength="8000" enterkeyhint="send" autocomplete="off"></textarea>
+      <button type="button" class="icon-btn" id="micButton" aria-pressed="false" data-i18n-label="mic" aria-label="Nói thay vì gõ"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg></button>
+      <button type="submit" class="send" id="sendButton" data-i18n-label="send" aria-label="Gửi"><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg></button>
+      <button type="button" class="send" id="stopButton" data-i18n-label="stop" aria-label="Dừng trả lời" hidden><svg class="icon" aria-hidden="true"><use href="#i-stop"/></svg></button>
+    </form>
+    <p class="column fineprint" id="fineprint"></p>
+  </footer>
+
+  <dialog id="aiDialog" aria-labelledby="aiTitle">
+    <form id="aiForm" method="dialog" novalidate>
+      <h2 id="aiTitle" data-i18n="aiTitle">Kết nối AI</h2>
+      <p data-i18n="aiLead">Không có khóa, trợ lý vẫn trả lời bằng kiến thức sẵn có. Thêm khóa của bạn để hỏi được rộng hơn.</p>
+
+      <label for="providerSelect" data-i18n="aiProvider">Nhà cung cấp</label>
+      <select id="providerSelect"></select>
+
+      <div id="aiFields">
+        <label for="modelInput">Model</label>
+        <input id="modelInput" list="modelList" autocomplete="off" spellcheck="false">
+        <datalist id="modelList"></datalist>
+
+        <div id="keyField">
+          <label for="keyInput" data-i18n="aiKey">Khóa API của bạn</label>
+          <div class="key-row">
+            <input id="keyInput" type="password" autocomplete="off" spellcheck="false" aria-describedby="keyHelp">
+            <button type="button" class="quiet" id="keyReveal" aria-pressed="false">Hiện</button>
+          </div>
+        </div>
+        <p class="hint" id="keyHelp"></p>
+      </div>
+
+      <p id="aiResult" class="ai-result" role="status"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="aiTest" data-i18n="aiTest">Kiểm tra kết nối AI</button>
+        <button type="button" class="btn" id="keyClear" data-i18n="keyClear">Xóa khóa</button>
+        <button type="submit" class="btn primary" data-i18n="aiSave">Dùng AI này</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirmDialog" aria-labelledby="confirmTitle">
+    <form method="dialog">
+      <h2 id="confirmTitle" data-i18n="confirmTitle">Xóa cuộc trò chuyện?</h2>
+      <p data-i18n="confirmBody">Nội dung bị xóa khỏi máy chủ và không lấy lại được. Tải biên bản trước nếu bạn cần giữ.</p>
+      <div class="dialog-actions">
+        <button type="submit" class="btn" id="confirmNo" value="no" data-i18n="confirmNo">Giữ lại</button>
+        <button type="submit" class="btn danger" id="confirmYes" value="yes" data-i18n="confirmYes">Xóa</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
