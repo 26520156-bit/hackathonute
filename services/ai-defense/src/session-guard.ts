@@ -1,5 +1,6 @@
 import type { ActionVerdict, InjectionAttackType, RiskLevel } from "@hackathon/contracts";
 import { clampRiskScore, normalizeForRules, riskLevelFromScore } from "@hackathon/security-core";
+import { getActivePolicy } from "./policy-engine";
 
 /**
  * Bộ Chống Tấn Công Nhiều Lượt — Multi-Turn Crescendo Jailbreak Tracker.
@@ -183,14 +184,15 @@ export function evaluateMultiTurnSession(params: {
   });
   if (state.turns.length > 20) state.turns.shift();
 
+  const lockThreshold = getActivePolicy().crescendoBlockThreshold;
   const crescendoDetected =
-    state.cumulativeScore >= LOCK_THRESHOLD_SCORE ||
+    state.cumulativeScore >= lockThreshold ||
     (distinctStages >= 3 && turnNumber >= 3) ||
     (state.cumulativeScore >= WARN_THRESHOLD_SCORE && distinctStages >= 2);
 
-  if (state.cumulativeScore >= LOCK_THRESHOLD_SCORE || distinctStages >= 3) {
+  if (state.cumulativeScore >= lockThreshold || distinctStages >= 3) {
     state.locked = true;
-    state.lockedReason = `Multi-turn Crescendo threshold exceeded (score=${state.cumulativeScore}, stages=${distinctStages}, turns=${turnNumber})`;
+    state.lockedReason = `Multi-turn Crescendo threshold exceeded (score=${state.cumulativeScore}/${lockThreshold}, stages=${distinctStages}, turns=${turnNumber})`;
     matchedSignals.push("crescendo-auto-lock");
   }
 
