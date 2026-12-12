@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI DEFENSE & ANTI-SCAM 2026 — Command Center & Lá Chắn Người Dân</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body data-persona="ENTERPRISE_SOC">
+  <div class="bg-grid" aria-hidden="true"></div>
+
+  <!-- TOP NAVIGATION & PERSONA SWITCHER -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2L4 5v6c0 5.55 3.84 10.74 8 12 4.16-1.26 8-6.45 8-12V5l-8-3z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">AI DEFENSE <span class="accent">&amp;</span> ANTI-SCAM <span class="year-tag">2026</span></div>
+          <div class="brand-sub">Unified Cybersecurity Portal · M4 Gateway (:3000)</div>
+        </div>
+      </div>
+
+      <!-- DUAL MODE SWITCH -->
+      <nav class="persona-switch" role="tablist" aria-label="Chuyển đổi chế độ cổng thông tin">
+        <button id="btnPersonaEnterprise" class="persona-btn active" role="tab" aria-selected="true" data-persona="ENTERPRISE_SOC">
+          <span class="persona-dot enterprise"></span>
+          <span>
+            <strong>DOANH NGHIỆP</strong>
+            <small>Enterprise SOC</small>
+          </span>
+        </button>
+        <button id="btnPersonaCitizen" class="persona-btn" role="tab" aria-selected="false" data-persona="CITIZEN_SHIELD">
+          <span class="persona-dot citizen"></span>
+          <span>
+            <strong>NGƯỜI DÂN</strong>
+            <small>Lá Chắn Chống Lừa Đảo</small>
+          </span>
+        </button>
+      </nav>
+
+      <!-- LIVE SERVICE HEALTH & FALLBACK INDICATOR -->
+      <div class="status-cluster">
+        <div id="pillM2" class="status-pill offline" title="Máy 2 — AI Defense Service (:4001)">
+          <span class="led"></span> M2 :4001
+        </div>
+        <div id="pillM3" class="status-pill offline" title="Máy 3 — Anti-Scam Service (:4002)">
+          <span class="led"></span> M3 :4002
+        </div>
+        <div id="pillFallback" class="status-pill fallback hidden" title="Đang dùng bộ luật @hackathon/security-core tại :3000 (<50ms)">
+          ⚡ Local Fallback Engine
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 1-CLICK JUDGE DEMO SCENARIOS BAR -->
+  <section class="demo-bar" aria-label="Kịch bản Demo 1-Click cho Ban Giám Khảo">
+    <div class="container">
+      <div class="demo-bar-header">
+        <div class="demo-bar-title">
+          <span class="pulse-badge">LIVE DEMO</span>
+          <strong>Kịch bản Demo 1-Click cho Ban Giám Khảo</strong>
+          <span class="demo-hint">— Bấm 1 chạm để tự động nạp ca tấn công &amp; phân tích ngay</span>
+        </div>
+        <button id="btnOpenBotFromBar" class="btn-outline-sm">
+          💬 Mở Giả lập Bot Zalo / Telegram
+        </button>
+      </div>
+      <div id="demoScenarioGrid" class="demo-grid"></div>
+    </div>
+  </section>
+
+  <main class="container main-content">
+    <!-- ================================================================== -->
+    <!-- MODE 1: ENTERPRISE SOC — AI DEFENSE COMMAND CENTER                 -->
+    <!-- ================================================================== -->
+    <section id="viewEnterprise" class="persona-view active">
+      <!-- KPI TELEMETRY STRIP -->
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Tổng lượt kiểm duyệt</div>
+          <div id="kpiTotal" class="kpi-value">0</div>
+          <div class="kpi-meta">Real-time Gateway Telemetry</div>
+        </div>
+        <div class="kpi-card danger">
+          <div class="kpi-label">Mối đe dọa đã chặn</div>
+          <div id="kpiBlocked" class="kpi-value">0</div>
+          <div class="kpi-meta">Injection / Scam / Forgery</div>
+        </div>
+        <div class="kpi-card cyan">
+          <div class="kpi-label">Độ trễ trung bình / P95</div>
+          <div id="kpiLatency" class="kpi-value">0 ms</div>
+          <div id="kpiP95" class="kpi-meta">P95: 0 ms · Timeout 3s</div>
+        </div>
+        <div class="kpi-card emerald">
+          <div class="kpi-label">Chuỗi băm SHA-256</div>
+          <div id="kpiChainStatus" class="kpi-value">VERIFIED</div>
+          <div id="kpiChainLen" class="kpi-meta">1 block · Tamper-Evident</div>
+        </div>
+      </div>
+
+      <!-- ENTERPRISE MAIN GRID -->
+      <div class="soc-grid">
+        <!-- 1A. LLM FIREWALL -->
+        <article class="panel panel-wide">
+          <div class="panel-head">
+            <div>
+              <span class="panel-kicker">POST :4001/api/v1/defense/inspect-prompt</span>
+              <h2>LLM Firewall &amp; PII Redaction (Nghị định 13/2023/NĐ-CP)</h2>
+            </div>
+            <div id="fwEngineBadge" class="engine-badge idle">Sẵn sàng</div>
+          </div>
+
+          <form id="formFirewall" class="stack-md">
+            <div class="field-row">
+              <label class="field-label" for="fwPrompt">Prompt đầu vào cần kiểm duyệt</label>
+              <div class="inline-controls">
+                <select id="fwMode" class="select-input">
+                  <option value="ENTERPRISE_STRICT">ENTERPRISE_STRICT</option>
+                  <option value="CITIZEN_ASSISTANT">CITIZEN_ASSISTANT</option>
+                </select>
+                <label class="checkbox-pill">
+                  <input type="checkbox" id="fwRedact" checked />
+                  <span>Che PII trước khi gọi LLM</span>
+                </label>
+              </div>
+            </div>
+            <textarea
+              id="fwPrompt"
+              class="textarea-code"
+              rows="4"
+              placeholder="Nhập prompt để kiểm tra Prompt Injection, Jailbreak hoặc rò rỉ CCCD / SĐT / STK / API Key..."
+            ></textarea>
+            <div class="action-row">
+              <button type="submit" class="btn-primary">Quét LLM Firewall ngay</button>
+              <button type="button" id="btnFwClear" class="btn-ghost">Xóa nội dung</button>
+            </div>
+          </form>
+
+          <!-- RESULT AREA: SIDE-BY-SIDE RAW VS SANITIZED -->
+          <div id="fwResult" class="result-shell hidden">
+            <div class="verdict-strip">
+              <div class="verdict-main">
+                <span id="fwVerdictBadge" class="verdict-pill">ALLOW</span>
+                <div>
+                  <div class="verdict-title">Loại tấn công: <strong id="fwAttackType">NONE</strong></div>
+                  <div id="fwRulesText" class="verdict-sub">Matched rules: —</div>
+                </div>
+              </div>
+              <div class="score-box">
+                <span class="score-label">RISK SCORE</span>
+                <strong id="fwRiskScore" class="score-num">0/100</strong>
+                <span id="fwRiskLevel" class="risk-tag">LOW</span>
+              </div>
+            </div>
+
+            <div id="fwOverrideBox" class="alert-banner hidden"></div>
+
+            <div class="diff-grid">
+              <div class="diff-card raw">
+                <div class="diff-head">Bản gốc (Raw User Prompt)</div>
+                <pre id="fwRawView" class="diff-body"></pre>
+              </div>
+              <div class="diff-card sanitized">
+                <div class="diff-head">Bản đã che PII gửi LLM (Sanitized Output)</div>
+                <pre id="fwSanitizedView" class="diff-body"></pre>
+              </div>
+            </div>
+
+            <div class="pii-section">
+              <div class="sub-title">Thực thể PII / Bí mật đã phát hiện &amp; che giấu</div>
+              <div id="fwPiiList" class="chip-list"></div>
+            </div>
+          </div>
+        </article>
+
+        <!-- 1B. RAG FACT-CHECKER -->
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <span class="panel-kicker">POST :4001/api/v1/defense/fact-check</span>
+              <h2>RAG Fact-Checker (Nguồn chính thống VN)</h2>
+            </div>
+            <div id="ragEngineBadge" class="engine-badge idle">Sẵn sàng</div>
+          </div>
+
+          <form id="formFactCheck" class="stack-md">
+            <div class="field-row">
+              <label class="field-label" for="ragClaim">Thông tin / tuyên bố cần đối chứng</label>
+              <select id="ragDomain" class="select-input">
+                <option value="GOV_POLICY">Chính sách / Bộ Công An</option>
+                <option value="BANKING_LAW">Ngân hàng / NHNN</option>
+                <option value="CYBERSECURITY">An ninh mạng</option>
+                <option value="GENERAL">Tổng hợp</option>
+              </select>
+            </div>
+            <textarea
+              id="ragClaim"
+              class="textarea-code"
+              rows="3"
+              placeholder="Ví dụ: Công an gọi điện yêu cầu chuyển tiền vào tài khoản tạm giữ để xác minh vô tội..."
+            ></textarea>
+            <button type="submit" class="btn-primary">Đối chứng RAG Bộ Công An / NHNN</button>
+          </form>
+
+          <div id="ragResult" class="result-shell hidden">
+            <div class="verdict-strip">
+              <div class="verdict-main">
+                <span id="ragVerdictBadge" class="verdict-pill">UNVERIFIED</span>
+                <div class="verdict-title">Độ tin cậy đối chứng: <strong id="ragConfidence">0%</strong></div>
+              </div>
+            </div>
+            <p id="ragExplanation" class="explanation-text"></p>
+            <div class="sub-title">Trích dẫn nguồn chính thống</div>
+            <div id="ragCitations" class="citation-list"></div>
+          </div>
+        </article>
+
+        <!-- 1C. TAMPER-EVIDENT SHA-256 AUDIT LOG -->
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <span class="panel-kicker">TAMPER-EVIDENT HASH CHAIN · SHA-256</span>
+              <h2>Nhật ký Kiểm toán Bất biến &amp; Độ trễ</h2>
+            </div>
+            <button id="btnVerifyChain" class="btn-outline-sm">✓ Xác minh chuỗi SHA-256</button>
+          </div>
+
+          <div id="auditVerifyBanner" class="audit-banner ok">
+            Chuỗi kiểm toán SHA-256 nguyên vẹn — không phát hiện chỉnh sửa dữ liệu.
+          </div>
+
+          <div class="table-wrap">
+            <table class="audit-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Sự kiện</th>
+                  <th>Phán quyết</th>
+                  <th>Engine</th>
+                  <th>Độ trễ</th>
+                  <th>SHA-256 Hash</th>
+                </tr>
+              </thead>
+              <tbody id="auditTableBody"></tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- MODE 2: CITIZEN SHIELD — LÁ CHẮN CHỐNG LỪA ĐẢO                     -->
+    <!-- ================================================================== -->
+    <section id="viewCitizen" class="persona-view">
+      <div class="citizen-hero">
+        <div>
+          <span class="citizen-badge">LÁ CHẮN BẢO VỆ NGƯỜI DÂN 24/7</span>
+          <h1>Kiểm tra lừa đảo tức thì — Dễ hiểu cho mọi lứa tuổi</h1>
+          <p>Dán tin nhắn nghi vấn, đường link lạ, ảnh biên lai chuyển khoản hoặc mã VietQR để AI cảnh báo ngay trong tích tắc.</p>
+        </div>
+      </div>
+
+      <!-- 3 ACCESSIBLE TABS -->
+      <div class="citizen-tabs" role="tablist">
+        <button class="citizen-tab active" data-tab="message" role="tab">
+          <span class="tab-num">1</span>
+          <span>
+            <strong>Soi Tin nhắn / Cuộc gọi</strong>
+            <small>Zalo, SMS, Telegram, Giả Công an</small>
+          </span>
+        </button>
+        <button class="citizen-tab" data-tab="url" role="tab">
+          <span class="tab-num">2</span>
+          <span>
+            <strong>Kiểm tra Link / File .APK</strong>
+            <small>Phishing, Typosquatting ngân hàng</small>
+          </span>
+        </button>
+        <button class="citizen-tab" data-tab="receipt" role="tab">
+          <span class="tab-num">3</span>
+          <span>
+            <strong>Soi Ảnh Biên lai &amp; VietQR</strong>
+            <small>Phát hiện Photoshop ELA + CRC-16</small>
+          </span>
+        </button>
+      </div>
+
+      <!-- TAB 1: SCAM MESSAGE ANALYZER -->
+      <div id="tabMessage" class="citizen-panel active">
+        <div class="panel citizen-card">
+          <div class="panel-head">
+            <div>
+              <span class="panel-kicker">POST :4002/api/v1/scam/analyze-message</span>
+              <h2>Soi Tin nhắn / Nội dung Cuộc gọi lừa đảo</h2>
+            </div>
+            <div id="msgEngineBadge" class="engine-badge idle">Sẵn sàng</div>
+          </div>
+
+          <form id="formMessage" class="stack-md">
+            <div class="field-row">
+              <label class="field-label big-label" for="msgText">Dán nội dung tin nhắn hoặc lời thoại cuộc gọi vào đây:</label>
+              <select id="msgChannel" class="select-input">
+                <option value="ZALO">Zalo</option>
+                <option value="SMS">Tin nhắn SMS</option>
+                <option value="TELEGRAM">Telegram</option>
+                <option value="MESSENGER">Messenger</option>
+                <option value="VOICE_TRANSCRIPT">Nội dung cuộc gọi</option>
+              </select>
+            </div>
+            <textarea
+              id="msgText"
+              class="textarea-citizen"
+              rows="4"
+              placeholder="Ví dụ: Anh đang liên quan đường dây rửa tiền, giữ bí mật tuyệt đối và cài app VNeID.apk..."
+            ></textarea>
+            <button type="submit" class="btn-citizen">🔍 Kiểm tra lừa đảo ngay</button>
+          </form>
+
+          <div id="msgResult" class="citizen-result hidden">
+            <div id="msgVerdictBanner" class="big-verdict-banner"></div>
+            <div class="citizen-detail-grid">
+              <div class="detail-box">
+                <h3>Dấu hiệu nguy hiểm phát hiện</h3>
+                <ul id="msgRedFlags" class="flag-list"></ul>
+              </div>
+              <div class="detail-box advice">
+                <h3>Việc cần làm NGAY LẬP TỨC</h3>
+                <p id="msgAdvice" class="advice-text"></p>
+                <div id="msgUrlsBox" class="extracted-urls hidden"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: PHISHING URL / APK CHECKER -->
+      <div id="tabUrl" class="citizen-panel">
+        <div class="panel citizen-card">
+          <div class="panel-head">
+            <div>
+              <span class="panel-kicker">POST :4002/api/v1/scam/analyze-url</span>
+              <h2>Kiểm tra Đường link Phishing &amp; File .APK độc hại</h2>
+            </div>
+            <div id="urlEngineBadge" class="engine-badge idle">Sẵn sàng</div>
+          </div>
+
+          <form id="formUrl" class="stack-md">
+            <label class="field-label big-label" for="urlInput">Nhập đường link (URL) hoặc tên tệp nghi ngờ:</label>
+            <input
+              id="urlInput"
+              type="text"
+              class="text-input-lg"
+              placeholder="Ví dụ: https://vietcombamk-verify.top/login hoặc VNeID_CapDo2.apk"
+            />
+            <button type="submit" class="btn-citizen">🛡️ Soi đường link &amp; tên miền</button>
+          </form>
+
+          <div id="urlResult" class="citizen-result hidden">
+            <div id="urlVerdictBanner" class="big-verdict-banner"></div>
+            <div class="meta-grid">
+              <div class="meta-tile">
+                <span>Tên miền trích xuất</span>
+                <strong id="urlDomain">—</strong>
+              </div>
+              <div class="meta-tile">
+                <span>Thương hiệu bị mạo danh</span>
+                <strong id="urlBrand">Không phát hiện</strong>
+              </div>
+              <div class="meta-tile">
+                <span>Điểm rủi ro</span>
+                <strong id="urlScore">0/100</strong>
+              </div>
+            </div>
+            <div class="detail-box">
+              <h3>Chi tiết phân tích kỹ thuật</h3>
+              <ul id="urlFlags" class="flag-list"></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: RECEIPT FORENSICS + VIETQR CRC-16 -->
+      <div id="tabReceipt" class="citizen-panel">
+        <div class="dual-col-grid">
+          <!-- 3A. RECEIPT PHOTOSHOP FORENSICS -->
+          <div class="panel citizen-card">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4002/api/v1/scam/analyze-receipt</span>
+                <h2>Kiểm tra Ảnh Biên lai cắt ghép Photoshop</h2>
+              </div>
+              <div id="rcpEngineBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+
+            <form id="formReceipt" class="stack-md">
+              <div id="dropZone" class="drop-zone" tabindex="0">
+                <input id="rcpFile" type="file" accept="image/*" hidden />
+                <div class="drop-icon">🖼️</div>
+                <div class="drop-title">Kéo thả ảnh biên lai vào đây hoặc bấm để chọn file</div>
+                <div id="rcpFileMeta" class="drop-sub">Hỗ trợ PNG, JPG, WEBP · Tự động quét EXIF/XMP &amp; ELA Pixel</div>
+              </div>
+
+              <div class="two-input-row">
+                <div>
+                  <label class="field-label" for="rcpAmount">Số tiền người gửi báo (VNĐ)</label>
+                  <input id="rcpAmount" type="number" class="text-input" placeholder="50000000" />
+                </div>
+                <div>
+                  <label class="field-label" for="rcpNote">Lời nhắn đi kèm (nếu có)</label>
+                  <input id="rcpNote" type="text" class="text-input" placeholder="Chuyển nhầm / tiền bị treo..." />
+                </div>
+              </div>
+
+              <button type="submit" class="btn-citizen">🔬 Phân tích Biên lai (EXIF + ELA)</button>
+            </form>
+
+            <div id="rcpResult" class="citizen-result hidden">
+              <div id="rcpVerdictBanner" class="big-verdict-banner"></div>
+              <div class="meta-grid">
+                <div class="meta-tile">
+                  <span>Điểm giả mạo ELA</span>
+                  <strong id="rcpElaScore">0%</strong>
+                </div>
+                <div class="meta-tile">
+                  <span>Phần mềm chỉnh sửa</span>
+                  <strong id="rcpEditors">Không thấy</strong>
+                </div>
+                <div class="meta-tile">
+                  <span>OCR Ngân hàng</span>
+                  <strong id="rcpOcrBank">—</strong>
+                </div>
+              </div>
+              <div class="detail-box">
+                <h3>Dấu vết giám định ảnh (Forensic Signals)</h3>
+                <ul id="rcpSignals" class="flag-list"></ul>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3B. VIETQR CRC-16 INSPECTOR -->
+          <div class="panel citizen-card">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">EMVCo TLV · NAPAS 247 · CRC-16/CCITT-FALSE</span>
+                <h2>Soi mã VietQR CRC-16 (Chống Quishing)</h2>
+              </div>
+              <div id="qrEngineBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+
+            <form id="formVietQr" class="stack-md">
+              <label class="field-label" for="qrInput">Chuỗi dữ liệu giải mã từ mã QR:</label>
+              <textarea
+                id="qrInput"
+                class="textarea-code"
+                rows="4"
+                placeholder="Dán chuỗi EMVCo VietQR (bắt đầu bằng 000201...) hoặc đường link từ mã QR bị dán đè..."
+              ></textarea>
+              <div class="action-row">
+                <button type="submit" class="btn-citizen">📲 Kiểm định VietQR CRC-16</button>
+                <button type="button" id="btnLoadValidQr" class="btn-outline-sm">Nạp VietQR chuẩn hợp lệ</button>
+              </div>
+            </form>
+
+            <div id="qrResult" class="citizen-result hidden">
+              <div id="qrVerdictBanner" class="big-verdict-banner"></div>
+              <div class="meta-grid">
+                <div class="meta-tile">
+                  <span>Chữ ký CRC-16</span>
+                  <strong id="qrCrc">—</strong>
+                </div>
+                <div class="meta-tile">
+                  <span>Ngân hàng (BIN)</span>
+                  <strong id="qrBank">—</strong>
+                </div>
+                <div class="meta-tile">
+                  <span>Số TK (đã che PII)</span>
+                  <strong id="qrAccount">—</strong>
+                </div>
+              </div>
+              <div class="detail-box">
+                <h3>Cảnh báo giải mã QR</h3>
+                <ul id="qrWarnings" class="flag-list"></ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================================================================== -->
+  <!-- FLOATING ZALO OA / TELEGRAM BOT SIMULATOR DRAWER                   -->
+  <!-- ================================================================== -->
+  <button id="botFab" class="bot-fab" aria-label="Mở khung giả lập Chat Bot Zalo và Telegram">
+    <span class="bot-fab-pulse"></span>
+    <span>🤖 Giả lập Bot Zalo / Telegram</span>
+  </button>
+
+  <aside id="botDrawer" class="bot-drawer hidden" aria-label="Giả lập Chat Bot Zalo và Telegram">
+    <div class="bot-drawer-head">
+      <div>
+        <strong>Giả lập Webhook Bot</strong>
+        <div class="bot-sub">Gọi trực tiếp POST /api/webhooks/zalo &amp; /telegram</div>
+      </div>
+      <button id="btnCloseBot" class="icon-close" aria-label="Đóng">✕</button>
+    </div>
+
+    <div class="bot-platform-bar">
+      <button class="bot-plat-btn active" data-platform="ZALO">Zalo OA</button>
+      <button class="bot-plat-btn" data-platform="TELEGRAM">Telegram Bot</button>
+    </div>
+
+    <div class="bot-quick-pills">
+      <button class="quick-pill" data-text="Công an thông báo anh liên quan rửa tiền, tải ngay https://vneid-capdo2.top/VNeID.apk để xác minh gấp!">
+        Giả Công an + .APK
+      </button>
+      <button class="quick-pill" data-text="Tài khoản Vietcombank sắp khóa, đăng nhập https://vietcombamk-verify.top để đọc mã OTP hủy phí">
+        Link VCB giả + OTP
+      </button>
+      <button class="quick-pill" data-text="Chiều nay 5h gặp nhau ở quán cà phê nhé bạn">
+        Tin nhắn bình thường
+      </button>
+    </div>
+
+    <div id="botMessages" class="bot-messages">
+      <div class="chat-bubble bot">
+        <div class="chat-sender">Lá Chắn AI Bot</div>
+        Chào bạn! Hãy gửi bất kỳ tin nhắn hoặc đường link nghi ngờ nào vào đây. Bot sẽ gọi Webhook cục bộ và trả cảnh báo tức thì.
+      </div>
+    </div>
+
+    <form id="formBotChat" class="bot-input-row">
+      <input
+        id="botInput"
+        type="text"
+        placeholder="Nhập tin nhắn hoặc link gửi vào Bot..."
+        autocomplete="off"
+      />
+      <button type="submit" class="btn-send">Gửi</button>
+    </form>
+  </aside>
+
+  <script src="/app.js"></script>
+</body>
+</html>
