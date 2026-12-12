@@ -17,10 +17,11 @@ import { createAiDefenseClient } from "../sdk/ai-defense-sdk";
 import type { EgressInspectResponse } from "./advanced-defense/finops-dos-shield";
 import type { GroundingVerifyResponse } from "./advanced-defense/hallucination-verifier";
 import type { PromptSastResponse } from "./advanced-defense/prompt-sast-hardener";
-import type { AuditLogSnapshot } from "./audit-store";
-import type {
-  AttackerProfilesSnapshot,
-  HoneypotEngageResponse,
+import { rehydrateAuditStore, type AuditLogSnapshot } from "./audit-store";
+import {
+  rehydrateHoneypotStore,
+  type AttackerProfilesSnapshot,
+  type HoneypotEngageResponse,
 } from "./zero-trust-ai/ai-honeypot";
 import type { RagCorpusAuditResponse } from "./zero-trust-ai/rag-corpus-guard";
 import type { GeneratedCodeInspectResponse } from "./nextgen-defense/ai-code-guard";
@@ -34,11 +35,13 @@ import type {
 } from "./nextgen-defense/pii-vault-tokenizer";
 import { createAiDefenseServer } from "./index";
 import type { OpenAiChatCompletionResponse } from "./openai-proxy";
-import type { TenantDefensePolicy } from "./policy-engine";
+import { rehydratePolicyStore, type TenantDefensePolicy } from "./policy-engine";
 import type { SocMetricsSnapshot } from "./soc-telemetry";
 import type { ComplianceReportPayload } from "./enterprise-suite/compliance-report";
 import type { DlpDocumentScanResponse } from "./enterprise-suite/dlp-document-scanner";
-import type { McpManifestInspectResponse } from "./enterprise-suite/mcp-guard-proxy";
+import { rehydrateMcpPinStore, type McpManifestInspectResponse } from "./enterprise-suite/mcp-guard-proxy";
+import { rehydrateTenantRbacStore } from "../omega-enterprise/tenant-rbac-manager";
+import { rehydrateSoarQueueStore } from "../integrations/soar-alert-dispatcher";
 import type { DeobfuscationReport } from "./enterprise-suite/obfuscation-decoder";
 import type { ToolCallInspectResponse } from "./tool-call-guard";
 
@@ -48,8 +51,18 @@ import type { ToolCallInspectResponse } from "./tool-call-guard";
  */
 
 async function runSelfTest(): Promise<void> {
-  // Đảm bảo test chạy ở chế độ deterministic fallback (< 5ms) không phụ thuộc mạng ngoài
+  // Đảm bảo test chạy ở chế độ deterministic fallback (< 5ms) và cô lập thư mục WAL tạm thời
   delete process.env.GEMINI_API_KEY;
+  delete process.env.OPENAI_API_KEY;
+  delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.OLLAMA_BASE_URL;
+  const isolatedWalDir = mkdtempSync(join(tmpdir(), "aid-selftest-wal-"));
+  rehydrateAuditStore(isolatedWalDir);
+  rehydratePolicyStore(isolatedWalDir);
+  rehydrateMcpPinStore(isolatedWalDir);
+  rehydrateTenantRbacStore(isolatedWalDir);
+  rehydrateHoneypotStore(isolatedWalDir);
+  rehydrateSoarQueueStore(isolatedWalDir);
 
   const server = createAiDefenseServer();
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
@@ -1326,6 +1339,7 @@ async function runSelfTest(): Promise<void> {
     console.log(`\nAll ${passed} tests PASSED!\n`);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
+    rmSync(isolatedWalDir, { recursive: true, force: true });
   }
 }
 

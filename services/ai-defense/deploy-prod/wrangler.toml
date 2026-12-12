@@ -1,0 +1,16 @@
+name = "ai-defense-edge-shield"
+main = "cloudflare-worker-edge.ts"
+compatibility_date = "2026-01-15"
+workers_dev = false
+
+[observability]
+enabled = true
+
+[vars]
+EDGE_MODE = "BLOCK"
+# Đặt ORIGIN_BASE_URL và EDGE_SHARED_SECRET bằng:
+#   wrangler secret put ORIGIN_BASE_URL
+#   wrangler secret put EDGE_SHARED_SECRET
+
+[placement]
+mode = "smart"

@@ -1,0 +1,144 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ai-defense-prod
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ai-defense-sa
+  namespace: ai-defense-prod
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-defense-gateway
+  namespace: ai-defense-prod
+  labels:
+    app.kubernetes.io/name: ai-defense-gateway
+    app.kubernetes.io/component: llm-firewall
+    app.kubernetes.io/part-of: ai-defense-platform
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ai-defense-gateway
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ai-defense-gateway
+        app.kubernetes.io/tier: backend-security
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "4001"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: ai-defense-sa
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ai-defense
+          image: ghcr.io/ai-defense-vn/ai-defense-gateway:2.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 4001
+              protocol: TCP
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: AI_DEFENSE_PORT
+              value: "4001"
+            - name: REQUIRE_ADMIN_AUTH
+              value: "1"
+            - name: TRUST_CF_HEADERS
+              value: "1"
+            - name: AI_DEFENSE_STATE_DIR
+              value: "/tmp/ai-defense-prod-state"
+            - name: ADMIN_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: ai-defense-secrets
+                  key: admin-api-token
+            - name: SOAR_HMAC_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: ai-defense-secrets
+                  key: soar-hmac-secret
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: wal-ephemeral-state
+              mountPath: /tmp/ai-defense-prod-state
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "768Mi"
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            failureThreshold: 12
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 3
+      volumes:
+        - name: wal-ephemeral-state
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-defense-gateway
+  namespace: ai-defense-prod
+  labels:
+    app.kubernetes.io/name: ai-defense-gateway
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: ai-defense-gateway
+  ports:
+    - name: http
+      port: 4001
+      targetPort: http
+      protocol: TCP

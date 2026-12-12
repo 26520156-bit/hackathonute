@@ -7,6 +7,8 @@
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "test": "tsx src/self-test.ts",
+    "test:prod": "tsx production-core/production-marathon-test.ts",
+    "bench:prod": "tsx production-core/production-marathon-test.ts --bench-only",
     "benchmark": "tsx src/enterprise-suite/defense-benchmark.ts",
     "scan": "tsx cli/aid-scan.ts",
     "marathon": "tsx omega-enterprise/omega-defense-marathon.ts"

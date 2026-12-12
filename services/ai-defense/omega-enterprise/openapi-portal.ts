@@ -388,6 +388,50 @@ const API_ENDPOINTS: readonly EndpointDocSpec[] = [
     description: "Theo dõi hạn mức RPM, ngân sách token và danh sách khóa đã băm scrypt theo từng tenant.",
     queryParams: [{ name: "tenantId", description: "Lọc theo tenantId (tùy chọn)", example: "FintechBank-VN" }],
   },
+
+  // --- Phase 9: Production Core (WAL, Binary DLP, Streaming Kill-Switch, SOAR, Prometheus) ---
+  {
+    path: "/metrics",
+    method: "get",
+    tag: "Phase 9 — Production Observability & SOAR",
+    summary: "Prometheus Text Exposition Format v0.0.4",
+    description: "Xuất toàn bộ counters, latency histogram buckets (0.005..1,+Inf), RSS/Heap memory, aid_pii_redacted_total và aid_stream_killswitch_total cho Prometheus/Grafana.",
+  },
+  {
+    path: "/api/v1/defense/prod/scan-file",
+    method: "post",
+    tag: "Phase 9 — Production Observability & SOAR",
+    summary: "Pure-Node Binary Document (.docx/.xlsx/.pdf/.csv/.json/.env) DLP Scanner",
+    description: "Xác thực Magic Bytes (chặn file HTML/SVG/EXE giả đuôi), giải nén OOXML ZIP/PDF FlateDecode thuần Node.js, quét DLP 16 lớp Nghị định 13/2023 và tùy chọn token hóa AES-256-GCM.",
+    exampleBody: {
+      fileName: "secret-report.csv",
+      mimeType: "text/csv",
+      fileBase64: "bmFtZSxjY2NkLHBob25lCk5ndXllbiBWYW4gQSwgMDc5MjAzMDEyMzQ1LCAwOTEyMzQ1Njc4",
+      tokenizePii: true,
+    },
+  },
+  {
+    path: "/api/v1/defense/prod/alerts/test",
+    method: "post",
+    tag: "Phase 9 — Production Observability & SOAR",
+    summary: "Enterprise SOAR Alert Dispatcher (Slack / Teams / Telegram / HMAC Webhook)",
+    description: "Gửi cảnh báo sự cố với Exponential Backoff Retry (200ms -> 800ms -> 2s), ký chữ ký X-AID-Signature HMAC-SHA256 và lưu Dead-Letter Queue bền vững.",
+    exampleBody: {
+      severity: "CRITICAL",
+      title: "Mid-Stream Canary Token Exfiltration Blocked",
+      attackType: "CANARY_LEAK",
+      riskScore: 98,
+      channels: ["slack", "teams", "telegram", "generic"],
+      dryRun: true,
+    },
+  },
+  {
+    path: "/api/v1/defense/prod/alerts/queue",
+    method: "get",
+    tag: "Phase 9 — Production Observability & SOAR",
+    summary: "SOAR Delivery Queue & Persistent Dead-Letter Queue (DLQ)",
+    description: "Xem thống kê gửi cảnh báo, lịch sử retry backoff và danh sách Dead-Letter Queue bền vững trên đĩa.",
+  },
 ];
 
 export function buildOpenApi31Spec(serverUrl = "http://localhost:4001"): Record<string, unknown> {

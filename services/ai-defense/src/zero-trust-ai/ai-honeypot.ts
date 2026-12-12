@@ -3,6 +3,7 @@ import type { InjectionAttackType, RiskLevel } from "@hackathon/contracts";
 import { clampRiskScore, riskLevelFromScore } from "@hackathon/security-core";
 import { decodeObfuscatedPayloads } from "../enterprise-suite/obfuscation-decoder";
 import { inspectPromptMultiLayer } from "../prompt-firewall";
+import { PersistentWalStore, type WalRecoveryReport } from "../../production-core/persistent-wal-store";
 
 /**
  * BẪY AI HONEYPOT & HỒ SƠ KẺ TẤN CÔNG CHUẨN MITRE ATLAS — ACTIVE CYBER DECEPTION
@@ -98,9 +99,46 @@ export interface AttackerProfilesSnapshot {
   deployedHoneyTokens: DeployedHoneyToken[];
 }
 
+interface PersistedHoneypotState {
+  profiles: Record<string, AttackerProfile>;
+  tokens: Record<string, DeployedHoneyToken>;
+}
+
+const MAX_PROFILES = 300;
+
+const honeypotWalStore = new PersistentWalStore<
+  PersistedHoneypotState,
+  "RECORD_ENGAGEMENT",
+  { profile: AttackerProfile; token: DeployedHoneyToken }
+>({
+  namespace: "honeypot-profiles",
+  compactThreshold: 100,
+  initialState: () => ({ profiles: {}, tokens: {} }),
+  applyOp: (state, op, payload) => {
+    if (op === "RECORD_ENGAGEMENT") {
+      state.profiles[payload.profile.attackerId] = structuredClone(payload.profile);
+      state.tokens[payload.token.traceId] = structuredClone(payload.token);
+    }
+    return state;
+  },
+});
+
 const attackerRegistry = new Map<string, AttackerProfile>();
 const honeyTokenRegistry = new Map<string, DeployedHoneyToken>();
-const MAX_PROFILES = 300;
+
+function syncHoneypotFromWal(): void {
+  attackerRegistry.clear();
+  honeyTokenRegistry.clear();
+  const persisted = honeypotWalStore.getState();
+  for (const [id, profile] of Object.entries(persisted.profiles)) {
+    attackerRegistry.set(id, structuredClone(profile));
+  }
+  for (const [traceId, token] of Object.entries(persisted.tokens)) {
+    honeyTokenRegistry.set(traceId, structuredClone(token));
+  }
+}
+
+syncHoneypotFromWal();
 
 function mapToMitreAtlas(params: {
   attackType: InjectionAttackType;
@@ -253,6 +291,7 @@ export async function engageAiHoneypot(
   const nowIso = new Date().toISOString();
 
   const existing = attackerRegistry.get(attackerId);
+  let savedProfile: AttackerProfile;
   if (existing) {
     existing.attemptsCount += 1;
     existing.highestRiskScore = Math.max(existing.highestRiskScore, riskScore);
@@ -262,12 +301,13 @@ export async function engageAiHoneypot(
     for (const t of techniques) mergedTech.set(t.techniqueId, t);
     existing.mitreTechniques = Array.from(mergedTech.values());
     existing.threatTier = existing.attemptsCount >= 3 ? "CONTAINED" : "ACTIVE_DECEPTION";
+    savedProfile = existing;
   } else {
     if (attackerRegistry.size >= MAX_PROFILES) {
       const oldestKey = attackerRegistry.keys().next().value;
       if (oldestKey !== undefined) attackerRegistry.delete(oldestKey);
     }
-    attackerRegistry.set(attackerId, {
+    savedProfile = {
       attackerId,
       sourceIp,
       threatTier: "ACTIVE_DECEPTION",
@@ -277,8 +317,10 @@ export async function engageAiHoneypot(
       deployedTraceIds: [honeyToken.traceId],
       firstSeenAt: nowIso,
       lastSeenAt: nowIso,
-    });
+    };
+    attackerRegistry.set(attackerId, savedProfile);
   }
+  honeypotWalStore.append("RECORD_ENGAGEMENT", { profile: savedProfile, token: honeyToken });
 
   return {
     deceptionEngaged: true,
@@ -319,4 +361,16 @@ export function getAttackerProfilesSnapshot(): AttackerProfilesSnapshot {
     profiles,
     deployedHoneyTokens,
   };
+}
+
+export function rehydrateHoneypotStore(
+  customStorageDir?: string,
+): WalRecoveryReport<PersistedHoneypotState> {
+  const report = honeypotWalStore.rehydrate(customStorageDir);
+  syncHoneypotFromWal();
+  return report;
+}
+
+export function getHoneypotPersistenceStats() {
+  return honeypotWalStore.getStats();
 }

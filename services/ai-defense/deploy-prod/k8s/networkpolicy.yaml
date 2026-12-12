@@ -1,0 +1,63 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ai-defense-zero-trust-netpol
+  namespace: ai-defense-prod
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: ai-defense-gateway
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Chỉ cho phép API Gateway / Ingress Controller và Prometheus Scraper truy cập cổng 4001
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-gateway
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - protocol: TCP
+          port: 4001
+  egress:
+    # 1. Cho phép truy vấn DNS nội bộ cụm Kubernetes
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # 2. Cho phép kết nối PostgreSQL nội bộ (cổng 5432)
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgres-security-db
+      ports:
+        - protocol: TCP
+          port: 5432
+    # 3. Cho phép HTTPS (443) ra ngoài (Gemini/OpenAI/Anthropic/SOAR) NHƯNG khóa cứng Cloud Metadata & RFC1918 nội bộ
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 169.254.169.254/32
+              - 169.254.0.0/16
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 127.0.0.0/8
+      ports:
+        - protocol: TCP
+          port: 443

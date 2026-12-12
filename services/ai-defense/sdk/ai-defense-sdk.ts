@@ -81,6 +81,16 @@ import type {
   IssueTenantKeyResponse,
   TenantUsageSnapshot,
 } from "../omega-enterprise/tenant-rbac-manager";
+import type {
+  SoarChannel,
+  SoarDeliveryAttemptRecord,
+  SoarIncidentAlert,
+  SoarQueueSnapshot,
+} from "../integrations/soar-alert-dispatcher";
+import type {
+  RealFileScanRequest,
+  RealFileScanResponse,
+} from "../production-core/real-document-parser";
 
 /**
  * ============================================================================
@@ -160,6 +170,12 @@ export interface AiDefenseClient {
   getPolicies(): Promise<ApiEnvelope<TenantDefensePolicy>>;
   updatePolicies(patch: TenantPolicyPatch): Promise<ApiEnvelope<TenantDefensePolicy>>;
   getComplianceReport(): Promise<ApiEnvelope<ComplianceReportPayload>>;
+  scanFileDlp(req: RealFileScanRequest): Promise<ApiEnvelope<RealFileScanResponse>>;
+  dispatchTestSoarAlert(
+    req: Partial<SoarIncidentAlert> & { channels?: SoarChannel[]; dryRun?: boolean },
+  ): Promise<ApiEnvelope<{ incidentId: string; deliveries: SoarDeliveryAttemptRecord[] }>>;
+  getSoarAlertQueue(): Promise<ApiEnvelope<SoarQueueSnapshot>>;
+  getPrometheusMetrics(): Promise<string>;
 }
 
 export function createAiDefenseClient(config: AiDefenseClientConfig = {}): AiDefenseClient {
@@ -307,5 +323,27 @@ export function createAiDefenseClient(config: AiDefenseClientConfig = {}): AiDef
     updatePolicies: (patch) => requestJson("PUT", "/api/v1/defense/policies", patch),
 
     getComplianceReport: () => requestJson("GET", "/api/v1/defense/compliance-report"),
+
+    scanFileDlp: (req) => requestJson("POST", "/api/v1/defense/prod/scan-file", req),
+
+    dispatchTestSoarAlert: (req) => requestJson("POST", "/api/v1/defense/prod/alerts/test", req),
+
+    getSoarAlertQueue: () => requestJson("GET", "/api/v1/defense/prod/alerts/queue"),
+
+    getPrometheusMetrics: () =>
+      breaker.execute<string>(
+        async () => {
+          const res = await fetch(`${baseUrl}/metrics`, {
+            method: "GET",
+            headers: config.apiKey ? { authorization: `Bearer ${config.apiKey}` } : undefined,
+            signal: AbortSignal.timeout(timeoutMs),
+          });
+          if (!res.ok) throw new Error(`Prometheus /metrics HTTP ${res.status}`);
+          return res.text();
+        },
+        (err) => {
+          throw err instanceof Error ? err : new Error(String(err));
+        },
+      ),
   };
 }

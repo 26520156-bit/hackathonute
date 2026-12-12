@@ -1,10 +1,10 @@
 import { normalizeForRules } from "@hackathon/security-core";
+import { PersistentWalStore, type WalRecoveryReport } from "../production-core/persistent-wal-store";
 
 /**
  * Dynamic Tenant Policy Engine (GET / PUT /api/v1/defense/policies)
- * Cho phép doanh nghiệp bật/tắt luật bảo mật trực tiếp từ Dashboard SOC
- * không cần restart server, đồng bộ tức thì vào Prompt Firewall, OpenAI Proxy,
- * Multi-Turn Crescendo Guard và AI Agent Tool-Call Guard.
+ * Lưu bền vững qua Crash-Safe WAL + Atomic Snapshot để restart server không mất cấu hình,
+ * đồng bộ tức thì vào Prompt Firewall, OpenAI Proxy, Multi-Turn Crescendo Guard và Tool-Call Guard.
  */
 
 export type PolicyMode = "ENTERPRISE_STRICT" | "BALANCED" | "MONITOR_ONLY";
@@ -35,14 +35,27 @@ const DEFAULT_POLICY: Omit<TenantDefensePolicy, "version" | "updatedAt"> = {
   requireHumanApprovalOverVnd: 10_000_000, // Khớp ngưỡng xác thực sinh trắc học QĐ 2345/QĐ-NHNN
 };
 
-let activePolicy: TenantDefensePolicy = {
-  ...DEFAULT_POLICY,
-  customBlockedKeywords: [...DEFAULT_POLICY.customBlockedKeywords],
-  version: 1,
-  updatedAt: new Date().toISOString(),
-};
+function createDefaultPolicy(): TenantDefensePolicy {
+  return {
+    ...DEFAULT_POLICY,
+    customBlockedKeywords: [...DEFAULT_POLICY.customBlockedKeywords],
+    version: 1,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+const policyWalStore = new PersistentWalStore<TenantDefensePolicy, "SET_POLICY", TenantDefensePolicy>({
+  namespace: "tenant-policy",
+  compactThreshold: 50,
+  initialState: createDefaultPolicy,
+  applyOp: (_state, _op, payload) => ({
+    ...payload,
+    customBlockedKeywords: [...payload.customBlockedKeywords],
+  }),
+});
 
 export function getActivePolicy(): TenantDefensePolicy {
+  const activePolicy = policyWalStore.getState();
   return {
     ...activePolicy,
     customBlockedKeywords: [...activePolicy.customBlockedKeywords],
@@ -50,6 +63,7 @@ export function getActivePolicy(): TenantDefensePolicy {
 }
 
 export function updateActivePolicy(patch: TenantPolicyPatch): TenantDefensePolicy {
+  const activePolicy = policyWalStore.getState();
   const next: TenantDefensePolicy = {
     ...activePolicy,
     customBlockedKeywords: [...activePolicy.customBlockedKeywords],
@@ -88,11 +102,12 @@ export function updateActivePolicy(patch: TenantPolicyPatch): TenantDefensePolic
 
   next.version = activePolicy.version + 1;
   next.updatedAt = new Date().toISOString();
-  activePolicy = next;
+  policyWalStore.append("SET_POLICY", next);
   return getActivePolicy();
 }
 
 export function findMatchedCustomKeywords(rawText: string): string[] {
+  const activePolicy = policyWalStore.getState();
   if (activePolicy.customBlockedKeywords.length === 0 || !rawText) return [];
   const normalized = normalizeForRules(rawText).toLowerCase();
   const hits: string[] = [];
@@ -103,4 +118,16 @@ export function findMatchedCustomKeywords(rawText: string): string[] {
     }
   }
   return hits;
+}
+
+export function rehydratePolicyStore(customStorageDir?: string): WalRecoveryReport<TenantDefensePolicy> {
+  return policyWalStore.rehydrate(customStorageDir);
+}
+
+export function compactPolicyStore(): { compacted: boolean; lastSeq: number; snapshotSha256: string | null } {
+  return policyWalStore.compact();
+}
+
+export function getPolicyPersistenceStats() {
+  return policyWalStore.getStats();
 }
