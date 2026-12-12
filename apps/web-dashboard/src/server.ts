@@ -25,6 +25,10 @@ import {
   readLimitedBody,
   validateUploadMagicBytes,
   verifyAdminAuthorization,
+  aiKeyStatus,
+  testAiKey,
+  upstreamTimeout,
+  withSessionAiKey,
 } from "@hackathon/security-core";
 import { auditStore, type ThreatStreamEvent } from "./audit-store";
 import { handleBotWebhook } from "./bot-webhooks";
@@ -235,7 +239,7 @@ async function serveStaticFile(res: ServerResponse, pathname: string): Promise<b
   }
 }
 
-const server = createServer(async (req, res) => {
+async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? "/", `http://localhost:${PORT}`);
   const origin = req.headers.origin ?? null;
 
@@ -306,16 +310,32 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    // Khóa AI dùng chung: khóa chỉ nhận qua header X-AI-Api-Key, không qua thân yêu cầu hay địa chỉ, và không được trả lại.
+    if (req.method === "GET" && url.pathname === "/api/ai/status") {
+      sendJson(res, 200, { success: true, data: aiKeyStatus() }, origin);
+      return;
+    }
+    if (req.method === "POST" && url.pathname === "/api/ai/test-key") {
+      const rl = checkRateLimit(getRealClientIp(req.headers) ?? req.socket.remoteAddress ?? "127.0.0.1", { bucket: "ai-key-test", limit: 12, windowMs: 60_000 });
+      if (!rl.allowed) {
+        sendJson(res, 429, { success: false, error: { code: "RATE_LIMITED", message: `Thử lại sau ${rl.retryAfterSec} giây.` } }, origin, { "Retry-After": String(rl.retryAfterSec) });
+        return;
+      }
+      const result = await testAiKey();
+      sendJson(res, 200, { success: true, data: result }, origin);
+      return;
+    }
+
     // Khiên PII dùng chung hồ sơ khuôn mặt và PIN của Screen Guardian. Bản gộp cổng chuyển thẳng đường dẫn này tới 4012.
     if (GUARDIAN_PROXY_PATHS.test(url.pathname) && (req.method === "GET" || req.method === "POST")) {
       const headers: Record<string, string> = { "content-type": "application/json" };
-      for (const name of ["user-agent", "x-consent-token", "x-auth-proof"]) {
+      for (const name of ["user-agent", "x-consent-token", "x-auth-proof", "x-ai-api-key", "x-ai-provider"]) {
         const value = req.headers[name];
         if (typeof value === "string") headers[name] = value;
       }
       const body = req.method === "POST" ? JSON.stringify(await readJsonBody<Record<string, unknown>>(req)) : undefined;
       try {
-        const upstream = await fetch(`${SCREEN_GUARDIAN_BASE_URL}${url.pathname}${url.search}`, { method: req.method, headers, body, signal: AbortSignal.timeout(5_000) });
+        const upstream = await fetch(`${SCREEN_GUARDIAN_BASE_URL}${url.pathname}${url.search}`, { method: req.method, headers, body, signal: AbortSignal.timeout(upstreamTimeout(5_000)) });
         sendJson(res, upstream.status, await upstream.json(), origin);
       } catch {
         sendJson(res, 503, { success: false, error: { code: "GUARDIAN_OFFLINE", message: "Chưa kết nối được dịch vụ xác thực khuôn mặt và PIN (cổng 4012)." } }, origin);
@@ -1159,7 +1179,9 @@ const server = createServer(async (req, res) => {
     }
     sendJson(res, safe.statusCode, { success: false, error: { code: safe.code, message: safe.message } }, origin);
   }
-});
+}
+
+const server = createServer((req, res) => void withSessionAiKey(req.headers, () => handleRequest(req, res)));
 
 export { server };
 

@@ -9,19 +9,21 @@
 
 import type { RiskLevel } from "../../../contracts/types";
 import {
-  ANTHROPIC_API_VERSION,
+  AiCallError,
   CircuitBreaker,
   LLM_DEFAULT_MODELS,
+  SESSION_TIMEOUT_MS,
+  askAi,
   clampRiskScore,
-  claudeFastOptions,
+  detectAiProvider,
   enforceRiskFloor,
+  isAiProvider,
   maskCccd,
   maskPhone,
   normalizeForRules,
-  readClaudeText,
-  readGeminiText,
   redactPiiForLlm,
   riskLevelFromScore,
+  type AiProvider,
 } from "../../../shared/security-core/src/index";
 
 /**
@@ -64,8 +66,8 @@ export function redactPiiStrict(raw: string, ephemeralKey?: string): {
   return { sanitizedText: text, entitiesCount: count };
 }
 
-export type AiProviderName = "auto" | "gemini" | "openai" | "anthropic" | "groq" | "offline";
-export type ConcreteAiProvider = "gemini" | "openai" | "anthropic" | "groq";
+export type AiProviderName = "auto" | AiProvider | "offline";
+export type ConcreteAiProvider = AiProvider;
 
 export interface AiReasoningRequest {
   task: "LIVE_CALL_SCAM" | "JOB_SCAM";
@@ -133,20 +135,9 @@ function resolveProviderAndKey(
 
   const byok = (byokHeader ?? "").trim();
   if (byok.length >= 10) {
-    if (mode === "gemini" || (mode === "auto" && byok.startsWith("AIza"))) {
-      return { provider: "gemini", apiKey: byok, keySource: "BYOK_HEADER" };
-    }
-    if (mode === "groq" || (mode === "auto" && byok.startsWith("gsk_"))) {
-      return { provider: "groq", apiKey: byok, keySource: "BYOK_HEADER" };
-    }
-    if (mode === "anthropic" || (mode === "auto" && byok.startsWith("sk-ant-"))) {
-      return { provider: "anthropic", apiKey: byok, keySource: "BYOK_HEADER" };
-    }
-    if (mode === "openai" || (mode === "auto" && byok.startsWith("sk-"))) {
-      return { provider: "openai", apiKey: byok, keySource: "BYOK_HEADER" };
-    }
-    // Khóa BYOK tùy chỉnh khác ở chế độ auto: mặc định định tuyến sang gemini
-    return { provider: "gemini", apiKey: byok, keySource: "BYOK_HEADER" };
+    // Phần đầu khóa đáng tin hơn hãng đang chọn: đổi khóa mà quên đổi ô chọn thì vẫn gọi đúng nơi.
+    const provider = detectAiProvider(byok) ?? (isAiProvider(mode) ? mode : "gemini");
+    return { provider, apiKey: byok, keySource: "BYOK_HEADER" };
   }
 
   // Không dùng khóa môi trường khi đang chạy chế độ test offline
@@ -158,10 +149,12 @@ function resolveProviderAndKey(
   const envOpenAi = (process.env.OPENAI_API_KEY ?? "").trim();
   const envAnthropic = (process.env.ANTHROPIC_API_KEY ?? "").trim();
   const envGroq = (process.env.GROQ_API_KEY ?? "").trim();
+  const envOpenRouter = (process.env.OPENROUTER_API_KEY ?? "").trim();
 
   if (mode === "gemini" && envGemini) return { provider: "gemini", apiKey: envGemini, keySource: "SERVER_ENV" };
   if (mode === "openai" && envOpenAi) return { provider: "openai", apiKey: envOpenAi, keySource: "SERVER_ENV" };
   if (mode === "anthropic" && envAnthropic) return { provider: "anthropic", apiKey: envAnthropic, keySource: "SERVER_ENV" };
+  if (mode === "openrouter" && envOpenRouter) return { provider: "openrouter", apiKey: envOpenRouter, keySource: "SERVER_ENV" };
   if (mode === "groq" && envGroq) return { provider: "groq", apiKey: envGroq, keySource: "SERVER_ENV" };
 
   if (mode === "auto") {
@@ -169,15 +162,13 @@ function resolveProviderAndKey(
     if (envOpenAi) return { provider: "openai", apiKey: envOpenAi, keySource: "SERVER_ENV" };
     if (envAnthropic) return { provider: "anthropic", apiKey: envAnthropic, keySource: "SERVER_ENV" };
     if (envGroq) return { provider: "groq", apiKey: envGroq, keySource: "SERVER_ENV" };
+    if (envOpenRouter) return { provider: "openrouter", apiKey: envOpenRouter, keySource: "SERVER_ENV" };
   }
 
   return { provider: null, apiKey: "", keySource: "NONE" };
 }
 
-export const DEFAULT_MODELS: Readonly<Record<ConcreteAiProvider, string>> = {
-  ...LLM_DEFAULT_MODELS,
-  groq: "llama-3.3-70b-versatile",
-};
+export const DEFAULT_MODELS: Readonly<Record<ConcreteAiProvider, string>> = LLM_DEFAULT_MODELS;
 
 export function getConfiguredAiStatus(): {
   providers: Record<ConcreteAiProvider, { envConfigured: boolean; model: string }>;
@@ -192,6 +183,7 @@ export function getConfiguredAiStatus(): {
       openai: { envConfigured: Boolean((process.env.OPENAI_API_KEY ?? "").trim()), model: DEFAULT_MODELS.openai },
       anthropic: { envConfigured: Boolean((process.env.ANTHROPIC_API_KEY ?? "").trim()), model: DEFAULT_MODELS.anthropic },
       groq: { envConfigured: Boolean((process.env.GROQ_API_KEY ?? "").trim()), model: DEFAULT_MODELS.groq },
+      openrouter: { envConfigured: Boolean((process.env.OPENROUTER_API_KEY ?? "").trim()), model: DEFAULT_MODELS.openrouter },
     },
     byokSupported: true,
     sharedSessionStorageKeys: {
@@ -237,91 +229,17 @@ function parseJsonFromLlmText(rawText: string): { riskScore?: number; summaryVi?
 }
 
 async function callExternalProvider(
-  provider: ConcreteAiProvider,
-  apiKey: string,
+  resolved: { provider: ConcreteAiProvider; apiKey: string; keySource: string },
   systemPrompt: string,
   userContent: string,
   timeoutMs = 2_800,
-  maxTokens = 280,
 ): Promise<{ model: string; rawText: string }> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
-
-  try {
-    if (provider === "gemini") {
-      const model = DEFAULT_MODELS.gemini;
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-      const resp = await fetch(url, {
-        method: "POST",
-        signal: controller.signal,
-        redirect: "error",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey,
-        },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: `${systemPrompt}\n\nNội dung cần phân tích:\n${userContent}` }] }],
-          generationConfig: { temperature: 0.1, maxOutputTokens: maxTokens },
-        }),
-      });
-      if (!resp.ok) throw new Error(`Gemini HTTP ${resp.status}`);
-      return { model, rawText: readGeminiText(await resp.json()) };
-    }
-
-    if (provider === "openai" || provider === "groq") {
-      const model = DEFAULT_MODELS[provider];
-      const endpoint =
-        provider === "groq"
-          ? "https://api.groq.com/openai/v1/chat/completions"
-          : "https://api.openai.com/v1/chat/completions";
-      const resp = await fetch(endpoint, {
-        method: "POST",
-        signal: controller.signal,
-        redirect: "error",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model,
-          temperature: 0.1,
-          max_tokens: maxTokens,
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: userContent },
-          ],
-        }),
-      });
-      if (!resp.ok) throw new Error(`${provider === "groq" ? "Groq" : "OpenAI"} HTTP ${resp.status}`);
-      const json = (await resp.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
-      };
-      return { model, rawText: json.choices?.[0]?.message?.content ?? "" };
-    }
-
-    const model = DEFAULT_MODELS.anthropic;
-    const resp = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      signal: controller.signal,
-      redirect: "error",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": ANTHROPIC_API_VERSION,
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: maxTokens,
-        ...claudeFastOptions(model),
-        system: systemPrompt,
-        messages: [{ role: "user", content: userContent }],
-      }),
-    });
-    if (!resp.ok) throw new Error(`Anthropic HTTP ${resp.status}`);
-    return { model, rawText: readClaudeText(await resp.json()) };
-  } finally {
-    clearTimeout(timeout);
-  }
+  const ownKey = resolved.keySource === "BYOK_HEADER";
+  const answer = await askAi(
+    { provider: resolved.provider, apiKey: resolved.apiKey, source: ownKey ? "SESSION" : "SERVER_ENV" },
+    { system: systemPrompt, prompt: userContent, timeoutMs: ownKey ? Math.max(timeoutMs, SESSION_TIMEOUT_MS) : timeoutMs },
+  );
+  return { model: answer.model, rawText: answer.text };
 }
 
 /**
@@ -360,14 +278,7 @@ export async function testAiProviderConnection(params: {
   }
 
   try {
-    const res = await callExternalProvider(
-      resolved.provider,
-      resolved.apiKey,
-      "Reply with exactly OK.",
-      "ping",
-      4_000,
-      16,
-    );
+    const res = await callExternalProvider({ ...resolved, provider: resolved.provider }, "Reply with exactly OK.", "ping", 4_000);
     const latencyMs = Math.round((performance.now() - started) * 100) / 100;
     return {
       ok: true,
@@ -380,20 +291,15 @@ export async function testAiProviderConnection(params: {
     };
   } catch (err) {
     const latencyMs = Math.round((performance.now() - started) * 100) / 100;
-    const rawMsg = err instanceof Error ? err.message : "UNAVAILABLE";
-    const statusHint = /HTTP\s*(401|403|400)/.test(rawMsg)
-      ? "API Key không hợp lệ hoặc không có quyền truy cập model này."
-      : /HTTP\s*429/.test(rawMsg)
-        ? "API Key đang hết hạn mức hoặc bị giới hạn tốc độ (429)."
-        : "Không thể kết nối tới nhà cung cấp AI (lỗi mạng hoặc quá thời gian chờ).";
+    const failure = err instanceof AiCallError ? err : null;
     return {
       ok: false,
       provider: resolved.provider,
       model: DEFAULT_MODELS[resolved.provider],
       keySource: resolved.keySource,
       latencyMs,
-      code: /HTTP\s*(401|403|400)/.test(rawMsg) ? "BAD_KEY" : "UNAVAILABLE",
-      message: scrubApiSecrets(statusHint, params.byokApiKey),
+      code: failure?.code ?? "UNAVAILABLE",
+      message: failure?.message ?? "Không kết nối được với hãng AI.",
     };
   }
 }
@@ -454,14 +360,11 @@ export async function runGuardedAiReasoning(req: AiReasoningRequest): Promise<Ai
     );
   }
 
-  return aiCircuit.execute<AiReasoningOutcome>(
+  // Khóa phiên hỏng không được làm mở cầu dao dùng chung của khóa máy chủ.
+  const circuit = resolved.keySource === "BYOK_HEADER" ? new CircuitBreaker("voice-job-session-key", 99) : aiCircuit;
+  return circuit.execute<AiReasoningOutcome>(
     async () => {
-      const { model, rawText } = await callExternalProvider(
-        resolved.provider!,
-        resolved.apiKey,
-        buildSystemInstruction(req.task),
-        safeInput,
-      );
+      const { model, rawText } = await callExternalProvider({ ...resolved, provider: resolved.provider! }, buildSystemInstruction(req.task), safeInput);
       const parsed = parseJsonFromLlmText(rawText);
       const aiScore = typeof parsed?.riskScore === "number" ? clampRiskScore(parsed.riskScore) : req.baselineScore;
       const aiLevel = riskLevelFromScore(aiScore);

@@ -61,6 +61,7 @@ const STATIC: Record<string, { file: string; type: string; cache?: string }> = {
   "/": { file: "index.html", type: "text/html; charset=utf-8" },
   "/index.html": { file: "index.html", type: "text/html; charset=utf-8" },
   "/styles.css": { file: "styles.css", type: "text/css; charset=utf-8" },
+  "/ai-key-sync.js": { file: "ai-key-sync.js", type: "text/javascript; charset=utf-8" },
   "/assistant-app.js": { file: "assistant-app.js", type: "text/javascript; charset=utf-8" },
 };
 for (const weight of [400, 500, 600]) {
@@ -252,7 +253,8 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, path: string
     let providerCandidate = body.provider;
     const rawKey = header(req, "x-ai-api-key");
     if ((!providerCandidate || providerCandidate === "auto") && path === "/api/v1/assistant/ai/test-key") {
-      if (rawKey?.startsWith("AIza")) providerCandidate = "gemini";
+      if (rawKey?.startsWith("sk-or-")) providerCandidate = "openrouter";
+      else if (rawKey?.startsWith("AIza")) providerCandidate = "gemini";
       else if (rawKey?.startsWith("gsk_")) providerCandidate = "groq";
       else if (rawKey?.startsWith("sk-ant-")) providerCandidate = "anthropic";
       else if (rawKey?.startsWith("sk-")) providerCandidate = "openai";

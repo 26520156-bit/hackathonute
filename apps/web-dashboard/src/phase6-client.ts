@@ -8,6 +8,8 @@ import {
   maskPhone,
   normalizeForRules,
   sha256HexSync,
+  sessionAiHeaders,
+  upstreamTimeout,
 } from "@hackathon/security-core";
 import { auditStore } from "./audit-store";
 import { AI_DEFENSE_BASE_URL, ANTI_SCAM_BASE_URL } from "./phase2-client";
@@ -24,11 +26,11 @@ export type GatewayApiEnvelope<T> = ApiEnvelope<T> & {
 
 async function fetchUpstream<T>(url: string, body: unknown): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), upstreamTimeout(TIMEOUT_MS));
   try {
     const res = await fetch(url, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...sessionAiHeaders() },
       body: JSON.stringify(adaptRequest(url, body)),
       signal: controller.signal,
     });

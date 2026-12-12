@@ -26,6 +26,8 @@ import {
   redactPiiForLlm,
   scanPromptInjectionBaseline,
   scanReceiptMetadataForensics,
+  sessionAiHeaders,
+  upstreamTimeout,
 } from "@hackathon/security-core";
 import { auditStore } from "./audit-store";
 import { getLocalPolicy } from "./phase2-client";
@@ -140,11 +142,11 @@ const OFFICIAL_VN_FACT_KB: readonly FactCheckKnowledgeEntry[] = [
 
 async function fetchJsonWithTimeout<T>(url: string, body: unknown, timeoutMs = UPSTREAM_TIMEOUT_MS): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timer = setTimeout(() => controller.abort(), upstreamTimeout(timeoutMs));
   try {
     const res = await fetch(url, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...sessionAiHeaders() },
       body: JSON.stringify(body),
       signal: controller.signal,
     });

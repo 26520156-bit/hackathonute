@@ -178,6 +178,7 @@ async function main(): Promise<void> {
   Object.assign(process.env, {
     AI_DEFENSE_URL: internalUrl, ANTI_SCAM_URL: internalUrl, VN_LEGAL_URL: internalUrl, VOICE_JOB_URL: internalUrl,
     GEMINI_BASE_URL: llmUrl, OPENAI_BASE_URL: `${llmUrl}/v1`, ANTHROPIC_BASE_URL: llmUrl, GROQ_BASE_URL: `${llmUrl}/openai/v1`,
+    OPENROUTER_BASE_URL: `${llmUrl}/openrouter/v1`,
   });
   delete process.env.OLLAMA_BASE_URL;
 
@@ -711,7 +712,8 @@ async function main(): Promise<void> {
   const buttons = [...html.matchAll(/<button\b[^>]*>/g)].map((m) => m[0]);
   const dead = buttons.filter((b) => {
     const id = /\bid="([^"]+)"/.exec(b)?.[1];
-    return !(/type="submit"/.test(b) || (id && new RegExp(`\\$\\("${id}"\\)\\.addEventListener\\("click"`).test(js)));
+    // Nút mở cài đặt khóa do ai-key-sync.js gắn việc.
+    return !(/type="submit"|data-ai-open-hub=/.test(b) || (id && new RegExp(`\\$\\("${id}"\\)\\.addEventListener\\("click"`).test(js)));
   });
   check(`cả ${buttons.length} nút trong HTML đều có việc để làm`, dead.length === 0 && buttons.length >= 14, dead);
   const iconIds = new Set([...js.matchAll(/"(i-[a-z]+)"/g), ...html.matchAll(/href="#(i-[a-z]+)"/g)].map((m) => m[1] as string));
@@ -742,7 +744,7 @@ async function main(): Promise<void> {
     ["mail ng***@gmail.com, `a*b`", "mail ng***@gmail.com, [a*b]"],
   ] as const) check(`số đã che không bị vỡ thành chữ đậm: ${text.slice(0, 24)}`, shown(text) === expected, shown(text));
   check("chữ của AI không bao giờ thành HTML", !/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(/.test(js));
-  check("khóa API không bao giờ lưu localStorage, chỉ đồng bộ phiên sessionStorage tạm thời và có nút xóa", !/localStorage[^;\n]*(?:key|api)/i.test(js) && js.includes("trustshield_session_ai_key") && js.includes("trustshield_session_ai_provider") && html.includes('id="keyInput" type="password"') && html.includes('id="keyClear"'));
+  check("khóa API không bao giờ lưu localStorage, chỉ đồng bộ phiên sessionStorage tạm thời và có nút xóa", !/localStorage[^;\n]*(?:key|api)/i.test(js) && js.includes("window.TrustShieldAiKey") && !/localStorage\s*[.[]/.test(readFileSync(join(APP, "public/ai-key-sync.js"), "utf8")) && html.includes('id="keyInput" type="password"') && html.includes('id="keyClear"'));
   check("HTML không có mã hay kiểu viết thẳng, không tải tệp ngoài", !/<script(?![^>]*\bsrc=)|\son\w+="|\sstyle="|https?:\/\//.test(html.replace(/http:\/\/www\.w3\.org/g, "")));
   check("CSS không tải tệp ngoài, có tối, có giảm chuyển động, có màn hình nhỏ", !/https?:\/\//.test(css) && css.includes('data-theme="dark"') && css.includes("prefers-reduced-motion") && css.includes("max-width: 720px"));
   check("đường dẫn tương đối để chạy được sau gateway", js.includes('const API = "api/v1/assistant"') && !/(?:href|src)="\//.test(html) && !/url\("\//.test(css));

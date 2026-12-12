@@ -51,8 +51,14 @@ export function readSessionAiKey(headers: HeaderBag): SessionAiKey | null {
 const current = new AsyncLocalStorage<SessionAiKey | null>();
 export const sessionAiKey = (): SessionAiKey | null => current.getStore() ?? null;
 
-/** Bọc phần xử lý một yêu cầu. Mọi lời gọi AI bên trong tự dùng khóa của yêu cầu đó. */
-export const withSessionAiKey = <T>(headers: HeaderBag, run: () => T): T => current.run(readSessionAiKey(headers), run);
+/**
+ * Bọc phần xử lý một yêu cầu. Mọi lời gọi AI bên trong tự dùng khóa của yêu cầu đó.
+ * Bản gộp cổng gọi các dịch vụ trong cùng tiến trình: yêu cầu nội bộ không kèm header thì giữ khóa của người gọi bên ngoài.
+ */
+export const withSessionAiKey = <T>(headers: HeaderBag, run: () => T): T => current.run(readSessionAiKey(headers) ?? sessionAiKey(), run);
+
+/** Có khóa phiên thì chờ dịch vụ phía sau lâu hơn, vì nó đang đợi hãng AI. */
+export const upstreamTimeout = (defaultMs: number) => (sessionAiKey() ? Math.max(defaultMs, 25_000) : defaultMs);
 
 /** Header để chuyển khóa phiên sang dịch vụ nội bộ kế tiếp. */
 export function sessionAiHeaders(): Record<string, string> {

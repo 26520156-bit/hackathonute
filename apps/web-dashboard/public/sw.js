@@ -1,4 +1,4 @@
-const CACHE_NAME = "trustshield-pwa-2026-v12";
+const CACHE_NAME = "trustshield-pwa-2026-v13";
 const OFFLINE_URL = "/offline.html";
 
 const APP_SHELL = [
@@ -7,12 +7,14 @@ const APP_SHELL = [
   "/landing.html",
   "/offline.html",
   "/styles.css",
-  "/styles.css?v=12",
+  "/styles.css?v=13",
   "/manifest.webmanifest",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/icon-maskable-512.png",
   "/icons/apple-touch-icon-180.png",
+  "/ai-key-sync.js",
+  "/ai-key-hub.js",
   "/ui-shell.js",
   "/mobile-install.js",
   "/app.js",

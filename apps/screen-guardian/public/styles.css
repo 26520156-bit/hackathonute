@@ -585,3 +585,5 @@ body[data-theme="dark"] .btn-primary { color: #0a0b0e; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+.layer-list { margin: 8px 0 0; padding-left: 20px; list-style: decimal; }
+.layer-list li + li { margin-top: 8px; }

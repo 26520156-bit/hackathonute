@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { createServer, type ServerResponse } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -14,6 +14,7 @@ import {
   logStructuredSecurityEvent,
   parseJsonObjectBody,
   readLimitedBody,
+  withSessionAiKey,
 } from "@hackathon/security-core";
 import { BiometricAndPinVault, verifyAuthProofToken } from "./biometric-pin-vault";
 import { ConsentAndDeviceGuard, detectDeviceProfile } from "./consent-and-device-guard";
@@ -58,6 +59,7 @@ const MIME_TYPES: Record<string, string> = {
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".ico": "image/x-icon",
+  ".zip": "application/zip",
 };
 
 function createTraceparent(): string {
@@ -248,7 +250,7 @@ function buildPrometheusMetrics(): string {
   ].join("\n");
 }
 
-const server = createServer(async (req, res) => {
+async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
   metrics.requestsTotal += 1;
   const url = new URL(req.url ?? "/", `http://localhost:${PORT}`);
   const origin = req.headers.origin ?? null;
@@ -365,14 +367,8 @@ const server = createServer(async (req, res) => {
     }
 
     if (req.method === "POST" && url.pathname === "/api/v1/guardian/ai/test-key") {
-      const raw = await readLimitedBody(req, MAX_JSON_BYTES);
-      const body = parseJsonObjectBody<Record<string, unknown>>(raw);
-      const byokKey = readHeader(req.headers, "x-ai-api-key");
-      const provider =
-        typeof body.provider === "string"
-          ? body.provider
-          : readHeader(req.headers, "x-ai-provider") ?? "auto";
-      const ping = await testGuardianAiKey({ provider, byokApiKey: byokKey });
+      await readLimitedBody(req, MAX_JSON_BYTES);
+      const ping = await testGuardianAiKey();
       sendJson(res, 200, { success: true, ...ping }, origin, traceparent);
       return;
     }
@@ -468,14 +464,12 @@ const server = createServer(async (req, res) => {
     // -------------------------------------------------------------------------
     // LIVE SCREEN CAPTURE & VISION PII ANALYZER (STRICT ALLOW GATE)
     // -------------------------------------------------------------------------
-    if (req.method === "POST" && url.pathname === "/api/v1/guardian/screen/analyze-frame") {
+    if (req.method === "POST" && (url.pathname === "/api/v1/guardian/screen/analyze-frame" || url.pathname === "/api/v1/guardian/screen/analyze")) {
       const raw = await readLimitedBody(req, MAX_FRAME_BYTES);
       const body = parseJsonObjectBody<Record<string, unknown>>(raw);
       const consentToken =
         (typeof body.consentToken === "string" ? body.consentToken : null) ??
         readHeader(req.headers, "x-consent-token");
-      const byokApiKey = readHeader(req.headers, "x-ai-api-key");
-      const byokProvider = readHeader(req.headers, "x-ai-provider");
 
       const result = await visionAnalyzer.analyzeFrame({
         consentToken,
@@ -493,8 +487,6 @@ const server = createServer(async (req, res) => {
             ? (body.clientMetrics as Record<string, number>)
             : undefined,
         useAiVision: body.useAiVision === false ? false : true,
-        byokApiKey,
-        byokProvider,
       });
       metrics.framesAnalyzed += 1;
       if (result.requiresTwoStepConfirmation) metrics.piiAlerts += 1;
@@ -767,7 +759,9 @@ const server = createServer(async (req, res) => {
       traceparent,
     );
   }
-});
+}
+
+const server = createServer((req, res) => void withSessionAiKey(req.headers, () => handleRequest(req, res)));
 
 export { server };
 

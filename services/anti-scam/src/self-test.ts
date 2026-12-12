@@ -1942,6 +1942,47 @@ tests.push(["Claude dự phòng: đọc ảnh biên lai bằng model còn phục
   });
 }]);
 
+tests.push(["Khóa phiên qua header: đọc tin nhắn và ảnh biên lai bằng đúng hãng, khóa không lộ", async () => {
+  // Máy chủ tự mở cổng khi được nạp; bài này cần cổng riêng.
+  process.env.DISABLE_AUTO_LISTEN = "1";
+  const { server } = await import("./index.js");
+  const realFetch = globalThis.fetch;
+  const listening = server.listening ? server : await new Promise<typeof server>((ok) => server.listen(0, "127.0.0.1", () => ok(server)));
+  const base = `http://127.0.0.1:${(listening.address() as { port: number }).port}`;
+  const key = `AIza${"k".repeat(35)}`;
+  const calls: Array<{ url: string; key: string | null; body: any }> = [];
+  let reply: object = {};
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    if (String(url).startsWith(base)) return realFetch(url, init);
+    calls.push({ url: String(url), key: new Headers(init?.headers).get("x-goog-api-key"), body: JSON.parse(String(init?.body)) });
+    return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(reply) }] } }] });
+  }) as typeof fetch;
+  const post = async (path: string, body: object, headers: Record<string, string> = {}) =>
+    (await realFetch(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) })).json() as Promise<any>;
+  try {
+    reply = { riskScore: 88, riskLevel: "CRITICAL", category: "BANK_OTP_THEFT", redFlags: ["Cờ từ Gemini"], urgentAdvice: "Dừng lại" };
+    const message = await post("/api/v1/scam/analyze-message", { text: "Em ơi gọi lại số 0912345678 nhé", channel: "ZALO" }, { "x-ai-api-key": key, "x-ai-provider": "gemini" });
+    assert.equal(message.meta.engine, "llm+rules");
+    assert.ok(JSON.stringify(message.data.redFlags).includes("Cờ từ Gemini"));
+    assert.ok(calls[0]!.key === key && !calls[0]!.url.includes(key) && !JSON.stringify(calls[0]!.body).includes("0912345678"));
+    assert.ok(!JSON.stringify(message).includes(key), "khóa không được quay lại trình duyệt");
+
+    reply = { bankName: "Vietcombank", amountVnd: 777000, aiSuspicionScore: 20, aiRiskLevel: "LOW", visualForgerySignals: [] };
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const receipt = await post("/api/v1/scam/analyze-receipt", { fileName: "bill.png", mimeType: "image/png", imageBase64: png }, { "x-ai-api-key": key });
+    assert.equal(receipt.data.ocrExtracted.amountVnd, 777000, JSON.stringify(receipt).slice(0, 300));
+    assert.ok(calls[1]!.body.contents[0].parts.some((p: any) => p.inline_data?.data === png), "ảnh thật phải được gửi đi");
+
+    const count = calls.length;
+    assert.equal((await post("/api/v1/scam/analyze-message", { text: "Tối nay ăn gì", channel: "SMS" })).meta.engine, "deterministic-rules-fallback");
+    assert.equal(calls.length, count, "yêu cầu không kèm khóa thì không gọi AI");
+  } finally {
+    globalThis.fetch = realFetch;
+    server.closeAllConnections();
+    server.close();
+  }
+}]);
+
 tests.push(["Tiện ích trình duyệt: canh ô nhập mặc định tắt, không gửi dữ liệu, danh sách tên miền khớp lõi", async () => {
   const { OFFICIAL_VN_DOMAINS } = await import("@hackathon/security-core");
   const read = (file: string) => readFileSync(new URL(`../chrome-extension/${file}`, import.meta.url), "utf8");

@@ -12,6 +12,8 @@ import {
   sha256HexSync,
   validateVnNumber,
   type VnNumberValidation,
+  sessionAiHeaders,
+  upstreamTimeout,
 } from "@hackathon/security-core";
 import { auditStore } from "./audit-store";
 import { adaptRequest, adaptResponse } from "./live-adapters";
@@ -186,11 +188,11 @@ async function fetchUpstream<T>(
   body?: unknown,
 ): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), upstreamTimeout(TIMEOUT_MS));
   try {
     const res = await fetch(url, {
       method,
-      headers: body !== undefined ? { "content-type": "application/json" } : undefined,
+      headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), ...sessionAiHeaders() },
       body: body !== undefined ? JSON.stringify(adaptRequest(url, body)) : undefined,
       signal: controller.signal,
     });

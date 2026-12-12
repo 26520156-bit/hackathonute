@@ -94,8 +94,9 @@
           <div class="card-head">
             <div>
               <h2 class="section-title">Quay màn hình thời gian thực (CV &amp; AI Vision)</h2>
-              <p class="muted">Sau khi cấp phép ALLOW, bấm bắt đầu quay màn hình (chu kỳ quét 2.5 giây/lần) hoặc dùng mẫu khung hình mô phỏng để kiểm tra ngay.</p>
-              <p class="muted small-note">Chưa nhập khóa AI thì phần này chỉ nhận ra bố cục ô nhập, không đọc được chữ trên màn hình. Nhập khóa AI bên dưới để đọc được nội dung.</p>
+              <p class="muted">Bấm ALLOW, chọn thẻ hoặc màn hình cần canh, rồi chuyển sang trang bạn cần dùng. Có ô nhập CCCD, mật khẩu hay OTP là bạn được báo ngay, kể cả khi không nhìn trang này.</p>
+              <div class="action-row" style="margin-top:8px"><strong data-ai-shared-status class="small-note" aria-live="polite"></strong><button type="button" class="btn-soft" data-ai-open-hub="visionByokKey">Cài đặt khóa AI</button></div>
+              <p class="muted small-note">Có khóa AI thì khung hình được gửi tới hãng AI đó để đọc chữ rồi bỏ ngay, không lưu. Chưa có khóa thì chỉ kiểm tra được bố cục.</p>
             </div>
             <span id="screenCaptureStateChip" class="status-chip">Đang dừng</span>
           </div>
@@ -110,6 +111,8 @@
             <button id="btnStartScreenShare" type="button" class="btn-primary">Bắt đầu quay màn hình (getDisplayMedia)</button>
             <button id="btnScanFrameNow" type="button" class="btn-soft">Quét khung hình ngay</button>
             <button id="btnStopScreenShare" type="button" class="btn-soft">Dừng quay</button>
+            <button id="btnOpenPip" type="button" class="btn-soft">Mở cửa sổ nổi canh màn hình</button>
+            <button id="btnToggleSound" type="button" class="btn-soft" aria-pressed="true">Âm thanh cảnh báo: Bật</button>
           </div>
 
           <div class="action-row" style="margin-top:8px">
@@ -128,28 +131,34 @@
           </div>
 
           <details class="tech-details" style="margin-top:12px">
-            <summary>Tùy chọn AI Vision &amp; API Key dùng chung phiên (Gemini / OpenAI / Anthropic / Groq)</summary>
+            <summary>Khóa AI và cách đọc ảnh</summary>
             <div class="field-grid" style="margin-top:10px">
               <label>
-                <span>Nhà cung cấp AI Vision</span>
+                <span>Cách đọc ảnh</span>
                 <select id="visionProviderSelect" class="input-field">
-                  <option value="local">Tầng CV + NLP nội bộ (Mặc định · 0ms mạng ngoài)</option>
-                  <option value="gemini">Google Gemini (gemini-3.5-flash-lite)</option>
-                  <option value="openai">OpenAI (gpt-4o-mini)</option>
-                  <option value="anthropic">Anthropic Claude (claude-haiku-5-5)</option>
-                  <option value="groq">Groq (llama-3.3-70b-versatile)</option>
+                  <option value="auto" selected>Tự động dùng AI Vision khi có khóa AI</option>
+                  <option value="local">Chỉ bộ nhận diện trong máy, không gửi ảnh đi</option>
                 </select>
               </label>
               <label>
                 <span>API Key dùng chung phiên (không lưu đĩa)</span>
-                <input id="visionByokKey" type="password" class="input-field" placeholder="AIza... / sk-... / gsk_..." autocomplete="off" />
+                <input id="visionByokKey" type="password" class="input-field" placeholder="AIza... / sk-... / sk-ant-... / gsk_... / sk-or-..." autocomplete="off" />
               </label>
             </div>
             <div class="action-row" style="margin-top:10px">
               <button id="btnVisionTestKey" type="button" class="btn-soft">Kiểm tra kết nối AI</button>
               <button id="btnVisionClearKey" type="button" class="btn-soft">Xóa khóa khỏi phiên</button>
-              <span id="visionAiTestStatus" class="muted small-note">Tự đồng bộ API Key với Trợ Lý AI &amp; Ghi âm Cuộc gọi.</span>
+              <span id="visionAiTestStatus" class="muted small-note">Nhập ở đây hay ở trang chính đều dùng chung cho mọi tính năng.</span>
             </div>
+          </details>
+
+          <details class="tech-details" style="margin-top:12px">
+            <summary>Ba lớp bảo vệ, bật lớp nào cũng được</summary>
+            <ol class="signal-list layer-list">
+              <li><strong>Trang này canh màn hình.</strong> AI đọc khung hình, báo bằng cửa sổ nổi, thông báo và giọng đọc. Cần khóa AI.</li>
+              <li><strong>Tiện ích Chrome, Edge canh từng ô nhập trên mọi trang.</strong> Không cần khóa AI, dữ liệu không rời trình duyệt. <a class="link-btn" href="trustshield-extension.zip" download>Tải tiện ích (.zip)</a>, giải nén, mở <span class="mono">chrome://extensions</span>, bật Chế độ dành cho nhà phát triển, bấm Tải tiện ích đã giải nén rồi chọn thư mục. Mở tiện ích và bấm Cho phép.</li>
+              <li><strong>Agent canh cửa sổ và clipboard của cả máy.</strong> Cần Node.js và mã nguồn dự án. Sang thẻ 4, bấm Tạo mã ghép nối, chép lệnh một dòng vào PowerShell.</li>
+            </ol>
           </details>
 
           <div id="screenVerdictBox" class="verdict-panel" style="margin-top:14px">
@@ -507,9 +516,11 @@
     </div>
   </div>
 
+  <script src="/ai-key-sync.js"></script>
   <script src="/face-biometric.js"></script>
   <script src="/pii-detector.js"></script>
   <script src="/screen-capture.js"></script>
+  <script src="/screen-alerts.js"></script>
   <script src="/guardian-app.js"></script>
 </body>
 </html>

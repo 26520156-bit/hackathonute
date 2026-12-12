@@ -7,6 +7,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Trợ lý an ninh</title>
   <link rel="stylesheet" href="styles.css">
+  <script src="ai-key-sync.js" defer></script>
   <script src="assistant-app.js" defer></script>
 </head>
 <body data-mode="scam">
@@ -66,6 +67,7 @@
       <button type="button" class="send" id="stopButton" data-i18n-label="stop" aria-label="Dừng trả lời" hidden><svg class="icon" aria-hidden="true"><use href="#i-stop"/></svg></button>
     </form>
     <p class="column fineprint" id="fineprint"></p>
+    <p class="column fineprint shared-ai"><span data-ai-shared-status aria-live="polite"></span> <button type="button" class="quiet" data-ai-open-hub="aiOpen">Cài đặt khóa AI</button></p>
   </footer>
 
   <dialog id="aiDialog" aria-labelledby="aiTitle">

@@ -87,60 +87,38 @@
     btn.textContent = state.voiceAlarmEnabled ? "Cảnh báo giọng nói: Bật" : "Cảnh báo giọng nói: Tắt";
   });
 
-  const SESSION_KEY_API = "trustshield_session_ai_key";
-  const SESSION_KEY_PROVIDER = "trustshield_session_ai_provider";
-
-  function readSessionSafe(k) {
-    try {
-      return window.sessionStorage ? window.sessionStorage.getItem(k) || "" : "";
-    } catch {
-      return "";
-    }
-  }
-
-  function writeSessionSafe(k, v) {
-    try {
-      if (!window.sessionStorage) return;
-      if (v) window.sessionStorage.setItem(k, v);
-      else window.sessionStorage.removeItem(k);
-    } catch {
-      // Ignore private browsing storage error
-    }
-  }
+  // Khóa AI dùng chung: lưu và đồng bộ ở ai-key-sync.js, ở đây chỉ hiện lên ô nhập.
+  const sharedAi = window.TrustShieldAiKey;
 
   function syncAiKeyFromSession() {
-    const savedKey = readSessionSafe(SESSION_KEY_API);
-    const savedProv = readSessionSafe(SESSION_KEY_PROVIDER);
+    const config = sharedAi.get();
     const keyInp = $("byokApiKeyInput");
     const provSel = $("aiProviderSelect");
-    if (keyInp && savedKey) keyInp.value = savedKey;
-    if (provSel && savedProv) {
-      const hasOpt = Array.from(provSel.options).some((o) => o.value === savedProv);
-      if (hasOpt) provSel.value = savedProv;
-    }
+    if (keyInp && keyInp.value.trim() !== (config?.key ?? "")) keyInp.value = config?.key ?? "";
+    if (provSel && provSel.value !== "offline") provSel.value = config?.provider ?? "auto";
   }
 
   function saveAiKeyToSession() {
-    const keyVal = $("byokApiKeyInput")?.value.trim() || "";
-    const provVal = $("aiProviderSelect")?.value || "auto";
-    writeSessionSafe(SESSION_KEY_API, keyVal);
-    if (provVal && provVal !== "auto") {
-      writeSessionSafe(SESSION_KEY_PROVIDER, provVal);
-    }
+    const key = $("byokApiKeyInput")?.value.trim() || "";
+    if (!key) return sharedAi.clear();
+    // Đang gõ dở thì chưa lưu: save() tự bỏ qua khóa chưa đúng dạng.
+    sharedAi.save({ key, provider: $("aiProviderSelect")?.value ?? "" });
   }
 
-  $("byokApiKeyInput")?.addEventListener("input", saveAiKeyToSession);
-  $("aiProviderSelect")?.addEventListener("change", saveAiKeyToSession);
+  sharedAi.subscribe(syncAiKeyFromSession);
+  $("byokApiKeyInput")?.addEventListener("change", saveAiKeyToSession);
+  $("byokApiKeyInput")?.addEventListener("input", (event) => {
+    if (sharedAi.detect(event.target.value.trim())) saveAiKeyToSession();
+  });
+  $("aiProviderSelect")?.addEventListener("change", () => {
+    if ($("aiProviderSelect").value !== "offline" && $("byokApiKeyInput")?.value.trim()) saveAiKeyToSession();
+  });
 
   $("btnClearApiKey")?.addEventListener("click", () => {
-    const inp = $("byokApiKeyInput");
-    if (inp) inp.value = "";
-    writeSessionSafe(SESSION_KEY_API, "");
-    writeSessionSafe(SESSION_KEY_PROVIDER, "");
-    if ($("aiTestResultText")) {
-      $("aiTestResultText").textContent = "Đã xóa API Key khỏi phiên trình duyệt (áp dụng chung cho cả :4011, :4012, :4013).";
-    }
-    showToast("Đã xóa API Key khỏi phiên.");
+    sharedAi.clear();
+    syncAiKeyFromSession();
+    if ($("aiTestResultText")) $("aiTestResultText").textContent = "Đã xóa khóa khỏi phiên, ở mọi ứng dụng đang mở.";
+    showToast("Đã xóa khóa khỏi phiên.");
   });
 
   $("btnTestAiKey")?.addEventListener("click", async () => {

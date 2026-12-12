@@ -1,7 +1,14 @@
 (() => {
   const $ = (id) => document.getElementById(id);
+  // Đọc ngay lúc nạp: sau đó document.currentScript không còn.
+  const TIMER_URL = new URL("scan-timer.js", document.currentScript.src);
   let displayStream = null;
-  let scanIntervalId = null;
+  let ticker = null;
+  /** Khung gửi đi phân tích, tách khỏi khung xem trước nhỏ trên trang để chữ còn đọc được. */
+  const frame = document.createElement("canvas");
+  const THUMB_W = 160;
+  const THUMB_H = 90;
+  const thumb = Object.assign(document.createElement("canvas"), { width: THUMB_W, height: THUMB_H });
 
   function drawIdleCanvas(message) {
     const canvas = $("screenCaptureCanvas");
@@ -24,7 +31,7 @@
 
     ctx.fillStyle = "#4b5563";
     ctx.font = "400 13.5px 'Segoe UI', sans-serif";
-    ctx.fillText(message || "Chỉ quay màn hình khi bạn bấm ALLOW · Chu kỳ quét CV/AI 2.5 giây", w / 2, h / 2 + 16);
+    ctx.fillText(message || "Chỉ quay màn hình khi bạn bấm ALLOW · Màn hình đổi là quét ngay", w / 2, h / 2 + 16);
   }
 
   /**
@@ -147,62 +154,132 @@
     return { frameBase64, cvMetrics };
   }
 
-  function snapshotLiveVideoToCanvas() {
-    const video = $("liveScreenVideo");
-    const canvas = $("screenCaptureCanvas");
-    if (!displayStream || !video || video.readyState < 2 || !canvas) return null;
-    const ctx = canvas.getContext("2d");
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const frameBase64 = canvas.toDataURL("image/jpeg", 0.72);
-    const cvMetrics = computeLocalCanvasCvMetrics(canvas);
-    return { frameBase64, cvMetrics };
+  /** Chữ trên biểu mẫu cần ít nhất 1280px mới đọc rõ; màn hình lớn hơn Full HD thì giữ 1600px. */
+  const targetWidth = (sourceWidth) => Math.min(sourceWidth, sourceWidth > 1920 ? 1600 : 1280);
+
+  function drawFrame(source, width, height) {
+    frame.width = targetWidth(width);
+    frame.height = Math.round((height * frame.width) / width);
+    frame.getContext("2d", { willReadFrequently: true }).drawImage(source, 0, 0, frame.width, frame.height);
+    const preview = $("screenCaptureCanvas");
+    const ctx = preview.getContext("2d");
+    ctx.fillStyle = "#111827";
+    ctx.fillRect(0, 0, preview.width, preview.height);
+    const scale = Math.min(preview.width / width, preview.height / height);
+    ctx.drawImage(source, (preview.width - width * scale) / 2, (preview.height - height * scale) / 2, width * scale, height * scale);
   }
 
-  async function startDisplayCapture(onPeriodicFrame) {
+  function snapshotLiveVideoToCanvas() {
+    const video = $("liveScreenVideo");
+    if (!displayStream || !video || video.readyState < 2 || !video.videoWidth) return null;
+    drawFrame(video, video.videoWidth, video.videoHeight);
+    return { frameBase64: frame.toDataURL("image/jpeg", 0.82), cvMetrics: computeLocalCanvasCvMetrics(frame) };
+  }
+
+  // ------------------------------------------------------------------ Khi nào thì quét
+  const CHECK_MS = 500;
+  const IDLE_RESCAN_MS = 30_000;
+  let scannedThumb = null;
+  let scannedAt = 0;
+  let scanning = false;
+  let quietScans = 0;
+  let pauseUntil = 0;
+
+  function readThumb(video) {
+    const ctx = thumb.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(video, 0, 0, THUMB_W, THUMB_H);
+    const { data } = ctx.getImageData(0, 0, THUMB_W, THUMB_H);
+    const gray = new Uint8Array(THUMB_W * THUMB_H);
+    for (let i = 0; i < gray.length; i += 1) gray[i] = (data[i * 4] * 77 + data[i * 4 + 1] * 150 + data[i * 4 + 2] * 29) >> 8;
+    return gray;
+  }
+  /** Con trỏ nhấp nháy chỉ đổi đúng một cột, gõ một chữ thì đổi từ hai cột trở lên. */
+  function compare(before, now) {
+    let cells = 0;
+    let left = THUMB_W;
+    let right = -1;
+    for (let i = 0; i < now.length; i += 1) {
+      if (Math.abs(now[i] - before[i]) < 7) continue;
+      cells += 1;
+      const x = i % THUMB_W;
+      if (x < left) left = x;
+      if (x > right) right = x;
+    }
+    return { changed: right - left >= 1, newScene: cells > now.length / 4 };
+  }
+
+  async function tick(onFrame) {
+    const video = $("liveScreenVideo");
+    if (scanning || !displayStream || !video?.videoWidth || video.readyState < 2) return;
+    const now = Date.now();
+    if (now < pauseUntil) return;
+    const current = readThumb(video);
+    const diff = scannedThumb ? compare(scannedThumb, current) : { changed: true, newScene: true };
+    if (diff.newScene) quietScans = 0;
+    // Trang đổi liên tục mà lâu không có gì đáng ngờ, ví dụ đang xem phim, thì giãn ra để đỡ tốn lượt AI.
+    const wait = diff.changed ? (quietScans < 4 ? 1_500 : quietScans < 10 ? 4_000 : 8_000) : IDLE_RESCAN_MS;
+    if (scannedAt && now - scannedAt < wait) return;
+    scanning = true;
+    scannedThumb = current;
+    scannedAt = now;
+    try {
+      const result = await onFrame(snapshotLiveVideoToCanvas());
+      quietScans = result?.status === "SAFE_VIEW" ? quietScans + 1 : 0;
+      if (result?.aiVision?.error?.code === "QUOTA") pauseUntil = Date.now() + 20_000;
+    } finally {
+      scanning = false;
+    }
+  }
+
+  /** stayHere: giữ người dùng ở lại trang này để mở cửa sổ nổi trước khi chuyển thẻ. */
+  async function startDisplayCapture(onFrame, { stayHere = false, onEnded } = {}) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
       throw new Error("Trình duyệt này không cho trang web quay màn hình.");
     }
     stopDisplayCapture();
-    displayStream = await navigator.mediaDevices.getDisplayMedia({
-      video: { frameRate: 2 },
+    const controller = "CaptureController" in window ? new CaptureController() : null;
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: { ideal: 5 }, width: { ideal: 1920 }, height: { ideal: 1080 } },
       audio: false,
+      selfBrowserSurface: "exclude",
+      surfaceSwitching: "include",
+      ...(controller ? { controller } : {}),
     });
+    try {
+      if (stayHere) controller?.setFocusBehavior("no-focus-change");
+    } catch {
+      // Quay cả màn hình thì không có thẻ nào để chuyển sang.
+    }
+    displayStream = stream;
     const video = $("liveScreenVideo");
     video.setAttribute("playsinline", "true");
     video.playsInline = true;
     video.muted = true;
-    video.srcObject = displayStream;
+    video.srcObject = stream;
     await video.play();
 
-    // Auto-stop cleanly when user clicks Chrome's native "Stop sharing" button
-    const track = displayStream.getVideoTracks()[0];
-    if (track) {
-      track.addEventListener("ended", () => {
-        stopDisplayCapture();
-      });
-    }
+    // Người dùng bấm "Dừng chia sẻ" của Chrome
+    stream.getVideoTracks()[0]?.addEventListener("ended", () => {
+      stopDisplayCapture();
+      onEnded?.();
+    });
 
     $("screenCaptureStateChip").className = "status-chip safe";
-    $("screenCaptureStateChip").textContent = "Đang quay Live (2.5s/khung)";
-    $("screenOverlayBanner").textContent = "Đang bảo vệ màn hình thời gian thực · Chu kỳ quét 2.5 giây";
+    $("screenCaptureStateChip").textContent = "Đang canh";
+    $("screenOverlayBanner").textContent = "Đang canh. Màn hình đổi hoặc bạn gõ chữ là quét ngay";
 
-    // Immediate first frame capture + periodic 2.5s scan
-    setTimeout(() => {
-      const snap = snapshotLiveVideoToCanvas();
-      if (snap && typeof onPeriodicFrame === "function") onPeriodicFrame(snap);
-    }, 350);
-
-    scanIntervalId = setInterval(() => {
-      const snap = snapshotLiveVideoToCanvas();
-      if (snap && typeof onPeriodicFrame === "function") onPeriodicFrame(snap);
-    }, 2500);
+    scannedThumb = null;
+    scannedAt = 0;
+    quietScans = 0;
+    pauseUntil = 0;
+    ticker = new Worker(TIMER_URL);
+    ticker.onmessage = () => void tick(onFrame);
+    ticker.postMessage({ everyMs: CHECK_MS });
   }
 
   function stopDisplayCapture() {
-    if (scanIntervalId) {
-      clearInterval(scanIntervalId);
-      scanIntervalId = null;
-    }
+    ticker?.terminate();
+    ticker = null;
     if (displayStream) {
       displayStream.getTracks().forEach((t) => t.stop());
       displayStream = null;
@@ -240,18 +317,9 @@
             reject(new Error("Không tìm thấy khung hiển thị màn hình."));
             return;
           }
-          const ctx = canvas.getContext("2d");
-          ctx.fillStyle = "#111827";
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-          const scale = Math.min(canvas.width / img.width, canvas.height / img.height);
-          const dw = Math.round(img.width * scale);
-          const dh = Math.round(img.height * scale);
-          const dx = Math.round((canvas.width - dw) / 2);
-          const dy = Math.round((canvas.height - dh) / 2);
-          ctx.drawImage(img, dx, dy, dw, dh);
-
-          const frameBase64 = canvas.toDataURL("image/jpeg", 0.78);
-          const cvMetrics = computeLocalCanvasCvMetrics(canvas);
+          drawFrame(img, img.width, img.height);
+          const frameBase64 = frame.toDataURL("image/jpeg", 0.82);
+          const cvMetrics = computeLocalCanvasCvMetrics(frame);
           if ($("screenCaptureStateChip")) {
             $("screenCaptureStateChip").className = "status-chip safe";
             $("screenCaptureStateChip").textContent = "Đã nạp ảnh chụp di động";

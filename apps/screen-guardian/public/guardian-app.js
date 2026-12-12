@@ -56,6 +56,11 @@
     return { status: res.status, ok: res.ok, json };
   }
 
+  /** Lệnh chạy agent, trỏ đúng máy chủ đang mở. Bản gộp cổng và bản chạy riêng đều nhận cùng đường dẫn API. */
+  function agentCommand(code) {
+    return `npx.cmd tsx apps/screen-guardian/companion/host-guardian-agent.ts --code=${code} --server=${window.location.origin}`;
+  }
+
   function showStrip(elId, message, tone = "safe") {
     const el = $(elId);
     if (!el) return;
@@ -152,6 +157,7 @@
 
   async function handleEmergencyRevoke() {
     window.ScreenGuardianScreen?.stopDisplayCapture();
+    window.ScreenGuardianAlerts.reset();
     window.ScreenGuardianFace?.stopCamera();
     const r = await api("/api/v1/guardian/consent/revoke", {
       body: {
@@ -186,77 +192,51 @@
         ? "danger"
         : data.status === "PII_INPUT_DETECTED" || data.status === "SUSPICIOUS_LOGIN_FORM"
           ? "warn"
-          : "safe";
+          : data.inconclusive
+            ? "warn"
+            : "safe";
     panel.className = `verdict-panel ${tone}`;
     head.textContent = data.headlineVi || data.status;
-    sub.textContent = `Điểm rủi ro: ${data.riskScore}/100 · Tầng xử lý: ${data.aiVision?.provider || "local-cv"} · SHA-256: ${String(data.auditHash || "").slice(0, 16)}…`;
+    const reader = data.aiVision?.used ? `AI Vision ${data.aiVision.model}, ${data.aiVision.latencyMs} ms` : data.aiVision?.error ? `AI lỗi: ${data.aiVision.error.code}${data.aiVision.error.httpStatus ? ` HTTP ${data.aiVision.error.httpStatus}` : ""}` : "Bộ nhận diện trong máy";
+    sub.textContent = `${data.inconclusive ? "Chưa chấm được điểm" : `Điểm rủi ro: ${data.riskScore}/100`} · ${reader} · SHA-256: ${String(data.auditHash || "").slice(0, 16)}…`;
 
     const signals = Array.isArray(data.signals) ? data.signals : [];
     list.innerHTML = signals.length
       ? signals.map((s) => `<li>${esc(s)}</li>`).join("")
-      : "<li>Không phát hiện biểu mẫu nhạy cảm hoặc tên miền giả mạo trên khung hình.</li>";
+      : data.inconclusive
+        ? "<li>Chưa ai đọc được chữ trong khung hình này. Nhập khóa AI ở trên để canh thật.</li>"
+        : "<li>Không phát hiện biểu mẫu nhạy cảm hoặc tên miền giả mạo trên khung hình.</li>";
 
-    if (data.requiresTwoStepConfirmation && data.challengeId) {
+    // Khung hình trực tiếp tới mỗi vài giây: chỉ mở hộp thoại khi có cảnh báo mới, không mở lại liên tục.
+    const isNews = data.live ? window.ScreenGuardianAlerts.update(data) : true;
+    if (isNews && !state.activeChallenge && data.requiresTwoStepConfirmation && data.challengeId) {
       openPiiModal(data);
     }
   }
 
-  const SESSION_KEY_API = "trustshield_session_ai_key";
-  const SESSION_KEY_PROVIDER = "trustshield_session_ai_provider";
-
-  function readSessionSafe(k) {
-    try {
-      return window.sessionStorage ? window.sessionStorage.getItem(k) || "" : "";
-    } catch {
-      return "";
-    }
-  }
-
-  function writeSessionSafe(k, v) {
-    try {
-      if (!window.sessionStorage) return;
-      if (v) window.sessionStorage.setItem(k, v);
-      else window.sessionStorage.removeItem(k);
-    } catch {
-      // Ignore private browsing storage error
-    }
-  }
+  // Khóa AI dùng chung: lưu và đồng bộ ở ai-key-sync.js, ở đây chỉ hiện lên ô nhập.
+  const sharedAi = window.TrustShieldAiKey;
 
   function syncSharedAiKeyFromSession() {
-    const k = readSessionSafe(SESSION_KEY_API);
-    const p = readSessionSafe(SESSION_KEY_PROVIDER);
-    if ($("visionByokKey") && k) $("visionByokKey").value = k;
-    if ($("visionProviderSelect") && p) {
-      const hasOpt = Array.from($("visionProviderSelect").options).some((o) => o.value === p);
-      if (hasOpt) $("visionProviderSelect").value = p;
-    }
+    const config = sharedAi.get();
+    const input = $("visionByokKey");
+    if (input.value.trim() !== (config?.key ?? "")) input.value = config?.key ?? "";
+    // Có khóa mới thì quay về tự động, để không còn kẹt ở lựa chọn cũ.
+    $("visionProviderSelect").value = "auto";
   }
 
   function persistSharedAiKeyToSession() {
-    const k = $("visionByokKey")?.value?.trim() || "";
-    const p = $("visionProviderSelect")?.value || "local";
-    writeSessionSafe(SESSION_KEY_API, k);
-    if (p && p !== "local") {
-      writeSessionSafe(SESSION_KEY_PROVIDER, p);
-    }
+    const key = $("visionByokKey").value.trim();
+    const provider = $("visionProviderSelect").value;
+    if (!key) return sharedAi.clear();
+    sharedAi.save({ key, provider: provider === "auto" || provider === "local" ? "" : provider });
   }
 
   async function sendFrameForAnalysis(payload) {
-    const provider = $("visionProviderSelect")?.value || "local";
-    const byokKey = $("visionByokKey")?.value?.trim() || "";
-    const headers = {};
-    if (provider !== "local" && byokKey) {
-      headers["x-ai-provider"] = provider;
-      headers["x-ai-api-key"] = byokKey;
-    }
-
+    // Khóa AI đi kèm qua header do ai-key-sync.js gắn. Có khóa là đọc ảnh bằng AI, trừ khi người dùng tự chọn chỉ dùng bộ nhận diện trong máy.
+    const { live = false, ...frame } = payload;
     const r = await api("/api/v1/guardian/screen/analyze-frame", {
-      headers,
-      body: {
-        ...payload,
-        deviceTypeOverride: state.deviceType,
-        useAiVision: provider !== "local" && Boolean(byokKey),
-      },
+      body: { ...frame, deviceTypeOverride: state.deviceType, useAiVision: $("visionProviderSelect").value !== "local" },
     });
     if (!r.ok) {
       const panel = $("screenVerdictBox");
@@ -267,10 +247,7 @@
       $("screenSignalsList").innerHTML = "";
       return null;
     }
-    renderScreenAnalysis(r.json);
-    if (payload.frameBase64 && !r.json.aiVision?.used) {
-      $("screenVerdictSub").textContent = `Chưa dùng khóa AI nên chỉ xem được bố cục, không đọc được chữ trong hình. ${$("screenVerdictSub").textContent}`;
-    }
+    renderScreenAnalysis({ ...r.json, live });
     return r.json;
   }
 
@@ -492,6 +469,7 @@
 
     // Consent controls
     $("btnConsentAllow").addEventListener("click", async () => {
+      window.ScreenGuardianAlerts.unlockSound();
       await handleConsentDecision("ALLOW");
       if (!state.consentToken || !state.allowedScopes.includes("SCREEN_CAPTURE")) return;
       if (window.ScreenGuardianScreen.supportsDisplayMedia()) await startLiveCapture();
@@ -513,21 +491,36 @@
         useMobileMode();
         return;
       }
+      const alerts = window.ScreenGuardianAlerts;
+      alerts.unlockSound();
+      // Hỏi quyền thông báo trước, vì sau khi chọn thẻ thì người dùng đã rời trang này.
+      const permission = await alerts.askPermission();
       try {
-        await window.ScreenGuardianScreen.startDisplayCapture((snap) => {
-          sendFrameForAnalysis({
-            frameBase64: snap.frameBase64,
-            mimeType: "image/jpeg",
-            fileName: "live-screen.jpg",
-            // Trang web không biết địa chỉ của cửa sổ đang quay, nên không được ghép địa chỉ mẫu vào khung hình thật.
-            pageTitle: "Khung hình trực tiếp",
-            clientMetrics: snap.cvMetrics,
-          });
-        });
+        await window.ScreenGuardianScreen.startDisplayCapture(
+          (snap) => snap && sendFrameForAnalysis({ live: true, frameBase64: snap.frameBase64, mimeType: "image/jpeg", fileName: "live-screen.jpg", pageTitle: "Khung hình trực tiếp", clientMetrics: snap.cvMetrics }),
+          { stayHere: alerts.supportsPip() && !alerts.isPipOpen(), onEnded: alerts.reset },
+        );
+        const reach = [
+          permission === "granted" ? "thông báo của máy" : "",
+          alerts.isPipOpen() ? "cửa sổ nổi" : "",
+          alerts.isSoundOn() ? "chuông và giọng đọc" : "",
+        ].filter(Boolean);
+        const hint = alerts.supportsPip() && !alerts.isPipOpen() ? " Bấm Mở cửa sổ nổi rồi hãy chuyển sang trang cần dùng." : "";
+        const aiNote = sharedAi.get() || (await hasServerAi()) ? "" : " Chưa có khóa AI nên chưa đọc được chữ trên màn hình.";
+        showStrip("consentFeedbackBox", `Đang canh. Bạn sẽ được báo bằng ${reach.join(", ") || "tên thẻ"}.${hint}${aiNote}`, aiNote ? "warn" : "safe");
       } catch (err) {
+        if (err?.name === "InvalidStateError") {
+          showStrip("consentFeedbackBox", "Đã nhận quyền thông báo. Bấm Bắt đầu quay màn hình để chọn thẻ cần canh.", "warn");
+          return;
+        }
         const cancelled = err?.name === "NotAllowedError" || err?.name === "AbortError";
         showStrip("consentFeedbackBox", cancelled ? "Bạn chưa chọn màn hình nào. Ô nhập trên trang này vẫn được canh." : err.message || "Không quay được màn hình.", "warn");
       }
+    }
+
+    async function hasServerAi() {
+      const r = await api("/api/v1/guardian/ai/status");
+      return Boolean(r.json?.active);
     }
 
     /** iPhone và nhiều máy Android không cho web quay màn hình: đổi sang quét ảnh chụp và canh ô nhập. */
@@ -570,8 +563,7 @@
           frameBase64: snap.frameBase64,
           mimeType: snap.mimeType,
           fileName: snap.fileName,
-          pageTitle: "Ảnh chụp màn hình di động (Mobile Screen Guardian)",
-          visibleText: "Ảnh chụp màn hình di động",
+          pageTitle: "Ảnh chụp màn hình",
           clientMetrics: snap.cvMetrics,
         });
       } catch (err) {
@@ -579,34 +571,51 @@
       }
     });
 
-    $("visionByokKey")?.addEventListener("input", persistSharedAiKeyToSession);
-    $("visionProviderSelect")?.addEventListener("change", persistSharedAiKeyToSession);
-
-    $("btnVisionClearKey")?.addEventListener("click", () => {
-      if ($("visionByokKey")) $("visionByokKey").value = "";
-      writeSessionSafe(SESSION_KEY_API, "");
-      writeSessionSafe(SESSION_KEY_PROVIDER, "");
-      if ($("visionAiTestStatus")) {
-        $("visionAiTestStatus").textContent = "Đã xóa API Key khỏi phiên trình duyệt (áp dụng chung cho cả :4011, :4012, :4013).";
-      }
+    sharedAi.subscribe(syncSharedAiKeyFromSession);
+    $("visionByokKey").addEventListener("change", persistSharedAiKeyToSession);
+    $("visionByokKey").addEventListener("input", () => {
+      if (sharedAi.detect($("visionByokKey").value.trim())) persistSharedAiKeyToSession();
     });
 
-    $("btnVisionTestKey")?.addEventListener("click", async () => {
+    $("btnVisionClearKey").addEventListener("click", () => {
+      sharedAi.clear();
+      syncSharedAiKeyFromSession();
+      $("visionAiTestStatus").textContent = "Đã xóa khóa khỏi phiên, ở mọi ứng dụng đang mở.";
+    });
+
+    $("btnVisionTestKey").addEventListener("click", async () => {
       persistSharedAiKeyToSession();
-      const statusEl = $("visionAiTestStatus");
-      if (statusEl) statusEl.textContent = "Đang kiểm tra kết nối AI...";
-      const provider = $("visionProviderSelect")?.value || "auto";
-      const byokKey = $("visionByokKey")?.value?.trim() || "";
-      const headers = {};
-      if (byokKey) headers["x-ai-api-key"] = byokKey;
-      const r = await api("/api/v1/guardian/ai/test-key", {
-        headers,
-        body: { provider: provider === "local" ? "auto" : provider },
-      });
-      if (statusEl) {
-        statusEl.textContent = r.json?.ok
-          ? `Kết nối thành công: ${r.json.provider} (${r.json.model}) · ${r.json.latencyMs} ms`
-          : r.json?.message || "Chưa kết nối được AI ngoài — đang dùng tầng CV+NLP nội bộ.";
+      $("visionAiTestStatus").textContent = "Đang gọi thử hãng AI.";
+      const r = await api("/api/v1/guardian/ai/test-key", { body: {} });
+      if (!r.json?.ok) {
+        $("visionAiTestStatus").textContent = r.json?.message || "Chưa kết nối được hãng AI.";
+        return;
+      }
+      const config = sharedAi.get();
+      if (config) sharedAi.save({ key: config.key, provider: r.json.detectedProvider, model: r.json.model, verified: true });
+      $("visionProviderSelect").value = "auto";
+      $("visionAiTestStatus").textContent = `Kết nối thành công: ${r.json.model} · ${r.json.latencyMs} ms. Từ giờ mọi khung hình được đọc bằng AI Vision.`;
+    });
+
+    const alerts = window.ScreenGuardianAlerts;
+    const renderSound = () => {
+      $("btnToggleSound").textContent = alerts.isSoundOn() ? "Âm thanh cảnh báo: Bật" : "Âm thanh cảnh báo: Tắt";
+      $("btnToggleSound").setAttribute("aria-pressed", String(alerts.isSoundOn()));
+    };
+    renderSound();
+    $("btnToggleSound").addEventListener("click", () => {
+      alerts.toggleSound();
+      renderSound();
+    });
+    $("btnOpenPip").addEventListener("click", async () => {
+      if (!alerts.supportsPip()) {
+        showStrip("consentFeedbackBox", "Trình duyệt này chưa có cửa sổ nổi. Dùng Chrome hoặc Edge trên máy tính. Ở đây bạn vẫn được báo bằng thông báo, âm thanh và tên thẻ.", "warn");
+        return;
+      }
+      try {
+        await alerts.openPip({ onStop: () => window.ScreenGuardianScreen.stopDisplayCapture() });
+      } catch {
+        showStrip("consentFeedbackBox", "Chưa mở được cửa sổ nổi. Bấm lại lần nữa.", "warn");
       }
     });
 
@@ -620,14 +629,14 @@
         frameBase64: snap.frameBase64,
         mimeType: "image/jpeg",
         fileName: "manual-frame.jpg",
-        pageTitle: "Quét khung hình thủ công",
-        visibleText: "Kiểm tra khung hình hiện tại",
+        pageTitle: "Khung hình trực tiếp",
         clientMetrics: snap.cvMetrics,
       });
     });
 
     $("btnStopScreenShare").addEventListener("click", () => {
       window.ScreenGuardianScreen.stopDisplayCapture();
+      alerts.reset();
     });
 
     $("btnDemoPhishFrame").addEventListener("click", async () => {
@@ -932,7 +941,7 @@
       state.lastPairingCode = r.json.pairingCode;
       $("pairingCodeBox").classList.remove("hidden");
       $("pairingCodeDisplay").textContent = r.json.pairingCode;
-      $("pairingCliCommand").textContent = r.json.cliCommand;
+      $("pairingCliCommand").textContent = agentCommand(r.json.pairingCode);
     });
 
     $("btnSimHostAgentFlow").addEventListener("click", async () => {
@@ -946,7 +955,7 @@
         code = gen.json.pairingCode;
         $("pairingCodeBox").classList.remove("hidden");
         $("pairingCodeDisplay").textContent = code;
-        $("pairingCliCommand").textContent = gen.json.cliCommand;
+        $("pairingCliCommand").textContent = agentCommand(gen.json.pairingCode);
       }
       state.lastPairingCode = null;
 

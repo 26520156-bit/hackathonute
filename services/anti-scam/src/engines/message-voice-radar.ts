@@ -6,7 +6,7 @@ import type {
   ScamMessageAnalyzeResponse,
 } from "@hackathon/contracts";
 import {
-  CircuitBreaker,
+  AI_PROVIDER_LABEL,
   LLM_DEFAULT_MODELS,
   analyzeScamMessageBaseline,
   clampRiskScore,
@@ -16,15 +16,16 @@ import {
   detectOtpCredentialTheft,
   enforceRiskFloor,
   extractFirstJsonObject,
+  firstAiAnswer,
   normalizeVietnameseScamText,
   pickClaudeModel,
-  readGeminiText,
   redactPiiForLlm,
   riskLevelFromScore,
+  sessionAiKey,
+  type AiProvider,
 } from "@hackathon/security-core";
 import { classifyVietnameseScamNlp, getNlpCorpusMetrics } from "../../omega-lab/vn-nlp-deobfuscator.js";
 import type { OmegaScamLabel } from "../../omega-lab/vn-scam-corpus.js";
-import { askClaudeForJson } from "./anthropic-client.js";
 import { analyzePhishingUrl } from "./phishing-domain-intel.js";
 
 /**
@@ -188,15 +189,12 @@ function mapOmegaLabelToScamCategory(label: OmegaScamLabel): ScamCategory {
   }
 }
 
-const geminiMessageBreaker = new CircuitBreaker("gemini-message-radar", 3, 30_000);
-const openAiMessageBreaker = new CircuitBreaker("openai-message-radar", 3, 30_000);
-const anthropicMessageBreaker = new CircuitBreaker("anthropic-message-radar", 3, 30_000);
 const LLM_TIMEOUT_MS = 2_200;
 
 interface AiProviderTelemetry {
   totalCalls: number;
   totalLatencyMs: number;
-  lastActiveProvider: "gemini" | "openai" | "anthropic" | "internal-ml-nlp-rules";
+  lastActiveProvider: AiProvider | "internal-ml-nlp-rules";
 }
 
 const radarAiTelemetry: AiProviderTelemetry = {
@@ -216,7 +214,7 @@ export interface AntiScamAiStatusReport {
   service: "anti-scam";
   failoverOrder: readonly ["gemini", "openai", "anthropic", "internal-ml-nlp-rules"];
   activeMode: "llm+nlp+rules" | "internal-ml-nlp-rules";
-  activeProvider: "gemini" | "openai" | "anthropic" | "internal-ml-nlp-rules";
+  activeProvider: AiProvider | "internal-ml-nlp-rules";
   providers: readonly SafeAiProviderEntry[];
   piiRedactionEnforced: true;
   riskFloorEnforced: true;
@@ -234,13 +232,13 @@ export function getAntiScamAiStatus(): AntiScamAiStatusReport {
   const openaiConfigured = Boolean(process.env.OPENAI_API_KEY?.trim());
   const anthropicConfigured = Boolean(process.env.ANTHROPIC_API_KEY?.trim());
 
-  const activeProvider: AntiScamAiStatusReport["activeProvider"] = geminiConfigured
+  const activeProvider: AntiScamAiStatusReport["activeProvider"] = sessionAiKey()?.provider ?? (geminiConfigured
     ? "gemini"
     : openaiConfigured
       ? "openai"
       : anthropicConfigured
         ? "anthropic"
-        : "internal-ml-nlp-rules";
+        : "internal-ml-nlp-rules");
 
   return {
     service: "anti-scam",
@@ -335,6 +333,17 @@ function buildUrgentAdvice(
   }
 }
 
+/** AI trả JSON hỏng thì coi như không trả lời. */
+export function parseJsonObject<T>(text: string): T | null {
+  const json = extractFirstJsonObject(text);
+  if (!json) return null;
+  try {
+    return JSON.parse(json) as T;
+  } catch {
+    return null;
+  }
+}
+
 interface LlmRadarOutput {
   provider?: string;
   riskScore?: number;
@@ -356,151 +365,30 @@ function buildLlmScamPrompt(redactedText: string, channel: ScamMessageAnalyzeReq
   ].join("\n");
 }
 
-async function callGeminiMessageAnalyzer(
-  redactedText: string,
-  channel: ScamMessageAnalyzeRequest["channel"],
-): Promise<LlmRadarOutput | null> {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) return null;
-
-  const model = process.env.GEMINI_MODEL?.trim() || LLM_DEFAULT_MODELS.gemini;
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: buildLlmScamPrompt(redactedText, channel) }] }],
-      generationConfig: {
-        temperature: 0.1,
-        maxOutputTokens: 350,
-        responseMimeType: "application/json",
-      },
-    }),
-  });
-
-  if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
-
-  const jsonStr = extractFirstJsonObject(readGeminiText(await res.json()));
-  if (!jsonStr) return null;
-
-  return { ...(JSON.parse(jsonStr) as LlmRadarOutput), provider: "Gemini" };
-}
-
-async function callOpenAiMessageAnalyzer(
-  redactedText: string,
-  channel: ScamMessageAnalyzeRequest["channel"],
-): Promise<LlmRadarOutput | null> {
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
-  if (!apiKey) return null;
-
-  const baseUrl = (process.env.OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1").replace(/\/$/, "");
-  const model = process.env.OPENAI_SCAM_MODEL?.trim() || "gpt-4o-mini";
-
-  const res = await fetch(`${baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${apiKey}`,
-    },
-    signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
-    body: JSON.stringify({
-      model,
-      temperature: 0.1,
-      max_tokens: 350,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: "You are a Vietnamese financial anti-scam classifier returning strict JSON only." },
-        { role: "user", content: buildLlmScamPrompt(redactedText, channel) },
-      ],
-    }),
-  });
-
-  if (!res.ok) throw new Error(`OpenAI HTTP ${res.status}`);
-
-  const payload = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-  const rawText = payload.choices?.[0]?.message?.content ?? "";
-  const jsonStr = extractFirstJsonObject(rawText);
-  if (!jsonStr) return null;
-
-  return { ...(JSON.parse(jsonStr) as LlmRadarOutput), provider: "OpenAI" };
-}
-
-async function callAnthropicMessageAnalyzer(
-  redactedText: string,
-  channel: ScamMessageAnalyzeRequest["channel"],
-): Promise<LlmRadarOutput | null> {
-  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
-  if (!apiKey) return null;
-
-  const out = await askClaudeForJson<LlmRadarOutput>({
-    apiKey,
-    model: pickClaudeModel(process.env.ANTHROPIC_SCAM_MODEL),
-    content: buildLlmScamPrompt(redactedText, channel),
-    timeoutMs: LLM_TIMEOUT_MS,
-  });
-  return out && { ...out, provider: "Anthropic" };
-}
-
+/** Khóa phiên của người dùng trước, rồi khóa máy chủ theo thứ tự Gemini, OpenAI, Anthropic, Groq, OpenRouter. */
 async function queryConfiguredLlmAnalyzers(
   redactedText: string,
   channel: ScamMessageAnalyzeRequest["channel"],
 ): Promise<LlmRadarOutput | null> {
   if (!redactedText.trim()) return null;
-
-  // Chuẩn hóa thứ tự failover ưu tiên: Gemini -> OpenAI -> Anthropic -> ML/NLP + Zero-Miss Rules
-  const cascade: Array<{
-    name: "gemini" | "openai" | "anthropic";
-    enabled: boolean;
-    invoke: () => Promise<LlmRadarOutput | null>;
-  }> = [
+  const started = performance.now();
+  const { value, answer, error } = await firstAiAnswer<LlmRadarOutput>(
+    "anti-scam-message",
     {
-      name: "gemini",
-      enabled: Boolean(process.env.GEMINI_API_KEY?.trim()),
-      invoke: () =>
-        geminiMessageBreaker.execute(
-          () => callGeminiMessageAnalyzer(redactedText, channel),
-          () => null,
-        ),
+      system: "You are a Vietnamese financial anti-scam classifier returning strict JSON only.",
+      prompt: buildLlmScamPrompt(redactedText, channel),
+      json: true,
+      timeoutMs: LLM_TIMEOUT_MS,
+      models: { gemini: process.env.GEMINI_MODEL, openai: process.env.OPENAI_SCAM_MODEL, anthropic: process.env.ANTHROPIC_SCAM_MODEL },
     },
-    {
-      name: "openai",
-      enabled: Boolean(process.env.OPENAI_API_KEY?.trim()),
-      invoke: () =>
-        openAiMessageBreaker.execute(
-          () => callOpenAiMessageAnalyzer(redactedText, channel),
-          () => null,
-        ),
-    },
-    {
-      name: "anthropic",
-      enabled: Boolean(process.env.ANTHROPIC_API_KEY?.trim()),
-      invoke: () =>
-        anthropicMessageBreaker.execute(
-          () => callAnthropicMessageAnalyzer(redactedText, channel),
-          () => null,
-        ),
-    },
-  ];
-
-  for (const step of cascade) {
-    if (!step.enabled) continue;
-    const started = performance.now();
-    const res = await step.invoke();
-    const elapsed = Math.max(1, performance.now() - started);
+    (text) => parseJsonObject<LlmRadarOutput>(text),
+  );
+  if (answer || error) {
     radarAiTelemetry.totalCalls += 1;
-    radarAiTelemetry.totalLatencyMs += elapsed;
-    if (res && typeof res === "object") {
-      radarAiTelemetry.lastActiveProvider = step.name;
-      return res;
-    }
+    radarAiTelemetry.totalLatencyMs += Math.max(1, performance.now() - started);
   }
-
-  radarAiTelemetry.lastActiveProvider = "internal-ml-nlp-rules";
-  return null;
+  radarAiTelemetry.lastActiveProvider = answer?.provider ?? "internal-ml-nlp-rules";
+  return value && answer && { ...value, provider: AI_PROVIDER_LABEL[answer.provider] };
 }
 
 export async function analyzeMessageAndVoice(

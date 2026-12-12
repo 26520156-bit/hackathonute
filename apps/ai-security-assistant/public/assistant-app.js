@@ -695,26 +695,30 @@ async function testAi() {
   }
 }
 
-const SHARED_AI_KEY_STORAGE = "trustshield_session_ai_key";
-const SHARED_AI_PROVIDER_STORAGE = "trustshield_session_ai_provider";
+// Khóa AI dùng chung của phiên: lưu và đồng bộ ở ai-key-sync.js.
+const sharedAi = window.TrustShieldAiKey;
 
 function syncSharedSessionAi(provider, key) {
-  keep("sessionStorage", SHARED_AI_KEY_STORAGE, key || null);
-  keep("sessionStorage", SHARED_AI_PROVIDER_STORAGE, provider && provider !== "offline" && provider !== "auto" ? provider : null);
+  if (key) sharedAi.save({ key, provider, model: state.ai.model });
+  else if (provider === "offline") sharedAi.clear();
 }
 
+/** Lấy khóa chung vào trạng thái của trợ lý. Khóa chung bị xóa thì trợ lý cũng thôi dùng. */
 function hydrateSharedSessionAi() {
-  const savedKey = keep("sessionStorage", SHARED_AI_KEY_STORAGE) || "";
-  const savedProvider = keep("sessionStorage", SHARED_AI_PROVIDER_STORAGE) || "";
-  if (savedKey) {
-    const inferred =
-      savedProvider ||
-      (savedKey.startsWith("AIza") ? "gemini" : savedKey.startsWith("gsk_") ? "groq" : savedKey.startsWith("sk-ant-") ? "anthropic" : savedKey.startsWith("sk-") ? "openai" : "gemini");
-    if (specOf(inferred)) {
-      state.ai = { provider: inferred, model: specOf(inferred)?.models[0] || "", key: savedKey };
-    }
+  const shared = sharedAi.get();
+  if (shared) {
+    if (shared.key === state.ai.key) return;
+    const spec = specOf(shared.provider);
+    if (spec) state.ai = { provider: shared.provider, model: spec.models[0] ?? "", key: shared.key };
+  } else if (state.ai.key) {
+    state.ai = { provider: state.providers.some((p) => p.serverReady) ? "auto" : "offline", model: "", key: "" };
   }
 }
+sharedAi.subscribe(() => {
+  hydrateSharedSessionAi();
+  $("aiStatus").textContent = aiLabel();
+  if ($("aiDialog").open) openAi();
+});
 
 function saveAi(event) {
   const id = $("providerSelect").value;

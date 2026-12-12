@@ -14,6 +14,8 @@ import {
   scanPromptInjectionBaseline,
   sha256HexSync,
   verifySecretWithScrypt,
+  sessionAiHeaders,
+  upstreamTimeout,
 } from "@hackathon/security-core";
 import { auditStore } from "./audit-store";
 import { AI_DEFENSE_BASE_URL, ANTI_SCAM_BASE_URL } from "./phase2-client";
@@ -25,11 +27,11 @@ const m3P4Breaker = new CircuitBreaker("anti-scam-phase4-4002", 3, 10_000);
 
 async function fetchUpstream<T>(url: string, method: "GET" | "POST", body?: unknown): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), upstreamTimeout(TIMEOUT_MS));
   try {
     const res = await fetch(url, {
       method,
-      headers: body !== undefined ? { "content-type": "application/json" } : undefined,
+      headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), ...sessionAiHeaders() },
       body: body !== undefined ? JSON.stringify(adaptRequest(url, body)) : undefined,
       signal: controller.signal,
     });

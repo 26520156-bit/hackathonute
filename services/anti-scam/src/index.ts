@@ -28,6 +28,7 @@ import {
   parseJsonObjectBody,
   readLimitedBody,
   validateUploadMagicBytes,
+  withSessionAiKey,
 } from "@hackathon/security-core";
 import { analyzeMessageAndVoice, getAntiScamAiStatus } from "./engines/message-voice-radar.js";
 import { analyzePhishingUrl } from "./engines/phishing-domain-intel.js";
@@ -211,7 +212,7 @@ type IntelHubModule = {
   ) => Promise<boolean | void> | boolean | void;
 };
 
-const server = createServer(async (req, res) => {
+async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const started = performance.now();
   const secHeaders = buildCorsAndSecurityHeaders(req.headers.origin);
 
@@ -1703,7 +1704,9 @@ const server = createServer(async (req, res) => {
       },
     });
   }
-});
+}
+
+const server = createServer((req, res) => void withSessionAiKey(req.headers, () => handleRequest(req, res)));
 
 export { server };
 

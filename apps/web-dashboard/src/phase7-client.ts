@@ -7,6 +7,8 @@ import {
   maskAccountNumber,
   normalizeForRules,
   sha256HexSync,
+  sessionAiHeaders,
+  upstreamTimeout,
 } from "@hackathon/security-core";
 import { auditStore } from "./audit-store";
 import { ANTI_SCAM_BASE_URL } from "./phase2-client";
@@ -21,11 +23,11 @@ async function fetchUpstream<T>(
   body?: unknown,
 ): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), upstreamTimeout(TIMEOUT_MS));
   try {
     const res = await fetch(url, {
       method,
-      headers: body !== undefined ? { "content-type": "application/json" } : undefined,
+      headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), ...sessionAiHeaders() },
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     });

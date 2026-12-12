@@ -228,7 +228,7 @@ h1:focus, main:focus { outline: none; }
 /* Đầu trang */
 .topbar {
   position: sticky; top: 0; z-index: 30;
-  display: grid; grid-template-columns: auto auto auto minmax(0, 1fr); align-items: center; gap: 12px;
+  display: grid; grid-template-columns: auto auto auto auto minmax(0, 1fr); align-items: center; gap: 12px;
   min-height: var(--topbar); padding: var(--safe-top) 18px 0;
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   -webkit-backdrop-filter: blur(12px);
@@ -430,6 +430,18 @@ body[data-persona="CITIZEN_SHIELD"] #viewCitizen, body[data-persona="ENTERPRISE_
 /* Trình duyệt chỉ giải mã khung hình khi video còn trong bố cục, nên thu nhỏ thay vì ẩn. */
 .shield-video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .shield-face { display: block; width: 100%; max-width: 360px; margin: 12px auto 8px; border-radius: var(--radius); }
+.key-row { display: flex; gap: 8px; }
+.key-row input { flex: 1; min-width: 0; }
+.key-manual > summary { width: fit-content; color: var(--accent); font-size: 0.9375rem; cursor: pointer; }
+.key-manual select { margin-top: 8px; }
+.key-message:empty { display: none; }
+.key-message[data-tone="safe"] { color: var(--safe-ink); }
+.key-message[data-tone="warn"] { color: var(--warn-ink); }
+.key-message[data-tone="danger"] { color: var(--danger-ink); }
+.key-note { margin-top: 16px; }
+/* Có khóa thì hiện chấm xanh kèm tên hãng */
+[data-open-ai-key] { position: relative; }
+[data-open-ai-key][data-on="true"] [data-ai-key-label]::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--safe); }
 #btnPiiShield[data-on="true"] .icon, #btnPiiShield[data-on="true"] .nav-count { color: var(--safe-ink); }
 
 .tool-tabs { display: flex; gap: 24px; margin-top: 24px; border-bottom: 1px solid var(--line); overflow-x: auto; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; scrollbar-width: none; }
@@ -751,18 +763,23 @@ td.mono { font-size: 0.875rem; white-space: nowrap; }
 .toast { position: fixed; left: 50%; bottom: 24px; z-index: 70; max-width: min(560px, calc(100vw - 32px)); padding: 14px 20px; transform: translateX(-50%); background: var(--ink); color: var(--canvas); border-radius: var(--radius); }
 
 /* Màn hình hẹp. Lối tắt trên thanh đầu trang ẩn dần khi hết chỗ; mục tương ứng vẫn có trong sidebar và menu demo. */
-@media (max-width: 1680px) { #linkLandingPage { display: none; } }
-@media (min-width: 1381px) and (max-width: 1500px), (max-width: 1260px) { #btnQuickTrustPay { display: none; } }
-@media (max-width: 1140px) { #btnQuickAssistant { display: none; } }
-@media (max-width: 1040px) { .guide-btn span, #statusSummary { display: none; } }
-@media (max-width: 1380px) {
+@media (max-width: 1860px) { #linkLandingPage { display: none; } }
+@media (max-width: 1700px) { #btnQuickTrustPay { display: none; } }
+@media (max-width: 1310px) { #btnQuickAssistant { display: none; } }
+@media (max-width: 1240px) { .guide-btn span, #statusSummary { display: none; } }
+/* Hết chỗ ghi tên hãng: còn chìa khóa và chấm xanh. Tên hãng vẫn có trong nhãn đọc máy và danh mục. */
+@media (max-width: 1060px) {
+  .key-btn [data-ai-key-label] { font-size: 0; }
+  .key-btn[data-on="true"] [data-ai-key-label]::before { position: absolute; top: 7px; right: 7px; margin: 0; }
+}
+@media (max-width: 1540px) {
   .topbar { gap: 10px; padding: var(--safe-top) 14px 0; }
   .brand-tail { display: none; }
   .mode-btn { padding: 0 13px; font-size: 0.9rem; }
   .quiet-btn { padding: 0 9px; font-size: 0.875rem; }
 }
 @media (max-width: 1180px) {
-  .topbar { grid-template-columns: auto 1fr auto auto; padding: var(--safe-top) 16px 0; }
+  .topbar { grid-template-columns: auto 1fr auto auto auto; padding: var(--safe-top) 16px 0; }
   .mode-switch { justify-self: center; }
   .workspace { padding: 28px 24px 56px; }
   .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -773,8 +790,9 @@ td.mono { font-size: 0.875rem; white-space: nowrap; }
 }
 @media (max-width: 1000px) {
   .nav-toggle { display: inline-grid; }
-  .topbar { grid-template-columns: auto auto 1fr auto auto; gap: 8px; }
-  .install-btn span { display: none; }
+  .topbar { grid-template-columns: auto auto 1fr auto auto auto; gap: 8px; }
+  .install-btn span, .demo-menu summary span { display: none; }
+  .demo-menu summary::before { content: "Demo"; }
   .shell { grid-template-columns: minmax(0, 1fr); }
   .sidebar {
     position: fixed; top: 0; bottom: 0; left: 0; z-index: 35; width: min(300px, 86vw); height: auto;
@@ -796,9 +814,10 @@ td.mono { font-size: 0.875rem; white-space: nowrap; }
     column-gap: 6px;
     padding: calc(var(--safe-top) + 6px) max(12px, env(safe-area-inset-right, 0px)) 6px max(12px, env(safe-area-inset-left, 0px));
   }
-  .mode-switch { grid-row: 2; grid-column: 1 / -1; justify-self: stretch; margin-right: 50px; }
+  .mode-switch { grid-row: 2; grid-column: 1 / -1; justify-self: stretch; margin-right: 100px; }
   .guide-btn { grid-row: 2; grid-column: 1 / -1; justify-self: end; width: 44px; justify-content: center; border-color: var(--line); }
-  .guide-btn .icon { width: 20px; height: 20px; }
+  .guide-btn .icon, .key-btn .icon { width: 20px; height: 20px; }
+  .key-btn { grid-row: 2; grid-column: 1 / -1; justify-self: end; width: 44px; margin-right: 50px; justify-content: center; border-color: var(--line); }
   .guide { width: 100vw; height: calc(100dvh - var(--safe-top) - 8px); margin: calc(var(--safe-top) + 8px) 0 0; border-width: 1px 0 0; border-radius: var(--radius-l) var(--radius-l) 0 0; }
   .shield { height: fit-content; max-height: calc(100dvh - var(--safe-top) - 8px); margin: auto 0 0; }
   .guide-head { padding: 12px 8px 0 16px; }
@@ -811,8 +830,6 @@ td.mono { font-size: 0.875rem; white-space: nowrap; }
   .brand-mark, .brand-tail { display: none; }
   .brand { font-size: 0.96rem; }
   .topbar-end { gap: 4px; }
-  .demo-menu summary span { display: none; }
-  .demo-menu summary::before { content: "Demo"; }
   .quiet-btn { min-height: 44px; padding: 0 10px; }
   .icon-btn { width: 44px; height: 44px; }
   .install-btn { padding: 0 10px; font-size: 0.875rem; }
@@ -839,7 +856,8 @@ td.mono { font-size: 0.875rem; white-space: nowrap; }
 }
 @media (max-width: 430px) {
   .topbar-end { gap: 2px; }
-  .demo-menu summary .icon { display: none; }
+  .demo-menu summary .icon, .mode-btn .icon { display: none; }
+  .mode-btn { padding: 0 8px; }
 }
 @media (max-width: 374px) {
   .brand > span { display: none; }

@@ -187,6 +187,7 @@ main { overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
 .send:hover { background: var(--accent-hover); }
 .send:disabled { background: var(--sunken); color: var(--ink-3); cursor: default; }
 #micButton.listening { color: var(--danger-ink); background: var(--danger-soft); }
+.shared-ai { margin-top: 0; }
 .fineprint { margin-top: 8px; color: var(--ink-3); font-size: 0.875rem; text-align: center; text-wrap: balance; }
 
 /* Hộp thoại */

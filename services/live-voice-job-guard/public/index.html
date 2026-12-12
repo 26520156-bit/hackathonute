@@ -87,6 +87,10 @@
 
           <!-- Cấu hình BYOK AI API Key (Chỉ giữ RAM + đồng bộ sessionStorage cùng miền) -->
           <div class="ai-bar stack">
+            <div class="row" style="justify-content:space-between">
+              <strong data-ai-shared-status aria-live="polite"></strong>
+              <button type="button" class="btn btn-sm" data-ai-open-hub="byokApiKeyInput">Cài đặt khóa AI</button>
+            </div>
             <div class="grid-2">
               <div class="field">
                 <label for="aiProviderSelect">Bộ não AI phân tích sâu (Tầng 3)</label>
@@ -95,7 +99,8 @@
                   <option value="gemini">Google Gemini (gemini-3.5-flash-lite)</option>
                   <option value="openai">OpenAI (gpt-4o-mini)</option>
                   <option value="anthropic">Anthropic Claude (claude-haiku-5-5)</option>
-                  <option value="groq">Groq (llama-3.3-70b-versatile)</option>
+                  <option value="groq">Groq (gpt-oss-120b)</option>
+                  <option value="openrouter">OpenRouter (gemini-3.5-flash-lite)</option>
                   <option value="offline">Chế độ Offline nội bộ (0ms mạng ngoài)</option>
                 </select>
               </div>
@@ -442,6 +447,7 @@
 
   <div id="toastBox" class="toast hidden" role="status" aria-live="polite"></div>
 
+  <script src="./ai-key-sync.js"></script>
   <script src="./live-call.js"></script>
   <script src="./app.js"></script>
 </body>

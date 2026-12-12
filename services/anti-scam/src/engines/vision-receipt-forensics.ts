@@ -6,21 +6,20 @@ import type {
   VietQrInspectResponse,
 } from "@hackathon/contracts";
 import {
-  CircuitBreaker,
   LLM_DEFAULT_MODELS,
   clampRiskScore,
   computeEla,
   enforceRiskFloor,
-  extractFirstJsonObject,
+  firstAiAnswer,
   inspectVietQrPayload,
   maskAccountNumber,
   pickClaudeModel,
-  readGeminiText,
   redactPiiForLlm,
   riskLevelFromScore,
   scanReceiptMetadataForensics,
+  type AiProvider,
 } from "@hackathon/security-core";
-import { askClaudeForJson } from "./anthropic-client.js";
+import { parseJsonObject } from "./message-voice-radar.js";
 import { analyzePhishingUrl } from "./phishing-domain-intel.js";
 
 /**
@@ -328,15 +327,12 @@ interface GeminiVisionOcrOutput {
   visualForgerySignals?: string[];
 }
 
-const geminiVisionBreaker = new CircuitBreaker("gemini-vision-receipt", 3, 30_000);
-const openAiVisionBreaker = new CircuitBreaker("openai-vision-receipt", 3, 30_000);
-const anthropicVisionBreaker = new CircuitBreaker("anthropic-vision-receipt", 3, 30_000);
 const VISION_TIMEOUT_MS = 3_500;
 
 const visionAiTelemetry = {
   totalCalls: 0,
   totalLatencyMs: 0,
-  lastProvider: "binary-ela-heuristic" as "gemini" | "openai" | "anthropic" | "binary-ela-heuristic",
+  lastProvider: "binary-ela-heuristic" as AiProvider | "binary-ela-heuristic",
 };
 
 export function getVisionAiStatus(): {
@@ -397,117 +393,6 @@ function normalizeVisionMime(mimeType: string): "image/png" | "image/jpeg" | "im
   return "image/jpeg";
 }
 
-async function callGeminiVisionReceiptOcr(
-  cleanBase64: string,
-  mimeType: string,
-  redactedNote: string,
-  claimedAmountVnd?: number,
-): Promise<GeminiVisionOcrOutput | null> {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey || !cleanBase64) return null;
-
-  const model = process.env.GEMINI_VISION_MODEL?.trim() || LLM_DEFAULT_MODELS.gemini;
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const prompt = buildVisionPrompt(redactedNote, claimedAmountVnd);
-  const safeMime = normalizeVisionMime(mimeType);
-
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    signal: AbortSignal.timeout(VISION_TIMEOUT_MS),
-    body: JSON.stringify({
-      contents: [
-        {
-          role: "user",
-          parts: [
-            { text: prompt },
-            { inline_data: { mime_type: safeMime, data: cleanBase64 } },
-          ],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.1,
-        maxOutputTokens: 400,
-        responseMimeType: "application/json",
-      },
-    }),
-  });
-
-  if (!res.ok) {
-    throw new Error(`Gemini Vision HTTP ${res.status}`);
-  }
-
-  const jsonStr = extractFirstJsonObject(readGeminiText(await res.json()));
-  if (!jsonStr) return null;
-
-  return JSON.parse(jsonStr) as GeminiVisionOcrOutput;
-}
-
-async function callOpenAiVisionReceiptOcr(
-  cleanBase64: string,
-  mimeType: string,
-  redactedNote: string,
-  claimedAmountVnd?: number,
-): Promise<GeminiVisionOcrOutput | null> {
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
-  if (!apiKey || !cleanBase64) return null;
-
-  const baseUrl = (process.env.OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1").replace(/\/$/, "");
-  const model = process.env.OPENAI_VISION_MODEL?.trim() || "gpt-4o-mini";
-  const safeMime = normalizeVisionMime(mimeType);
-
-  const res = await fetch(`${baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${apiKey}`,
-    },
-    signal: AbortSignal.timeout(VISION_TIMEOUT_MS),
-    body: JSON.stringify({
-      model,
-      temperature: 0.1,
-      max_tokens: 400,
-      response_format: { type: "json_object" },
-      messages: [
-        {
-          role: "user",
-          content: [
-            { type: "text", text: buildVisionPrompt(redactedNote, claimedAmountVnd) },
-            { type: "image_url", image_url: { url: `data:${safeMime};base64,${cleanBase64}` } },
-          ],
-        },
-      ],
-    }),
-  });
-
-  if (!res.ok) throw new Error(`OpenAI Vision HTTP ${res.status}`);
-  const payload = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-  const text = payload.choices?.[0]?.message?.content ?? "";
-  const jsonStr = extractFirstJsonObject(text);
-  if (!jsonStr) return null;
-  return JSON.parse(jsonStr) as GeminiVisionOcrOutput;
-}
-
-async function callAnthropicVisionReceiptOcr(
-  cleanBase64: string,
-  mimeType: string,
-  redactedNote: string,
-  claimedAmountVnd?: number,
-): Promise<GeminiVisionOcrOutput | null> {
-  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
-  if (!apiKey || !cleanBase64) return null;
-
-  return askClaudeForJson<GeminiVisionOcrOutput>({
-    apiKey,
-    model: pickClaudeModel(process.env.ANTHROPIC_VISION_MODEL),
-    content: [
-      { type: "image", source: { type: "base64", media_type: normalizeVisionMime(mimeType), data: cleanBase64 } },
-      { type: "text", text: buildVisionPrompt(redactedNote, claimedAmountVnd) },
-    ],
-    timeoutMs: VISION_TIMEOUT_MS,
-  });
-}
-
 async function queryVisionOcrFailover(
   cleanBase64: string,
   mimeType: string,
@@ -515,54 +400,24 @@ async function queryVisionOcrFailover(
   claimedAmountVnd?: number,
 ): Promise<GeminiVisionOcrOutput | null> {
   if (!cleanBase64) return null;
-
-  const steps: Array<{
-    name: "gemini" | "openai" | "anthropic";
-    enabled: boolean;
-    run: () => Promise<GeminiVisionOcrOutput | null>;
-  }> = [
+  const started = performance.now();
+  const { value, answer, error } = await firstAiAnswer<GeminiVisionOcrOutput>(
+    "anti-scam-receipt",
     {
-      name: "gemini",
-      enabled: Boolean(process.env.GEMINI_API_KEY?.trim()),
-      run: () =>
-        geminiVisionBreaker.execute(
-          () => callGeminiVisionReceiptOcr(cleanBase64, mimeType, redactedNote, claimedAmountVnd),
-          () => null,
-        ),
+      prompt: buildVisionPrompt(redactedNote, claimedAmountVnd),
+      image: { mimeType: normalizeVisionMime(mimeType), base64: cleanBase64 },
+      json: true,
+      timeoutMs: VISION_TIMEOUT_MS,
+      models: { gemini: process.env.GEMINI_VISION_MODEL, openai: process.env.OPENAI_VISION_MODEL, anthropic: process.env.ANTHROPIC_VISION_MODEL },
     },
-    {
-      name: "openai",
-      enabled: Boolean(process.env.OPENAI_API_KEY?.trim()),
-      run: () =>
-        openAiVisionBreaker.execute(
-          () => callOpenAiVisionReceiptOcr(cleanBase64, mimeType, redactedNote, claimedAmountVnd),
-          () => null,
-        ),
-    },
-    {
-      name: "anthropic",
-      enabled: Boolean(process.env.ANTHROPIC_API_KEY?.trim()),
-      run: () =>
-        anthropicVisionBreaker.execute(
-          () => callAnthropicVisionReceiptOcr(cleanBase64, mimeType, redactedNote, claimedAmountVnd),
-          () => null,
-        ),
-    },
-  ];
-
-  for (const step of steps) {
-    if (!step.enabled) continue;
-    const started = performance.now();
-    const out = await step.run();
+    (text) => parseJsonObject<GeminiVisionOcrOutput>(text),
+  );
+  if (answer || error) {
     visionAiTelemetry.totalCalls += 1;
     visionAiTelemetry.totalLatencyMs += Math.max(1, performance.now() - started);
-    if (out) {
-      visionAiTelemetry.lastProvider = step.name;
-      return out;
-    }
   }
-  visionAiTelemetry.lastProvider = "binary-ela-heuristic";
-  return null;
+  visionAiTelemetry.lastProvider = answer?.provider ?? "binary-ela-heuristic";
+  return value;
 }
 
 export interface ReceiptForensicsExecutionResult {

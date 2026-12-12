@@ -176,8 +176,76 @@ async function run(): Promise<void> {
     check(readFileSync(target, "utf8").replace(/\r\n/g, "\n") === freshDetector, "pii-detector.js khớp nguồn, nếu lệch hãy chạy build:detector", target);
   }
 
+  const { EXTENSION_ZIP, KEY_SYNC, renderExtensionZip } = await import("./build-client-detector");
+  check(readFileSync(EXTENSION_ZIP).equals(renderExtensionZip()), "Gói tiện ích tải về khớp mã nguồn, nếu lệch hãy chạy build:detector");
   const normalized = (path: string) => readFileSync(path, "utf8").replace(/\r\n/g, "\n");
   check(normalized(FACE_MODULE.from) === normalized(FACE_MODULE.to), "face-biometric.js của dashboard khớp bản gốc, nếu lệch hãy chạy build:detector");
+
+  for (const to of KEY_SYNC.to) check(normalized(KEY_SYNC.from) === normalized(to), "ai-key-sync.js của app con khớp bản gốc, nếu lệch hãy chạy build:detector", to);
+
+  // Khóa AI: có khóa là phải đọc ảnh bằng AI, và có ô nhập nhạy cảm thì không bao giờ báo an toàn.
+  {
+    const { withSessionAiKey } = await import("@hackathon/security-core");
+    const { ScreenVisionAnalyzer, brandAddressMismatch } = await import("./screen-vision-analyzer");
+    const analyzer = new ScreenVisionAnalyzer(
+      { requireConsent: () => ({ sessionId: "s", userId: "u", deviceType: "DESKTOP_LAPTOP" }), emit: () => undefined } as never,
+      { append: () => ({ timestamp: "t", entryHash: "h" }) } as never,
+    );
+    const realFetch = globalThis.fetch;
+    const calls: Array<{ url: string; body: any; headers: Headers }> = [];
+    let reply: () => Response = () => Response.json({});
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(url), body: JSON.parse(String(init?.body)), headers: new Headers(init?.headers) });
+      return reply();
+    }) as typeof fetch;
+    const vneid = { detectedBrandOrSite: "VNeID / Bộ Công An", visibleUrlText: "vneid.gov.vn/login?x=1", hasSensitiveForm: true, detectedInputLabels: ["Số định danh cá nhân", "Mật khẩu"], isUserTypingSensitiveData: true, phishingIndicators: [], isOfficialBrandSuspectedFake: false, verdict: "SAFE_VIEW", riskScore: 0, warningVi: "Đang nhập số 080822001234 vào trang VNeID" };
+    const says = (data: object) => JSON.stringify(data);
+    const asGemini = (data: object) => () => Response.json({ candidates: [{ content: { parts: [{ text: "nháp", thought: true }, { text: says(data) }] } }] });
+    const keys = { gemini: `AIza${"g".repeat(35)}`, anthropic: `sk-ant-${"a".repeat(30)}`, openai: `sk-proj-${"o".repeat(30)}`, groq: `gsk_${"q".repeat(30)}` };
+    const scan = (key = keys.gemini, extra: object = {}) => withSessionAiKey({ "x-ai-api-key": key }, () => analyzer.analyzeFrame({ frameBase64: buildValidJpegBase64(), mimeType: "image/jpeg", pageTitle: "Khung hình trực tiếp", ...extra })) as Promise<any>;
+    try {
+      reply = asGemini(vneid);
+      const plain = await scan();
+      check(plain.status === "PII_INPUT_DETECTED" && plain.riskScore >= 58 && plain.riskScore < 88, "VNeID thật: AI nói an toàn vẫn phải cảnh báo nhập thông tin", `${plain.status} ${plain.riskScore}`);
+      check(plain.headlineVi.includes("Số định danh cá nhân, Mật khẩu") && plain.headlineVi.includes("VNeID") && plain.requiresTwoStepConfirmation, "Cảnh báo nêu đúng ô nhập và tên trang", plain.headlineVi);
+      check(plain.aiVision.used && plain.aiVision.model === "gemini-3.5-flash-lite" && !JSON.stringify(plain).includes("080822001234"), "Dùng đúng Gemini, số định danh AI lỡ chép lại bị che", JSON.stringify(plain.aiVision));
+      check(calls[0]!.headers.get("x-goog-api-key") === keys.gemini && !calls[0]!.url.includes("AIza") && calls[0]!.body.contents[0].parts.some((p: any) => p.inline_data?.mime_type === "image/jpeg"), "Ảnh đi tới Gemini, khóa nằm trong header");
+
+      reply = asGemini({ ...vneid, hasSensitiveForm: false, detectedInputLabels: ["Số CCCD"] });
+      check((await scan()).status === "PII_INPUT_DETECTED", "Chỉ cần có nhãn CCCD là cảnh báo, dù AI ghi không có biểu mẫu");
+      reply = asGemini({ ...vneid, visibleUrlText: "vneid-capnhat.top/login" });
+      const fake = await scan();
+      check(fake.status === "PHISHING_CRITICAL" && fake.riskScore >= 88 && Boolean(fake.challengeId), "VNeID sai địa chỉ: lừa đảo, từ 88 điểm, có thử thách xác thực", `${fake.status} ${fake.riskScore}`);
+      reply = asGemini({ ...vneid, phishingIndicators: ["Dọa khóa tài khoản trong 10 phút"] });
+      check((await scan()).status === "PHISHING_CRITICAL", "Ô nhập nhạy cảm cộng dấu hiệu lừa đảo thì chặn");
+      reply = asGemini({ ...vneid, phishingIndicators: ["Không có"] });
+      check((await scan()).status === "PII_INPUT_DETECTED", "AI ghi \"Không có\" thì không tính là dấu hiệu lừa đảo");
+      reply = asGemini({ detectedBrandOrSite: "VnExpress", visibleUrlText: "vnexpress.net", hasSensitiveForm: false, detectedInputLabels: [], phishingIndicators: [], verdict: "SAFE_VIEW", riskScore: 3, warningVi: "Trang tin tức" });
+      const news = await scan();
+      check(news.status === "SAFE_VIEW" && news.inconclusive === false, "Trang đọc tin: không báo nhầm", news.headlineVi);
+
+      reply = () => Response.json({ content: [{ type: "thinking", thinking: "" }, { type: "text", text: says(vneid) }] });
+      const claude = await scan(keys.anthropic);
+      const claudeBody = calls.at(-1)!.body;
+      check(claude.status === "PII_INPUT_DETECTED" && claude.aiVision.model === "claude-haiku-5-5" && !("temperature" in claudeBody) && claudeBody.messages[0].content[0].type === "image", "Claude đọc ảnh: bỏ khối suy nghĩ, không gửi temperature");
+      reply = () => Response.json({ choices: [{ message: { content: says(vneid) } }] });
+      check((await scan(keys.openai)).status === "PII_INPUT_DETECTED" && calls.at(-1)!.url.startsWith("https://api.openai.com/"), "OpenAI đọc ảnh");
+      check((await scan(keys.groq)).aiVision.model === "qwen/qwen3.8-27b", "Groq dùng model có đọc ảnh");
+
+      reply = () => Response.json({ error: {} }, { status: 429 });
+      for (let i = 0; i < 4; i += 1) await scan();
+      const quota = await scan();
+      check(quota.inconclusive === true && quota.headlineVi.includes("HTTP 429") && quota.aiVision.error?.code === "QUOTA", "Hãng AI lỗi: nói rõ mã lỗi, không báo an toàn", quota.headlineVi);
+      reply = asGemini(vneid);
+      check((await scan()).aiVision.used === true, "Lỗi trước đó không làm tắt AI của lần quét sau");
+      const count = calls.length;
+      const noKey = (await analyzer.analyzeFrame({ frameBase64: buildValidJpegBase64(), mimeType: "image/jpeg", pageTitle: "Khung hình trực tiếp" })) as any;
+      check(calls.length === count && noKey.inconclusive === true && noKey.headlineVi.includes("chưa có khóa AI"), "Không có khóa: không gọi ra ngoài, không báo an toàn", noKey.headlineVi);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    check(!brandAddressMismatch("VNeID", "vneld.gov.vn/login") && brandAddressMismatch("Vietcombank", "vietcombamk.com.vn") && !brandAddressMismatch("Trang không rõ", "abc.top") && !brandAddressMismatch("Vietcombank", ""), "So địa chỉ với thương hiệu: bỏ qua lỗi đọc nhầm một nét");
+  }
 
   const { createHostWatcher, startHostSampler } = await import("../companion/host-watcher");
   type HostAlert = Parameters<Parameters<typeof createHostWatcher>[0]>[0];
@@ -211,7 +279,7 @@ async function run(): Promise<void> {
   // -------------------------------------------------------------------------
   const html = readFileSync(join(ROOT, "public", "index.html"), "utf8");
   const css = readFileSync(join(ROOT, "public", "styles.css"), "utf8");
-  const jsFiles = ["face-biometric.js", "pii-detector.js", "screen-capture.js", "guardian-app.js"];
+  const jsFiles = ["face-biometric.js", "pii-detector.js", "ai-key-sync.js", "scan-timer.js", "screen-capture.js", "screen-alerts.js", "guardian-app.js"];
 
   const htmlIds = new Set<string>();
   for (const m of html.matchAll(/\bid=["']([^"']+)["']/g)) {
@@ -283,7 +351,7 @@ async function run(): Promise<void> {
     const docsRes = await reqJson("/docs");
     check(docsRes.status === 200 && docsRes.text.includes("Screen Guardian API Explorer"), "GET /docs serves interactive HTML API explorer");
 
-    for (const asset of ["/", "/styles.css", "/face-biometric.js", "/pii-detector.js", "/screen-capture.js", "/guardian-app.js"]) {
+    for (const asset of ["/", "/styles.css", "/face-biometric.js", "/pii-detector.js", "/ai-key-sync.js", "/screen-capture.js", "/screen-alerts.js", "/trustshield-extension.zip", "/guardian-app.js"]) {
       const r = await reqJson(asset);
       check(r.status === 200 && r.text.length > 500, `GET ${asset} returns 200 with full asset`);
     }

@@ -5,7 +5,7 @@ import type { Lang } from "./text-guard";
  * không chép nội dung lỗi của nhà cung cấp ra ngoài vì một số nơi lặp lại một phần khóa trong lỗi.
  */
 
-export type ProviderId = "gemini" | "openai" | "anthropic" | "groq" | "ollama";
+export type ProviderId = "gemini" | "openai" | "anthropic" | "groq" | "openrouter" | "ollama";
 
 export interface ProviderSpec {
   id: ProviderId;
@@ -21,7 +21,8 @@ export const PROVIDERS: readonly ProviderSpec[] = [
   { id: "gemini", label: "Google Gemini", models: ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash"], needsKey: true },
   { id: "openai", label: "OpenAI", models: ["gpt-4o-mini", "gpt-4o", "gpt-6-luna"], needsKey: true },
   { id: "anthropic", label: "Anthropic Claude", models: ["claude-haiku-5-5", "claude-sonnet-5-5"], needsKey: true },
-  { id: "groq", label: "Groq", models: ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.3-70b-versatile"], needsKey: true },
+  { id: "groq", label: "Groq", models: ["openai/gpt-oss-120b", "openai/gpt-oss-20b"], needsKey: true },
+  { id: "openrouter", label: "OpenRouter", models: ["google/gemini-3.5-flash-lite", "openai/gpt-4o-mini"], needsKey: true },
   { id: "ollama", label: "Ollama", models: ["llama3.1", "qwen3"], needsKey: false },
 ];
 
@@ -30,6 +31,7 @@ const ENV: Record<ProviderId, { key?: string; model: string; base: string; defau
   openai: { key: "OPENAI_API_KEY", model: "OPENAI_MODEL", base: "OPENAI_BASE_URL", defaultBase: "https://api.openai.com/v1" },
   anthropic: { key: "ANTHROPIC_API_KEY", model: "ANTHROPIC_MODEL", base: "ANTHROPIC_BASE_URL", defaultBase: "https://api.anthropic.com" },
   groq: { key: "GROQ_API_KEY", model: "GROQ_MODEL", base: "GROQ_BASE_URL", defaultBase: "https://api.groq.com/openai/v1" },
+  openrouter: { key: "OPENROUTER_API_KEY", model: "OPENROUTER_MODEL", base: "OPENROUTER_BASE_URL", defaultBase: "https://openrouter.ai/api/v1" },
   ollama: { model: "OLLAMA_MODEL", base: "OLLAMA_BASE_URL", defaultBase: "http://localhost:11434" },
 };
 

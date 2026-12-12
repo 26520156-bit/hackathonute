@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { withSessionAiKey } from "../shared/security-core/src/session-ai-key";
 
 /**
  * TRUSTSHIELD.AI — UNIFIED 11-IN-1 VERCEL SERVERLESS GATEWAY & SINGLE-PORT LAUNCHER
@@ -679,6 +680,11 @@ function rewriteHtmlForUnifiedHost(
     );
   }
 
+  // Mọi app con dùng chung khóa AI của phiên. Đứng đầu <head> để lời gọi API đầu tiên cũng có khóa.
+  if (mountPrefix || isEmbed) {
+    out = out.replace(/<head[^>]*>/i, (head) => `${head}\n<script src="/ai-key-sync.js"></script>`);
+  }
+
   // Khi nhúng liền mạch vào 1 Web App duy nhất (?embed=1): dùng file cùng nguồn /__embed-* để giữ 100% CSP strict (0 unsafe-inline)
   if (isEmbed && out.includes("</head>")) {
     const embedHead = `<link rel="stylesheet" href="/__embed-style.css" />
@@ -794,6 +800,26 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   try {
     ensureHostAllowedInCors(req);
     const registry = await ensureInitialized();
+    // Đặt sau bước khởi tạo, để bộ hẹn giờ nền của các dịch vụ không giữ khóa của người gọi đầu tiên.
+    await withSessionAiKey(req.headers, () => routeRequest(req, res, registry));
+  } catch (err) {
+    if (!res.writableEnded) {
+      const isTooLarge = err instanceof Error && err.message === "PAYLOAD_TOO_LARGE";
+      res.writeHead(isTooLarge ? 413 : 500, { "content-type": "application/json; charset=utf-8" });
+      res.end(
+        JSON.stringify({
+          success: false,
+          error: isTooLarge ? "PAYLOAD_TOO_LARGE" : "UNIFIED_GATEWAY_ERROR",
+          message: isTooLarge
+            ? "Request payload exceeds gateway limit."
+            : "Internal gateway error.",
+        }),
+      );
+    }
+  }
+}
+
+async function routeRequest(req: IncomingMessage, res: ServerResponse, registry: Map<PortKey, Server>): Promise<void> {
     const parsedUrl = new URL(req.url ?? "/", `http://${req.headers.host || "localhost"}`);
     const pathname = parsedUrl.pathname;
 
@@ -933,21 +959,6 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     res.writeHead(captured.statusCode, outHeaders);
     res.end(finalBody);
-  } catch (err) {
-    if (!res.writableEnded) {
-      const isTooLarge = err instanceof Error && err.message === "PAYLOAD_TOO_LARGE";
-      res.writeHead(isTooLarge ? 413 : 500, { "content-type": "application/json; charset=utf-8" });
-      res.end(
-        JSON.stringify({
-          success: false,
-          error: isTooLarge ? "PAYLOAD_TOO_LARGE" : "UNIFIED_GATEWAY_ERROR",
-          message: isTooLarge
-            ? "Request payload exceeds gateway limit."
-            : "Internal gateway error.",
-        }),
-      );
-    }
-  }
 }
 
 // Chế độ chạy local hợp thể 1 cổng duy nhất: npx.cmd tsx api/index.ts
