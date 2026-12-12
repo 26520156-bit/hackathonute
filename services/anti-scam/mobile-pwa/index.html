@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#059669" />
+    <link rel="manifest" href="/mobile/manifest.webmanifest" />
+    <link rel="stylesheet" href="/mobile/styles.css" />
+    <title>TrustShield VN Mobile — Siêu Ứng Dụng Chống Lừa Đảo 2026</title>
+  </head>
+  <body>
+    <div class="phone-shell">
+      <header class="topbar">
+        <div>
+          <h1>🛡️ TrustShield VN</h1>
+          <small>Siêu Ứng Dụng Lá Chắn Công Dân (:4002)</small>
+        </div>
+        <div class="mode-switch">
+          <button class="mode-btn active" data-theme="dark">Tối</button>
+          <button class="mode-btn" data-theme="light">Sáng</button>
+          <button class="mode-btn" data-theme="senior">Cỡ lớn</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- SCREEN 1: HOME SHIELD & SOS -->
+        <section id="scr-home" class="screen active">
+          <div class="card">
+            <h2>🚨 Đường Dây Nóng Khẩn Cấp (Chạm Để Gọi)</h2>
+            <div class="sos-grid">
+              <a class="sos-btn" href="tel:0692194053">🏛️ Cục A05 BCA<br />069.219.4053</a>
+              <a class="sos-btn police" href="tel:113">🚓 Cảnh sát 113<br />Khẩn cấp 24/7</a>
+            </div>
+            <p>Xuất gói Tình báo quốc tế SIEM/MISP: <a href="/api/v1/scam/omega/stix-bundle?download=1" style="color:#34d399;font-weight:700;">Tải OASIS STIX 2.1 JSON</a></p>
+          </div>
+
+          <div class="card">
+            <h2>📡 Luồng Cảnh Báo Chặn Lừa Đảo Sống (SSE)</h2>
+            <div id="sse-status" style="font-size:11px;color:#34d399;margin-bottom:6px;">Đang kết nối /api/v1/scam/stream...</div>
+            <div id="sse-feed" class="sse-feed">
+              <p>Chưa có sự kiện mới — thử quét tin nhắn hoặc bill giả ở tab bên cạnh để thấy sự kiện sống!</p>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>🏦 Danh Bạ Tổng Đài Chính Thức 15 Ngân Hàng & Ví VN</h2>
+            <div id="bank-hotlines" class="bank-list"></div>
+          </div>
+        </section>
+
+        <!-- SCREEN 2: TEENCODE & NLP SCAM SCANNER -->
+        <section id="scr-nlp" class="screen">
+          <div class="card">
+            <h2>🔎 Phá Mã Lách Luật Tiếng Việt (10 Tầng + NLP 200 Mẫu)</h2>
+            <div class="chip-row">
+              <button class="chip" data-nlp-sample="obf">c.0.n.g a.n + v n e i d . a p k</button>
+              <button class="chip" data-nlp-sample="emoji">o⚡t⚡p + chuy3n t13n g4p</button>
+              <button class="chip" data-nlp-sample="benign">Tin nhắn sạch (Học phí)</button>
+            </div>
+            <textarea id="nlp-input" rows="4" placeholder="Dán tin nhắn SMS/Zalo có ký tự lách luật (c.o.n.g a.n, v n e i d . a p k, c0ng 4n d13u tr4)...">c.0.n.g a.n d13u tr4 yeu cau giu bi mat, tai v n e i d . a p k va chuy3n t13n g4p vao tai khoan tam giu!</textarea>
+            <button id="btn-nlp-scan" class="btn">Quét &amp; Giải Mã Lách Luật</button>
+            <div id="nlp-output"></div>
+          </div>
+        </section>
+
+        <!-- SCREEN 3: RECEIPT BINARY FORENSICS (DQT + COPY-MOVE + ELA + VIETQR) -->
+        <section id="scr-forensics" class="screen">
+          <div class="card">
+            <h2>🔬 Giám Định Bill Giả (JPEG DQT + Copy-Move + ELA)</h2>
+            <p>Tải ảnh biên lai hoặc chọn 1 trong 6 mẫu sinh nhị phân tự động:</p>
+            <input type="file" id="receipt-file" accept="image/png,image/jpeg" />
+            <div class="chip-row">
+              <button class="chip" data-bill-sample="clean_png">1. PNG Sạch iOS</button>
+              <button class="chip" data-bill-sample="ps_dqt">2. JPEG Photoshop DQT</button>
+              <button class="chip" data-bill-sample="png_iend">3. PNG Ẩn Byte Sau IEND</button>
+              <button class="chip" data-bill-sample="copymove">4. Copy-Move Nhân Bản Số 0</button>
+              <button class="chip" data-bill-sample="zalo_tcb">5. Zalo Mất EXIF (TCB)</button>
+              <button class="chip" data-bill-sample="quishing">6. VietQR Quishing .APK</button>
+            </div>
+            <div id="forensics-output"></div>
+            <canvas id="ela-canvas" class="heatmap-canvas" width="320" height="120"></canvas>
+          </div>
+        </section>
+
+        <!-- SCREEN 4: DEEPFAKE INCOMING CALL SIMULATION -->
+        <section id="scr-deepfake" class="screen">
+          <div id="call-card" class="call-screen">
+            <div class="call-avatar">👮‍♂️</div>
+            <h2 style="margin:0;color:#ffffff;">Cán bộ Điều tra Công an</h2>
+            <div style="font-size:12px;color:#fca5a5;">+855 987 654 32 • Video Call (Lệch khẩu hình 280ms)</div>
+            <div id="call-transcript" class="call-transcript">
+              Bấm "Bắt đầu giả lập cuộc gọi Deepfake" để nghe cảnh báo tiếng Việt &amp; nhận 3 câu hỏi phá AI!
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button id="btn-start-call" class="btn danger">📞 Giả lập cuộc gọi Deepfake</button>
+              <button id="btn-stop-call" class="btn secondary" style="width:auto;padding:11px 14px;">Cúp máy</button>
+            </div>
+          </div>
+          <div id="deepfake-challenges" class="card" style="margin-top:12px;">
+            <h2>🛡️ 3 Thử Thách Phá Bộ Lọc Deepfake</h2>
+            <p>Nhấn nút giả lập phía trên để AI phân tích thời gian thực và sinh 3 thử thách xác minh người thật.</p>
+          </div>
+        </section>
+
+        <!-- SCREEN 5: ANTI-SCAM DOJO (20 SCENARIOS + SHA-256 CERTIFICATE) -->
+        <section id="scr-dojo" class="screen">
+          <div class="card">
+            <h2>🥋 Đấu Trường "Anti-Scam Dojo" (20 Tình Huống 2026)</h2>
+            <input id="dojo-player" placeholder="Nhập tên của bạn để in Chứng nhận số SHA-256" value="Nguyễn Minh Quân" />
+            <div id="dojo-progress" style="font-size:12px;color:#34d399;margin-bottom:8px;">Đang tải 20 tình huống...</div>
+            <div id="dojo-container"></div>
+            <button id="btn-grade-dojo" class="btn" style="margin-top:8px;">Chấm Điểm &amp; Cấp Chứng Nhận SHA-256</button>
+            <div id="dojo-result"></div>
+          </div>
+        </section>
+      </main>
+
+      <nav class="bottom-nav">
+        <button class="nav-btn active" data-screen="scr-home"><span class="ico">🛡️</span>SOS</button>
+        <button class="nav-btn" data-screen="scr-nlp"><span class="ico">🔎</span>Teencode</button>
+        <button class="nav-btn" data-screen="scr-forensics"><span class="ico">🔬</span>Bill Lab</button>
+        <button class="nav-btn" data-screen="scr-deepfake"><span class="ico">📹</span>Deepfake</button>
+        <button class="nav-btn" data-screen="scr-dojo"><span class="ico">🥋</span>Dojo 20</button>
+      </nav>
+    </div>
+
+    <script src="/mobile/app.js"></script>
+  </body>
+</html>
