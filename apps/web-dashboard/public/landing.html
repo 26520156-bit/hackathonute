@@ -2,8 +2,15 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#000000" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0F172A" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="TrustShield" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
   <title>TrustShield.ai — AI Defense &amp; Anti-Scam 2026</title>
   <link
     rel="icon"
@@ -107,6 +114,7 @@
     }
     a { color: inherit; text-decoration: none; }
     button { font-family: inherit; cursor: pointer; background: none; border: 0; color: inherit; }
+    .hidden { display: none !important; }
     :focus-visible { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 3px; }
 
     /* 5. Layer Stack: .grain (z:100) -> .hero-photo (z:0) -> .page (z:1) */
@@ -520,20 +528,20 @@
       display: block;
     }
 
-    /* Subtle eye-comfort motion toggle in bottom-right corner */
+    /* Subtle eye-comfort motion toggle safely positioned above bottom stats */
     .video-toggle {
       position: fixed;
-      right: 16px;
-      bottom: 14px;
+      right: 24px;
+      bottom: 72px;
       z-index: 30;
-      width: 32px;
-      height: 32px;
+      width: 34px;
+      height: 34px;
       border-radius: 999px;
       border: 1px solid rgba(255, 255, 255, 0.16);
-      background: rgba(10, 10, 14, 0.52);
+      background: rgba(10, 10, 14, 0.56);
       -webkit-backdrop-filter: blur(12px);
       backdrop-filter: blur(12px);
-      color: rgba(255, 255, 255, 0.72);
+      color: rgba(255, 255, 255, 0.78);
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -775,6 +783,13 @@
         align-items: center;
         gap: 12px;
         text-align: center;
+        padding-bottom: max(60px, calc(env(safe-area-inset-bottom) + 54px));
+      }
+
+      .video-toggle {
+        top: 68px;
+        right: 16px;
+        bottom: auto;
       }
     }
 
@@ -883,6 +898,7 @@
         <div class="hero-actions">
           <a href="/?mode=enterprise" class="btn btn-solid appear appear--btn" style="--d:0.96s">Vào Trung Tâm Doanh Nghiệp</a>
           <a href="/?mode=citizen" class="btn btn-ghost hero-ghost appear appear--side" style="--d:1.10s">Mở Lá Chắn Người Dân</a>
+          <button type="button" class="btn btn-ghost appear appear--side" style="--d:1.22s" data-install-trigger>Tải App Android / iOS</button>
         </div>
       </div>
     </main>
@@ -1028,5 +1044,6 @@
       }
     })();
   </script>
+  <script src="/mobile-install.js"></script>
 </body>
 </html>

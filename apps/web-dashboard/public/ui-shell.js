@@ -24,6 +24,10 @@
     document.body.dataset.persona = persona;
     document.body.dataset.nav = "closed";
     $("btnOpenNav").setAttribute("aria-expanded", "false");
+    if ($("btnMobileNavAll")) {
+      $("btnMobileNavAll").setAttribute("aria-expanded", "false");
+      $("btnMobileNavAll").removeAttribute("aria-current");
+    }
     for (const btn of document.querySelectorAll(".mode-btn")) {
       const on = btn.dataset.persona === persona;
       btn.classList.toggle("active", on);
@@ -108,9 +112,32 @@
   const setNav = (open) => {
     document.body.dataset.nav = open ? "open" : "closed";
     $("btnOpenNav").setAttribute("aria-expanded", String(open));
+    if ($("btnMobileNavAll")) {
+      $("btnMobileNavAll").setAttribute("aria-expanded", String(open));
+      $("btnMobileNavAll").classList.toggle("is-drawer-open", open);
+    }
   };
   $("btnOpenNav").addEventListener("click", () => setNav(document.body.dataset.nav !== "open"));
+  if ($("btnMobileNavAll")) {
+    $("btnMobileNavAll").addEventListener("click", () => setNav(document.body.dataset.nav !== "open"));
+  }
   $("navScrim").addEventListener("click", () => setNav(false));
+
+  // Ẩn thanh điều hướng đáy trên điện thoại khi bàn phím ảo đang mở cho ô nhập liệu
+  const mobileMq = matchMedia("(max-width: 900px)");
+  document.addEventListener("focusin", (e) => {
+    if (mobileMq.matches && e.target.matches?.("input:not([type=checkbox]):not([type=range]):not([type=file]), textarea, select")) {
+      document.body.dataset.kb = "open";
+    }
+  });
+  document.addEventListener("focusout", () => {
+    setTimeout(() => {
+      const a = document.activeElement;
+      if (!a || !a.matches?.("input:not([type=checkbox]):not([type=range]):not([type=file]), textarea, select")) {
+        delete document.body.dataset.kb;
+      }
+    }, 120);
+  });
   const toolFromHash = () => decodeURIComponent(location.hash.slice(1));
   window.addEventListener("popstate", () => openTool(toolEl(toolFromHash()) ? toolFromHash() : "message"));
 

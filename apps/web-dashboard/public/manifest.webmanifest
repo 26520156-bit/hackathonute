@@ -1,18 +1,73 @@
 {
-  "name": "AI DEFENSE & ANTI-SCAM 2026",
-  "short_name": "AI Shield 2026",
-  "description": "Kiểm tra lừa đảo cho người dân và bảo vệ hệ thống AI cho doanh nghiệp.",
-  "start_url": "/",
+  "id": "/?source=pwa",
+  "name": "TrustShield AI — Chống Lừa Đảo & AI Defense",
+  "short_name": "TrustShield",
+  "description": "Lá chắn chống lừa đảo cho người dân Việt Nam & Tường lửa phòng thủ AI cho doanh nghiệp.",
+  "start_url": "/?source=pwa",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#F6F7F9",
-  "theme_color": "#F6F7F9",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "background_color": "#FAFAF8",
+  "theme_color": "#0F172A",
   "lang": "vi",
+  "dir": "ltr",
+  "categories": ["security", "utilities", "finance"],
+  "prefer_related_applications": false,
   "icons": [
     {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%231E4F8F'/%3E%3Cpath d='M64 26l34 14v25c0 22-15 38-34 45-19-7-34-23-34-45V40z' fill='none' stroke='%23fff' stroke-width='7' stroke-linejoin='round'/%3E%3C/svg%3E",
-      "sizes": "128x128",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/apple-touch-icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Quét Tin Nhắn & Link Lừa Đảo",
+      "short_name": "Quét Tin Nhắn",
+      "description": "Kiểm tra ngay tin nhắn, đường link nghi ngờ lừa đảo",
+      "url": "/?source=pwa#message",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Trợ Lý AI An Ninh & Chống Lừa Đảo",
+      "short_name": "Trợ Lý AI",
+      "description": "Hỏi đáp và phân tích tình huống cùng Trợ Lý AI",
+      "url": "/?source=pwa#app-assistant",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Ghi Âm Cuộc Gọi & Job Scam",
+      "short_name": "Ghi Âm Cuộc Gọi",
+      "description": "Cảnh báo cuộc gọi giả danh & lừa đảo tuyển dụng trực tiếp",
+      "url": "/?source=pwa#app-voice-job",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Quay Màn Hình & Khóa Mặt/PIN",
+      "short_name": "Màn Hình & PIN",
+      "description": "Bảo vệ màn hình thời gian thực, quét khuôn mặt & mã PIN",
+      "url": "/?source=pwa#app-guardian",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }
