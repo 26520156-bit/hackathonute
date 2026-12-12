@@ -1,0 +1,33 @@
+# ==============================================================================
+# Hardened Multi-Stage Dockerfile — M2 AI Defense Service (Port 4001)
+# Security controls: Non-root USER node, minimal workspace surface, HEALTHCHECK
+# ==============================================================================
+FROM node:20-alpine AS deps
+WORKDIR /app
+
+COPY package.json package-lock.json* tsconfig.base.json tsconfig.json ./
+COPY contracts/package.json ./contracts/
+COPY shared/security-core/package.json ./shared/security-core/
+COPY services/ai-defense/package.json ./services/ai-defense/
+
+RUN npm ci --ignore-scripts
+
+FROM node:20-alpine AS runtime
+WORKDIR /app
+ENV NODE_ENV=production \
+    AI_DEFENSE_PORT=4001 \
+    TRUST_CF_HEADERS=0
+
+COPY --from=deps --chown=node:node /app/node_modules ./node_modules
+COPY --chown=node:node package.json tsconfig.base.json tsconfig.json ./
+COPY --chown=node:node contracts ./contracts
+COPY --chown=node:node shared/security-core ./shared/security-core
+COPY --chown=node:node services/ai-defense ./services/ai-defense
+
+USER node
+EXPOSE 4001
+
+HEALTHCHECK --interval=10s --timeout=4s --start-period=10s --retries=5 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.AI_DEFENSE_PORT||4001)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+
+CMD ["node", "./node_modules/tsx/dist/cli.mjs", "services/ai-defense/src/index.ts"]

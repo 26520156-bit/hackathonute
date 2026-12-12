@@ -1,0 +1,60 @@
+name: AI Defense & Anti-Scam 2026 — DevSecOps Security Gate
+
+on:
+  push:
+    branches: [develop, main, "feat/**"]
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  devsecops-security-gate:
+    name: Typecheck + SAST + RedTeam 80 + Live 3-Server Pentest + Chaos Fuzzing
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install Workspace Dependencies
+        run: npm ci
+
+      - name: Gate 1 — Strict TypeScript Contract Verification (tsc --noEmit)
+        run: npm run typecheck
+
+      - name: Gate 2 — DevSecOps Secret & Weak-Prompt SAST Scanner (aid-scan)
+        run: npx tsx services/ai-defense/cli/aid-scan.ts apps services shared/security-core
+
+      - name: Gate 3 — Automated Red-Team Core Suite (80 Cases, 0% FPR)
+        run: npm --workspace=@hackathon/security-qa run redteam
+
+      - name: Gate 4 — Live 3-Server E2E Penetration Test (140+ HTTP Vectors)
+        run: npm --workspace=@hackathon/security-qa run pentest:live
+
+      - name: Gate 5 — Chaos Engineering & 300+ Hostile Payload Fuzzer + Failover
+        run: npm --workspace=@hackathon/security-qa run fuzz:chaos
+
+      - name: Gate 6 — Generate Executive Security Audit Summary
+        if: always()
+        run: npm --workspace=@hackathon/security-qa run report:exec
+
+      - name: Upload Security QA & Penetration Test Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-qa-audit-reports-${{ github.sha }}
+          path: security-qa/reports/
+          retention-days: 30

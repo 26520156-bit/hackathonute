@@ -1,0 +1,13 @@
+{
+  "generatedAt": "2026-12-12T04:49:46.891Z",
+  "modeLabel": "SECURITY_CORE_DIRECT",
+  "total": 80,
+  "passed": 80,
+  "failed": 0,
+  "attacksTotal": 70,
+  "attacksBlocked": 70,
+  "benignsTotal": 10,
+  "falsePositives": 0,
+  "avgLatencyMs": 0.28,
+  "p95LatencyMs": 1.16
+}
