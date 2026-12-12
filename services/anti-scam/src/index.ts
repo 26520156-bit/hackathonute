@@ -102,6 +102,27 @@ import {
   gradeDojoSubmission,
   listDojoScenarios,
 } from "../omega-lab/scam-dojo.js";
+import {
+  type AudioDeepfakeDspResponse,
+  type AudioWavAnalyzeRequest,
+  WavFormatError,
+  analyzeAudioDeepfakeWav,
+} from "../production-lab/audio-deepfake-dsp.js";
+import {
+  type LiveDomainInspectRequest,
+  type LiveDomainReputationResponse,
+  inspectDomainLiveReputation,
+} from "../production-lab/live-domain-reputation.js";
+import {
+  type EcommerceVerifyRequest,
+  type EcommerceVerifyResponse,
+  verifyEcommerceAndCod,
+} from "../production-lab/ecommerce-fraud-shield.js";
+import {
+  buildOpenApiSpec,
+  prodTelemetryWal,
+  renderInteractiveDocsHtml,
+} from "../production-lab/scam-prod-ops.js";
 
 /**
  * MÁY 3 (QUÂN) — ANTI-SCAM SERVICE (Port 4002)
@@ -129,8 +150,20 @@ function isUploadPath(pathname: string): boolean {
   return (
     pathname === "/api/v1/scam/analyze-receipt" ||
     pathname === "/api/v1/scam/analyze-receipt-deep" ||
-    pathname === "/api/v1/scam/omega/binary-forensics"
+    pathname === "/api/v1/scam/omega/binary-forensics" ||
+    pathname === "/api/v1/scam/prod/analyze-audio-wav"
   );
+}
+
+function trackTelemetry(params: {
+  endpoint: string;
+  category: string;
+  blocked: boolean;
+  latencyMs: number;
+  protectedAmountVnd?: number | null;
+}): void {
+  recordScamTelemetry(params);
+  prodTelemetryWal.record(params);
 }
 
 function parseJsonBody<T extends object>(rawBody: string): T {
@@ -237,6 +270,12 @@ const server = createServer(async (req, res) => {
           "GET /api/v1/scam/omega/stix-bundle",
           "GET /api/v1/scam/omega/dojo/scenarios",
           "POST /api/v1/scam/omega/dojo/grade",
+          "POST /api/v1/scam/prod/analyze-audio-wav",
+          "POST /api/v1/scam/prod/inspect-domain-live",
+          "POST /api/v1/scam/prod/verify-ecommerce",
+          "GET /openapi.json",
+          "GET /docs",
+          "GET /metrics",
           "ANY /api/v1/scam/intel/*",
         ],
       }),
@@ -284,6 +323,23 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // Production Ops: OpenAPI 3.1 (/openapi.json), Interactive Explorer (/docs), Prometheus (/metrics)
+  if (req.method === "GET" && pathname === "/openapi.json") {
+    res.writeHead(200, { "content-type": "application/json; charset=utf-8", ...secHeaders });
+    res.end(JSON.stringify(buildOpenApiSpec(PORT), null, 2));
+    return;
+  }
+  if (req.method === "GET" && (pathname === "/docs" || pathname === "/docs/")) {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8", ...secHeaders });
+    res.end(renderInteractiveDocsHtml());
+    return;
+  }
+  if (req.method === "GET" && pathname === "/metrics") {
+    res.writeHead(200, { "content-type": "text/plain; version=0.0.4; charset=utf-8", ...secHeaders });
+    res.end(prodTelemetryWal.renderPrometheusMetrics());
+    return;
+  }
+
   if (req.method === "GET" && pathname === "/api/v1/scam/stream") {
     attachSseClient(req, res, secHeaders);
     return;
@@ -326,6 +382,23 @@ const server = createServer(async (req, res) => {
       rawBody = await readLimitedBody(req, maxBodyBytes);
     }
   } catch (err) {
+    if (err instanceof WavFormatError) {
+      sendJson(err.statusCode, {
+        success: false,
+        error: {
+          code: err.code,
+          message: err.message,
+        },
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs: Math.round(performance.now() - started),
+          engine: "deterministic-rules-fallback",
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
     const safe = buildSafeClientError(err);
     sendJson(safe.statusCode, {
       success: false,
@@ -1201,6 +1274,151 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    // 21. POST /api/v1/scam/prod/analyze-audio-wav (Pure-TS WAV PCM + Radix-2 FFT Deepfake DSP)
+    if (req.method === "POST" && pathname === "/api/v1/scam/prod/analyze-audio-wav") {
+      const body = parseJsonBody<AudioWavAnalyzeRequest>(rawBody);
+      const data: AudioDeepfakeDspResponse = analyzeAudioDeepfakeWav({
+        fileName: typeof body.fileName === "string" ? body.fileName : "voice.wav",
+        wavBase64: typeof body.wavBase64 === "string" ? body.wavBase64 : "",
+      });
+      const latencyMs = Math.round(performance.now() - started);
+      const blocked = data.verdict === "HIGH_DEEPFAKE_AUDIO_RISK";
+      const auditHash = recordAudit("PROD_AUDIO_WAV_DSP", {
+        verdict: data.verdict,
+        syntheticProbability: data.syntheticProbability,
+        sampleRate: data.wavHeader.sampleRate,
+      });
+      trackTelemetry({
+        endpoint: pathname,
+        category: blocked ? "DEEPFAKE_VIDEO_CALL" : "NONE",
+        blocked,
+        latencyMs,
+      });
+      if (blocked) {
+        broadcastBlockedScamEvent({
+          endpoint: pathname,
+          category: "DEEPFAKE_VIDEO_CALL",
+          verdict: data.verdict,
+          riskScore: data.syntheticProbability,
+          riskLevel: data.riskLevel,
+          summary: data.forensicSignals[0] ?? "Chặn tệp ghi âm nghi vấn Voice Clone Deepfake (FFT DSP).",
+          protectedAmountVnd: 25_000_000,
+          latencyMs,
+        });
+      }
+
+      sendJson<AudioDeepfakeDspResponse>(200, {
+        success: true,
+        data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs,
+          engine: "deterministic-rules-fallback",
+          auditHash,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 22. POST /api/v1/scam/prod/inspect-domain-live (Live DNS/TLS X.509 + SSRF Hard-Lock)
+    if (req.method === "POST" && pathname === "/api/v1/scam/prod/inspect-domain-live") {
+      const body = parseJsonBody<LiveDomainInspectRequest>(rawBody);
+      const data: LiveDomainReputationResponse = await inspectDomainLiveReputation({
+        urlOrDomain: typeof body.urlOrDomain === "string" ? body.urlOrDomain : "",
+        liveNetworkCheck: Boolean(body.liveNetworkCheck),
+        offlineMode: body.offlineMode,
+      });
+      const latencyMs = Math.round(performance.now() - started);
+      const blocked = data.verdict === "DANGEROUS_PHISHING" || data.verdict === "SSRF_BLOCKED";
+      const auditHash = recordAudit("PROD_DOMAIN_REPUTATION", {
+        domain: data.domain ?? "none",
+        verdict: data.verdict,
+        riskScore: data.riskScore,
+        ssrfBlocked: data.ssrfBlocked,
+        networkMode: data.networkMode,
+      });
+      trackTelemetry({
+        endpoint: pathname,
+        category: blocked ? "PHISHING_TYPOSQUATTING" : "NONE",
+        blocked,
+        latencyMs,
+      });
+      if (blocked) {
+        broadcastBlockedScamEvent({
+          endpoint: pathname,
+          category: "PHISHING_TYPOSQUATTING",
+          verdict: data.verdict,
+          riskScore: data.riskScore,
+          riskLevel: data.riskLevel,
+          summary: data.flags[0] ?? `Chặn tên miền rủi ro / SSRF (${data.domain ?? ""}).`,
+          protectedAmountVnd: 15_000_000,
+          latencyMs,
+        });
+      }
+
+      sendJson<LiveDomainReputationResponse>(200, {
+        success: true,
+        data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs,
+          engine: "deterministic-rules-fallback",
+          auditHash,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 23. POST /api/v1/scam/prod/verify-ecommerce (VN E-Commerce & Shipper COD Fraud Shield)
+    if (req.method === "POST" && pathname === "/api/v1/scam/prod/verify-ecommerce") {
+      const body = parseJsonBody<EcommerceVerifyRequest>(rawBody);
+      const data: EcommerceVerifyResponse = verifyEcommerceAndCod(body);
+      const latencyMs = Math.round(performance.now() - started);
+      const blocked = data.verdict === "BLOCK";
+      const auditHash = recordAudit("PROD_ECOMMERCE_COD_VERIFY", {
+        verdict: data.verdict,
+        riskScore: data.riskScore,
+        scamType: data.scamType,
+      });
+      trackTelemetry({
+        endpoint: pathname,
+        category: blocked ? "MULE_SMURFING" : "NONE",
+        blocked,
+        latencyMs,
+        protectedAmountVnd: body.listedPriceVnd ?? 15_000_000,
+      });
+      if (blocked) {
+        broadcastBlockedScamEvent({
+          endpoint: pathname,
+          category: "MULE_SMURFING",
+          verdict: data.verdict,
+          riskScore: data.riskScore,
+          riskLevel: data.riskLevel,
+          summary: data.redFlags[0] ?? "Chặn kịch bản lừa đảo Shipper COD / Đặt cọc TMĐT.",
+          protectedAmountVnd: body.listedPriceVnd ?? 15_000_000,
+          latencyMs,
+        });
+      }
+
+      sendJson<EcommerceVerifyResponse>(200, {
+        success: true,
+        data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs,
+          engine: "deterministic-rules-fallback",
+          auditHash,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
     sendJson(404, {
       success: false,
       error: { code: "NOT_FOUND", message: `Route ${req.method} ${pathname} không tồn tại.` },
@@ -1213,6 +1431,23 @@ const server = createServer(async (req, res) => {
       },
     });
   } catch (err) {
+    if (err instanceof WavFormatError) {
+      sendJson(err.statusCode, {
+        success: false,
+        error: {
+          code: err.code,
+          message: err.message,
+        },
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs: Math.round(performance.now() - started),
+          engine: "deterministic-rules-fallback",
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
     const safe = buildSafeClientError(err);
     const code = err instanceof HttpSecurityError ? err.code : safe.code;
     if (safe.statusCode >= 500) {

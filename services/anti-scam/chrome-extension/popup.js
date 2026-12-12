@@ -1,16 +1,21 @@
 /**
- * VN AI Shield — Extension Popup Controller
+ * VN AI Shield v3.0 — Extension Popup Controller
  */
 
 const currentUrlEl = document.getElementById("current-url");
 const urlResultEl = document.getElementById("url-result");
+const tlsResultEl = document.getElementById("tls-result");
 const engineStatusEl = document.getElementById("engine-status");
 const piiInputEl = document.getElementById("pii-input");
 const piiSummaryEl = document.getElementById("pii-summary");
 const piiOutputEl = document.getElementById("pii-output");
 const msgInputEl = document.getElementById("msg-input");
 const msgResultEl = document.getElementById("msg-result");
+const codTrackingEl = document.getElementById("cod-tracking");
+const codMsgEl = document.getElementById("cod-msg");
+const codResultEl = document.getElementById("cod-result");
 
+let activeTabUrl = "";
 let latestSanitizedText = "";
 
 function setStatusPill(online) {
@@ -21,6 +26,7 @@ function setStatusPill(online) {
 // 1. Quét URL tab hiện tại khi mở popup
 chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
   const url = tabs?.[0]?.url || "";
+  activeTabUrl = url;
   currentUrlEl.textContent = url || "(Không có URL)";
   if (!/^https?:\/\//i.test(url)) {
     urlResultEl.textContent = "Trang nội bộ trình duyệt (an toàn).";
@@ -44,7 +50,59 @@ chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
   });
 });
 
-// 2. PII Guard (:4001/api/v1/defense/inspect-prompt)
+// 1b. Kiểm tra DNS & Chứng chỉ TLS sống (:4002/api/v1/scam/prod/inspect-domain-live)
+document.getElementById("btn-check-tls").addEventListener("click", () => {
+  if (!activeTabUrl) return;
+  tlsResultEl.hidden = false;
+  tlsResultEl.textContent = "⏳ Đang kiểm định DNS (A/MX/SPF/DMARC) & Chứng chỉ TLS X.509...";
+  chrome.runtime.sendMessage(
+    { type: "INSPECT_DOMAIN_LIVE", urlOrDomain: activeTabUrl, liveNetworkCheck: true },
+    (resp) => {
+      if (!resp?.ok || !resp.data) {
+        tlsResultEl.textContent = "Không kiểm tra được TLS/DNS.";
+        return;
+      }
+      const d = resp.data;
+      const lines = [`Verdict: ${d.verdict} (${d.riskScore}/100) • Mode: ${d.networkMode || "OFFLINE"}`];
+      if (d.tlsCertificate) {
+        lines.push(`SSL Issuer: ${d.tlsCertificate.issuer || "N/A"} | Tuổi SSL: ${d.tlsCertificate.certAgeDays ?? "?"} ngày`);
+      }
+      if (d.dns) {
+        lines.push(`SPF: ${d.dns.hasSpf ? "Có" : "Không"} | DMARC: ${d.dns.hasDmarc ? "Có" : "Không"} | A: ${(d.dns.aRecords || []).join(", ") || "N/A"}`);
+      }
+      if (Array.isArray(d.flags) && d.flags[0]) lines.push(d.flags[0]);
+      tlsResultEl.textContent = lines.join("\n");
+      tlsResultEl.className = `result-box ${d.riskScore >= 60 ? "box-danger" : d.riskScore >= 28 ? "box-warn" : "box-safe"}`;
+    },
+  );
+});
+
+// 2. Kiểm tra Shopee / Shipper COD (:4002/api/v1/scam/prod/verify-ecommerce)
+document.getElementById("btn-check-cod").addEventListener("click", () => {
+  const trackingCode = (codTrackingEl.value || "").trim();
+  const messageText = (codMsgEl.value || "").trim();
+  if (!trackingCode && !messageText) return;
+  codResultEl.hidden = false;
+  codResultEl.textContent = "⏳ Đang kiểm định mã vận đơn & kịch bản Shipper COD...";
+  chrome.runtime.sendMessage(
+    { type: "VERIFY_ECOMMERCE", payload: { trackingCode, messageText, carrier: "AUTO" } },
+    (resp) => {
+      if (!resp?.ok || !resp.data) {
+        codResultEl.textContent = "Lỗi kiểm tra đơn hàng.";
+        return;
+      }
+      const d = resp.data;
+      const badge = d.riskScore >= 60 ? "🚨 LỪA ĐẢO COD/TMĐT" : d.riskScore >= 28 ? "⚠️ NGHI VẤN" : "✅ HỢP LỆ";
+      const carrierInfo = d.trackingVerification?.matchedCarrier
+        ? `Hãng: ${d.trackingVerification.matchedCarrier} (${d.trackingVerification.formatValid ? "Chuẩn" : "Sai mã"})`
+        : "";
+      codResultEl.textContent = `${badge} (${d.riskScore}/100) ${carrierInfo}\n${(d.redFlags && d.redFlags[0]) || d.urgentAdvice || ""}`;
+      codResultEl.className = `result-box ${d.riskScore >= 60 ? "box-danger" : d.riskScore >= 28 ? "box-warn" : "box-safe"}`;
+    },
+  );
+});
+
+// 3. PII Guard (:4001/api/v1/defense/inspect-prompt)
 document.getElementById("btn-redact-pii").addEventListener("click", () => {
   const prompt = (piiInputEl.value || "").trim();
   if (!prompt) {
@@ -80,7 +138,7 @@ document.getElementById("btn-copy-clean").addEventListener("click", async () => 
   }
 });
 
-// 3. Quét nhanh tin nhắn lừa đảo (:4002/api/v1/scam/analyze-message)
+// 4. Quét nhanh tin nhắn lừa đảo (:4002/api/v1/scam/analyze-message)
 document.getElementById("btn-scan-msg").addEventListener("click", () => {
   const text = (msgInputEl.value || "").trim();
   if (!text) return;

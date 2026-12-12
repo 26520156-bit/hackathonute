@@ -6,6 +6,7 @@
 const ANTI_SCAM_BASE = "http://localhost:4002";
 const AI_DEFENSE_BASE = "http://localhost:4001";
 const CONTEXT_MENU_ID = "vn-ai-shield-scan-selection";
+const IMAGE_CONTEXT_MENU_ID = "vn-ai-shield-scan-image";
 
 const OFFICIAL_SAFE_DOMAINS = [
   "vietcombank.com.vn",
@@ -46,6 +47,11 @@ chrome.runtime.onInstalled.addListener(() => {
       id: CONTEXT_MENU_ID,
       title: "AI Shield: Quét Lừa Đảo",
       contexts: ["selection"],
+    });
+    chrome.contextMenus.create({
+      id: IMAGE_CONTEXT_MENU_ID,
+      title: "🛡️ TrustShield: Soi ảnh biên lai / QR này",
+      contexts: ["image"],
     });
   });
 });
@@ -293,14 +299,115 @@ async function analyzeHtmlDomWithEngine(url, htmlSnapshot) {
   }
 }
 
+async function inspectImageFromUrl(srcUrl) {
+  let imageBase64 = "";
+  let mimeType = "image/jpeg";
+  let fileName = "web-image.jpg";
+  try {
+    if (srcUrl.startsWith("data:image/")) {
+      imageBase64 = srcUrl;
+      const m = srcUrl.match(/^data:(image\/[a-z0-9.+-]+);base64,/i);
+      if (m) mimeType = m[1];
+    } else if (/^https?:\/\//i.test(srcUrl)) {
+      const urlObj = new URL(srcUrl);
+      fileName = urlObj.pathname.split("/").pop() || "web-image.jpg";
+      const resp = await fetch(srcUrl, { signal: AbortSignal.timeout(3000) });
+      if (resp.ok) {
+        mimeType = resp.headers.get("content-type") || mimeType;
+        const buf = new Uint8Array(await resp.arrayBuffer());
+        let bin = "";
+        const lim = Math.min(buf.length, 2_000_000);
+        for (let i = 0; i < lim; i++) bin += String.fromCharCode(buf[i]);
+        imageBase64 = btoa(bin);
+      }
+    }
+  } catch {
+    // Fallback to metadata-only check if remote CORS blocks image download
+  }
+
+  try {
+    const res = await fetch(`${ANTI_SCAM_BASE}/api/v1/scam/analyze-receipt-deep`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      signal: AbortSignal.timeout(3000),
+      body: JSON.stringify({ fileName, mimeType, imageBase64 }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    if (json && json.success && json.data) return { ...json.data, offlineFallback: false };
+  } catch {
+    // offline fallback
+  }
+  return {
+    verdict: "SUSPICIOUS_EDITED",
+    suspicionScore: 30,
+    riskLevel: "MEDIUM",
+    forensicSignals: ["Chế độ ngoại tuyến: Không thể gửi ảnh lên :4002 — luôn đối chiếu biến động số dư trong app ngân hàng!"],
+    offlineFallback: true,
+  };
+}
+
+async function inspectDomainLiveWithEngine(urlOrDomain, liveNetworkCheck = true) {
+  try {
+    const res = await fetch(`${ANTI_SCAM_BASE}/api/v1/scam/prod/inspect-domain-live`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      signal: AbortSignal.timeout(3500),
+      body: JSON.stringify({ urlOrDomain, liveNetworkCheck, offlineMode: !liveNetworkCheck }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    if (json && json.success && json.data) return { ...json.data, offlineFallback: false };
+  } catch {
+    // fallback
+  }
+  return offlineInspectUrl(urlOrDomain);
+}
+
+async function verifyEcommerceWithEngine(payload) {
+  try {
+    const res = await fetch(`${ANTI_SCAM_BASE}/api/v1/scam/prod/verify-ecommerce`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      signal: AbortSignal.timeout(2500),
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    if (json && json.success && json.data) return { ...json.data, offlineFallback: false };
+  } catch {
+    // offline fallback
+  }
+  return {
+    verdict: "WARN",
+    riskScore: 40,
+    riskLevel: "MEDIUM",
+    scamType: "NONE",
+    redFlags: ["Không kết nối được :4002 — tuyệt đối không chuyển cọc ngoài sàn TMĐT và kiểm tra hàng trước khi trả COD."],
+    urgentAdvice: "Chỉ thanh toán trong ứng dụng Shopee/Lazada hoặc kiểm hàng trước khi trả tiền COD.",
+    offlineFallback: true,
+  };
+}
+
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  if (info.menuItemId !== CONTEXT_MENU_ID || !info.selectionText || !tab?.id) return;
-  const result = await analyzeMessageWithEngine(info.selectionText, "WEB");
-  chrome.tabs.sendMessage(tab.id, {
-    type: "SCAM_SELECTION_RESULT",
-    selectionPreview: info.selectionText.slice(0, 120),
-    result,
-  });
+  if (!tab?.id) return;
+  if (info.menuItemId === CONTEXT_MENU_ID && info.selectionText) {
+    const result = await analyzeMessageWithEngine(info.selectionText, "WEB");
+    chrome.tabs.sendMessage(tab.id, {
+      type: "SCAM_SELECTION_RESULT",
+      selectionPreview: info.selectionText.slice(0, 120),
+      result,
+    });
+    return;
+  }
+  if (info.menuItemId === IMAGE_CONTEXT_MENU_ID && info.srcUrl) {
+    const result = await inspectImageFromUrl(info.srcUrl);
+    chrome.tabs.sendMessage(tab.id, {
+      type: "IMAGE_FORENSICS_RESULT",
+      srcUrl: info.srcUrl.slice(0, 120),
+      result,
+    });
+  }
 });
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -320,6 +427,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
   if (msg.type === "ANALYZE_HTML_DOM") {
     analyzeHtmlDomWithEngine(msg.url, msg.htmlSnapshot).then((data) => sendResponse({ ok: true, data }));
+    return true;
+  }
+  if (msg.type === "INSPECT_DOMAIN_LIVE") {
+    inspectDomainLiveWithEngine(msg.urlOrDomain, msg.liveNetworkCheck !== false).then((data) => sendResponse({ ok: true, data }));
+    return true;
+  }
+  if (msg.type === "VERIFY_ECOMMERCE") {
+    verifyEcommerceWithEngine(msg.payload || {}).then((data) => sendResponse({ ok: true, data }));
     return true;
   }
   return false;

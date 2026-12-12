@@ -4,6 +4,7 @@ import {
   levenshteinDistance,
   normalizeForRules,
 } from "@hackathon/security-core";
+import { checkSsrfViolation } from "../../production-lab/live-domain-reputation.js";
 
 /**
  * MÁY 3 (QUÂN) — PHISHING DOMAIN & MALWARE LINK INTELLIGENCE ENGINE
@@ -234,6 +235,21 @@ function pushUnique(list: string[], msg: string): void {
 
 export function analyzePhishingUrl(urlOrText: string, depth = 0): PhishingUrlAnalyzeResponse {
   const trimmed = (urlOrText ?? "").trim();
+
+  // 0. SSRF Hard-Lock Guard: chặn tuyệt đối IP nội bộ, decimal/hex/octal IP, localhost & file:///gopher://
+  const ssrf = checkSsrfViolation(trimmed);
+  if (ssrf.blocked) {
+    return {
+      extractedUrl: trimmed || null,
+      domain: ssrf.normalizedIp ?? null,
+      riskScore: 100,
+      riskLevel: "CRITICAL",
+      verdict: "DANGEROUS_PHISHING",
+      impersonatedBrand: null,
+      flags: [ssrf.reason ?? "Chặn SSRF: địa chỉ nội bộ hoặc giao thức nguy hiểm."],
+    };
+  }
+
   const base = inspectPhishingUrl(trimmed);
   const candidate = base.extractedUrl ?? extractCandidateUrl(trimmed);
 

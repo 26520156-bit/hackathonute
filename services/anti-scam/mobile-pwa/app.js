@@ -21,14 +21,14 @@ const VN_BANK_HOTLINES_15 = [
   ["ZaloPay", "1900 545436"],
 ];
 
-// 1. Theme & Navigation
+// 1. Theme (v2.0 mặc định Light Mode sáng ấm + Dark dịu + Cao tuổi) & Navigation
 document.querySelectorAll(".mode-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".mode-btn").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
-    document.body.classList.remove("theme-light", "theme-senior");
+    document.body.classList.remove("theme-dark", "theme-senior");
     const theme = btn.getAttribute("data-theme");
-    if (theme === "light") document.body.classList.add("theme-light");
+    if (theme === "dark") document.body.classList.add("theme-dark");
     if (theme === "senior") document.body.classList.add("theme-senior");
   });
 });
@@ -435,5 +435,156 @@ document.getElementById("btn-grade-dojo").addEventListener("click", async () => 
   root.appendChild(panel);
 });
 
+// 7. v2.0 E-Commerce & Shipper COD Shield
+const COD_PRESETS = {
+  fake_shipper: {
+    trackingCode: "FAKE-GHTK-999",
+    carrier: "GHTK",
+    messageText: "Shipper GHTK báo chuyển nhầm sang gói hội viên trừ 3.5 triệu/tháng, bấm https://ghtk-giaohang.xyz hủy gấp!",
+  },
+  cheap_iphone: {
+    productName: "iPhone 16 Pro Max",
+    listedPriceVnd: 12000000,
+    depositRequiredOffPlatform: true,
+    messageText: "Thanh lý iPhone 16 Pro Max mới nguyên seal 12 triệu, chuyển cọc trước 2 triệu ngoài sàn để giữ suất!",
+  },
+  legit_spx: {
+    trackingCode: "SPXVN049821736451",
+    carrier: "SPX",
+    trackingUrl: "https://spx.vn/track/SPXVN049821736451",
+    messageText: "Đơn hàng Shopee chính hãng thanh toán COD sau khi kiểm tra hàng.",
+  },
+};
+
+let pendingCodExtra = {};
+document.querySelectorAll("[data-cod-sample]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const p = COD_PRESETS[btn.getAttribute("data-cod-sample")];
+    document.getElementById("pwa-cod-code").value = p.trackingCode || "";
+    document.getElementById("pwa-cod-msg").value = p.messageText || "";
+    pendingCodExtra = p;
+  });
+});
+
+document.getElementById("btn-pwa-cod").addEventListener("click", async () => {
+  const trackingCode = document.getElementById("pwa-cod-code").value.trim();
+  const messageText = document.getElementById("pwa-cod-msg").value.trim();
+  const out = document.getElementById("pwa-cod-output");
+  out.textContent = "⏳ Đang kiểm tra Shipper COD & Mã vận đơn...";
+  const payload = Object.assign({}, pendingCodExtra, { trackingCode: trackingCode || undefined, messageText });
+  const r = await fetch("/api/v1/scam/prod/verify-ecommerce", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const d = (await r.json()).data;
+  const cls = d.riskScore >= 60 ? "danger" : d.riskScore >= 28 ? "warn" : "safe";
+  out.innerHTML = "";
+  const box = document.createElement("div");
+  box.className = `result-panel ${cls}`;
+  box.innerHTML = `<strong>${d.verdict} (${d.riskScore}/100 • ${d.scamType})</strong><br/>${(d.redFlags && d.redFlags[0]) || d.urgentAdvice}`;
+  out.appendChild(box);
+});
+
+// 8. v2.0 Audio Deepfake .WAV FFT DSP Analyzer & 16-Band Spectrum Canvas
+function drawFftSpectrum(bands, prob) {
+  const canvas = document.getElementById("fft-canvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#0f172a";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const count = bands && bands.length ? bands.length : 16;
+  const barW = Math.floor((canvas.width - 24) / count) - 3;
+  for (let i = 0; i < count; i++) {
+    const val = bands && bands[i] ? bands[i].energyNorm : 12;
+    const h = Math.max(4, Math.round((val / 100) * (canvas.height - 34)));
+    const x = 12 + i * (barW + 3);
+    const y = canvas.height - 14 - h;
+    ctx.fillStyle = prob >= 65 ? (i >= 11 ? "#ef4444" : "#f59e0b") : "#10b981";
+    ctx.fillRect(x, y, barW, h);
+  }
+  ctx.fillStyle = "#e2e8f0";
+  ctx.font = "bold 10.5px monospace";
+  ctx.fillText(
+    bands && bands.length
+      ? `FFT 16-BAND SPECTRUM (AI Prob: ${prob}% | Band 12-16 = >7.5kHz)`
+      : "FFT 16-BAND SPECTRUM: Tải file .wav hoặc chọn mẫu để phân tích",
+    10,
+    14,
+  );
+}
+
+function buildDemoWavBase64(mode) {
+  const sr = 22050;
+  const n = 16384;
+  const buf = new ArrayBuffer(44 + n * 2);
+  const v = new DataView(buf);
+  const wr = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  wr(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); wr(8, "WAVE");
+  wr(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  wr(36, "data"); v.setUint32(40, n * 2, true);
+
+  let phase = 0;
+  for (let i = 0; i < n; i++) {
+    let s = 0;
+    if (mode === "ai_clone") {
+      // Khoảng lặng số 0.0000 tuyệt đối + sóng sin cứng không có tần số cao > 7.5kHz
+      const isPause = (i % 4096) > 3000;
+      s = isPause ? 0 : 0.45 * Math.sin((2 * Math.PI * 180 * i) / sr) + 0.2 * Math.sin((2 * Math.PI * 360 * i) / sr);
+    } else {
+      // Giọng người thật: nhiễu nền micro tự nhiên + biến thiên pitch (jitter) + hài âm tần số cao
+      const f0 = 155 + 18 * Math.sin(i / 420) + 6 * Math.sin(i / 97);
+      phase += (2 * Math.PI * f0) / sr;
+      const noise = (Math.sin(i * 12.9898) * 43758.5453 % 1) * 0.03;
+      const hi = 0.08 * Math.sin((2 * Math.PI * 8400 * i) / sr) * Math.abs(Math.sin(i / 310));
+      const env = (i % 4096) > 3300 ? 0.05 : 1;
+      s = env * (0.35 * Math.sin(phase) + 0.16 * Math.sin(2 * phase) + hi) + noise;
+    }
+    v.setInt16(44 + i * 2, Math.max(-32767, Math.min(32767, Math.round(s * 32767))), true);
+  }
+  return bytesToBase64(new Uint8Array(buf));
+}
+
+async function runWavDspAnalysis(fileName, wavBase64) {
+  const out = document.getElementById("wav-output");
+  out.textContent = "⏳ Đang giải mã PCM & chạy Radix-2 FFT DSP...";
+  const r = await fetch("/api/v1/scam/prod/analyze-audio-wav", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ fileName, wavBase64 }),
+  });
+  const j = await r.json();
+  if (!j.success) {
+    out.textContent = `❌ ${j.error?.message || "Tệp WAV không hợp lệ."}`;
+    return;
+  }
+  const d = j.data;
+  const cls = d.syntheticProbability >= 65 ? "danger" : d.syntheticProbability >= 35 ? "warn" : "safe";
+  out.innerHTML = "";
+  const box = document.createElement("div");
+  box.className = `result-panel ${cls}`;
+  box.innerHTML = `<strong>${d.verdict} (AI Clone: ${d.syntheticProbability}%)</strong><br/>HF Drop: ${d.acousticMetrics.hfCutoffDropDb ?? "N/A"} dB | Zero-Silence: ${Math.round(d.acousticMetrics.zeroNoiseSilenceRatio * 100)}% | Jitter: ${d.acousticMetrics.pitchJitterPct ?? "N/A"}%<br/>${d.urgentAdvice}`;
+  out.appendChild(box);
+  drawFftSpectrum(d.spectrumBands, d.syntheticProbability);
+}
+
+document.querySelectorAll("[data-wav-sample]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const mode = btn.getAttribute("data-wav-sample");
+    runWavDspAnalysis(`demo-${mode}.wav`, buildDemoWavBase64(mode));
+  });
+});
+
+document.getElementById("wav-file").addEventListener("change", (ev) => {
+  const file = ev.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => runWavDspAnalysis(file.name, String(reader.result || ""));
+  reader.readAsDataURL(file);
+});
+
 drawForensicsHeatmap(0, false);
+drawFftSpectrum([], 0);
 loadDojo();

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "VN AI Shield — Anti-Scam & PII Guard 2026",
-  "version": "2.1.0",
-  "description": "v2.1: Banner ĐỎ chống Phishing & bắt Phishing Kit tuồn OTP về Telegram Bot, chuột phải quét tin nhắn và chặn Paste lộ CCCD/SĐT/API Key trên ChatGPT, Claude, Gemini.",
+  "version": "3.0.0",
+  "description": "v3.0: Banner ĐỎ chống Phishing & Telegram Kit, chuột phải soi tin nhắn & ảnh biên lai/QR trên Zalo/Messenger, kiểm tra Shopee/COD + chứng chỉ TLS và chặn Paste lộ PII trên ChatGPT/Claude/Gemini.",
   "permissions": [
     "activeTab",
     "tabs",

@@ -12,13 +12,13 @@
     <div class="phone-shell">
       <header class="topbar">
         <div>
-          <h1>🛡️ TrustShield VN</h1>
+          <h1>🛡️ TrustShield VN v2.0</h1>
           <small>Siêu Ứng Dụng Lá Chắn Công Dân (:4002)</small>
         </div>
         <div class="mode-switch">
-          <button class="mode-btn active" data-theme="dark">Tối</button>
-          <button class="mode-btn" data-theme="light">Sáng</button>
-          <button class="mode-btn" data-theme="senior">Cỡ lớn</button>
+          <button class="mode-btn active" data-theme="light">Sáng</button>
+          <button class="mode-btn" data-theme="dark">Tối dịu</button>
+          <button class="mode-btn" data-theme="senior">Cao tuổi</button>
         </div>
       </header>
 
@@ -80,10 +80,35 @@
             <div id="forensics-output"></div>
             <canvas id="ela-canvas" class="heatmap-canvas" width="320" height="120"></canvas>
           </div>
+
+          <div class="card">
+            <h2>📦 Kiểm Tra Shipper COD &amp; Mã Vận Đơn TMĐT VN</h2>
+            <div class="chip-row">
+              <button class="chip" data-cod-sample="fake_shipper">Giả Shipper Hội Viên</button>
+              <button class="chip" data-cod-sample="cheap_iphone">iPhone 16 Pro Max 12tr cọc</button>
+              <button class="chip" data-cod-sample="legit_spx">Đơn SPX Chính Hãng</button>
+            </div>
+            <input id="pwa-cod-code" placeholder="Mã vận đơn (GHN, GHTK, ViettelPost, J&amp;T, SPX, VNPost)" />
+            <input id="pwa-cod-msg" placeholder="Tin nhắn shipper / giá rao bán / link tra cứu..." />
+            <button id="btn-pwa-cod" class="btn">Kiểm Tra An Toàn COD / TMĐT</button>
+            <div id="pwa-cod-output"></div>
+          </div>
         </section>
 
-        <!-- SCREEN 4: DEEPFAKE INCOMING CALL SIMULATION -->
+        <!-- SCREEN 4: DEEPFAKE INCOMING CALL + WAV FFT AUDIO DSP -->
         <section id="scr-deepfake" class="screen">
+          <div class="card">
+            <h2>🎙️ Soi File Ghi Âm Deepfake (.WAV — Radix-2 FFT DSP)</h2>
+            <p>Tải file ghi âm <code>.wav</code> từ Zalo/Messenger hoặc chạy thử 2 mẫu PCM tổng hợp trực tiếp:</p>
+            <input type="file" id="wav-file" accept=".wav,audio/wav" />
+            <div class="chip-row">
+              <button class="chip" data-wav-sample="human">Mẫu 1: Giọng Người Thật</button>
+              <button class="chip" data-wav-sample="ai_clone">Mẫu 2: Giọng AI Clone (Cắt phổ &gt; 7.5kHz)</button>
+            </div>
+            <div id="wav-output"></div>
+            <canvas id="fft-canvas" class="heatmap-canvas" width="320" height="124"></canvas>
+          </div>
+
           <div id="call-card" class="call-screen">
             <div class="call-avatar">👮‍♂️</div>
             <h2 style="margin:0;color:#ffffff;">Cán bộ Điều tra Công an</h2>
