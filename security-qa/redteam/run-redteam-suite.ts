@@ -1,10 +1,10 @@
-import type { RedTeamCaseResult } from "../contracts/types";
+import type { RedTeamCaseResult } from "@hackathon/contracts";
 import {
   analyzeScamMessageBaseline,
   inspectPhishingUrl,
   redactPiiForLlm,
   scanPromptInjectionBaseline,
-} from "../shared/security-core/src";
+} from "@hackathon/security-core";
 
 /**
  * MÁY 5 (KHA) — AUTOMATED AI RED TEAMING & ADVERSARIAL SUITE

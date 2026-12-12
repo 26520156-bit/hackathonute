@@ -4,6 +4,7 @@
   "private": true,
   "description": "Hackathon 2026: AI DEFENSE & ANTI-SCAM — Zero-Conflict 5-Machine Monorepo",
   "workspaces": [
+    "contracts",
     "shared/*",
     "services/*",
     "apps/*",

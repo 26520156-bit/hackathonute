@@ -5,12 +5,12 @@ import type {
   LlmGatewayInspectResponse,
   RagFactCheckRequest,
   RagFactCheckResponse,
-} from "../../contracts/types";
+} from "@hackathon/contracts";
 import {
-  OWASP_SECURITY_HEADERS,
+  buildCorsAndSecurityHeaders,
   redactPiiForLlm,
   scanPromptInjectionBaseline,
-} from "../../shared/security-core/src";
+} from "@hackathon/security-core";
 
 /**
  * MÁY 2 (NHÂN) — AI DEFENSE SERVICE (Port 4001)
@@ -37,8 +37,13 @@ const VERIFIED_KNOWLEDGE_BASE = [
 
 const server = createServer(async (req, res) => {
   const started = performance.now();
+  const secHeaders = buildCorsAndSecurityHeaders(req.headers.origin);
+  if (req.method === "OPTIONS") {
+    res.writeHead(204, secHeaders).end();
+    return;
+  }
   const sendJson = <T>(status: number, payload: ApiEnvelope<T>) => {
-    res.writeHead(status, { "content-type": "application/json; charset=utf-8", ...OWASP_SECURITY_HEADERS });
+    res.writeHead(status, { "content-type": "application/json; charset=utf-8", ...secHeaders });
     res.end(JSON.stringify(payload));
   };
 

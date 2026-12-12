@@ -99,3 +99,25 @@ export const OWASP_SECURITY_HEADERS: Readonly<Record<string, string>> = {
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Cache-Control": "no-store",
 };
+
+/**
+ * Tạo bộ HTTP Headers chuẩn OWASP kèm CORS an toàn cho gọi chéo giữa Web Dashboard (:3000)
+ * và các Microservices AI Defense (:4001) / Anti-Scam (:4002).
+ */
+export function buildCorsAndSecurityHeaders(requestOrigin?: string | null): Record<string, string> {
+  const allowedOrigins = (process.env.CORS_ALLOWED_ORIGINS ?? "http://localhost:3000,http://127.0.0.1:3000")
+    .split(",")
+    .map((o) => o.trim());
+  const origin =
+    requestOrigin && (allowedOrigins.includes(requestOrigin) || allowedOrigins.includes("*"))
+      ? requestOrigin
+      : allowedOrigins[0] ?? "http://localhost:3000";
+
+  return {
+    ...OWASP_SECURITY_HEADERS,
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Hub-Token, X-Turnstile-Token",
+    Vary: "Origin",
+  };
+}

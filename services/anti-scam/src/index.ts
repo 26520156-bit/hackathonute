@@ -7,13 +7,13 @@ import type {
   ReceiptForensicsResponse,
   ScamMessageAnalyzeRequest,
   ScamMessageAnalyzeResponse,
-} from "../../contracts/types";
+} from "@hackathon/contracts";
 import {
-  OWASP_SECURITY_HEADERS,
   analyzeScamMessageBaseline,
+  buildCorsAndSecurityHeaders,
   inspectPhishingUrl,
   scanReceiptMetadataForensics,
-} from "../../shared/security-core/src";
+} from "@hackathon/security-core";
 
 /**
  * MÁY 3 (QUÂN) — ANTI-SCAM SERVICE (Port 4002)
@@ -26,8 +26,13 @@ const PORT = Number(process.env.ANTI_SCAM_PORT || 4002);
 
 const server = createServer(async (req, res) => {
   const started = performance.now();
+  const secHeaders = buildCorsAndSecurityHeaders(req.headers.origin);
+  if (req.method === "OPTIONS") {
+    res.writeHead(204, secHeaders).end();
+    return;
+  }
   const sendJson = <T>(status: number, payload: ApiEnvelope<T>) => {
-    res.writeHead(status, { "content-type": "application/json; charset=utf-8", ...OWASP_SECURITY_HEADERS });
+    res.writeHead(status, { "content-type": "application/json; charset=utf-8", ...secHeaders });
     res.end(JSON.stringify(payload));
   };
 

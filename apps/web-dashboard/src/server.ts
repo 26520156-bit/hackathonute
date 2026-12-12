@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
-import type { BotWebhookInboundEvent, PortalPersona } from "../../contracts/types";
-import { OWASP_SECURITY_HEADERS, isScannerProbePath } from "../../shared/security-core/src";
+import type { BotWebhookInboundEvent, PortalPersona } from "@hackathon/contracts";
+import { OWASP_SECURITY_HEADERS, isScannerProbePath } from "@hackathon/security-core";
 
 /**
  * MÁY 4 (THIÊN) — WEB DASHBOARD (2 CHẾ ĐỘ: DOANH NGHIỆP & NGƯỜI DÂN) + BOT WEBHOOK (Port 3000)

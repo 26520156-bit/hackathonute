@@ -94,6 +94,20 @@ export interface RagFactCheckResponse {
   citations: RagCitation[];
 }
 
+export interface LlmOutputGuardRequest {
+  rawOutput: string;
+  canaryToken?: string;
+}
+
+export interface LlmOutputGuardResponse {
+  verdict: ActionVerdict;
+  riskLevel: RiskLevel;
+  canaryLeaked: boolean;
+  markdownExfilBlocked: boolean;
+  piiRedactedInOutput: PiiEntityMatch[];
+  safeOutputText: string;
+}
+
 // ============================================================================
 // MÁY 3 (QUÂN): ANTI-SCAM SERVICE — MESSAGE, PHISHING LINK & FAKE RECEIPT OCR
 // ============================================================================
@@ -160,6 +174,23 @@ export interface ReceiptForensicsResponse {
     recipientAccountMasked?: string | null;
   };
   forensicSignals: string[];
+}
+
+export interface VietQrInspectRequest {
+  qrPayload: string;
+}
+
+export interface VietQrInspectResponse {
+  isValidVietQr: boolean;
+  crcValid: boolean;
+  bankBin: string | null;
+  bankName: string | null;
+  accountMasked: string | null;
+  amountVnd: number | null;
+  purposeNote: string | null;
+  riskScore: number;
+  riskLevel: RiskLevel;
+  warnings: string[];
 }
 
 // ============================================================================
