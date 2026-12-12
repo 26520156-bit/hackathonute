@@ -714,6 +714,47 @@ td.mono { font-size: 0.875rem; white-space: nowrap; }
   .actions .btn-primary, .bot-form .btn-primary { width: auto; }
 }
 
+/* Hợp nhất toàn bộ 11 ứng dụng vào chung 1 khung làm việc duy nhất */
+.page-embed { max-width: none !important; }
+.embed-head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.embed-popout { flex-shrink: 0; text-decoration: none; }
+.embed-shell {
+  position: relative;
+  width: 100%;
+  height: calc(100vh - 188px);
+  min-height: 740px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.embed-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--canvas);
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+.embed-shell.is-loaded .embed-frame { opacity: 1; }
+.embed-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  color: var(--ink-2);
+  background: var(--surface);
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+.embed-shell.is-loaded .embed-loading { opacity: 0; }
+@media (max-width: 760px) {
+  .embed-shell { height: calc(100vh - 160px); min-height: 620px; border-radius: 10px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
 }

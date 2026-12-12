@@ -580,8 +580,20 @@ function resolveRouteTarget(pathname: string): {
   return { port: 3000, rewrittenPath: pathname, mountPrefix: null };
 }
 
-function rewriteHtmlForUnifiedHost(html: string, mountPrefix: string | null, originalPath: string): string {
+function rewriteHtmlForUnifiedHost(
+  html: string,
+  mountPrefix: string | null,
+  originalPath: string,
+  isEmbed: boolean,
+): string {
   let out = html;
+
+  // Trên /landing, mọi nút đều dẫn thẳng vào ĐÚNG 1 Web App hợp nhất tại /
+  if (originalPath === "/landing") {
+    out = out
+      .replace(/https?:\/\/(?:localhost|127\.0\.0\.1):4006/gi, "/#app-mcp")
+      .replace(/https?:\/\/(?:localhost|127\.0\.0\.1):4004/gi, "/#app-soc");
+  }
 
   // Chuyển mọi link http://localhost:400x thành đường dẫn hợp thể trên cùng tên miền
   for (const [pattern, replacement] of LOCALHOST_REWRITES) {
@@ -600,12 +612,31 @@ function rewriteHtmlForUnifiedHost(html: string, mountPrefix: string | null, ori
     );
   }
 
-  // Gắn nút nổi gọn gàng để chuyển nhanh giữa 11 sản phẩm (trừ trang /landing giữ nguyên độ tinh khiết Vesper)
-  if (originalPath !== "/landing" && out.includes("</body>")) {
+  // Khi nhúng liền mạch vào 1 Web App duy nhất (?embed=1): tinh gọn khoảng đệm & đồng bộ sáng/tối
+  if (isEmbed && out.includes("</head>")) {
+    const embedHead = `<style id="trustshield-embed-style">
+html,body{scroll-behavior:smooth}
+body{margin:0!important;padding-bottom:24px!important}
+</style>
+<script>
+window.addEventListener("message",function(ev){
+  if(ev.origin!==window.location.origin)return;
+  if(ev.data&&ev.data.type==="trustshield-theme"){
+    var t=ev.data.theme==="dark"?"dark":"light";
+    document.documentElement.setAttribute("data-theme",t);
+    document.body&&document.body.classList&&document.body.classList.toggle("dark",t==="dark");
+  }
+});
+</script>`;
+    out = out.replace("</head>", `${embedHead}\n</head>`);
+  }
+
+  // Chỉ hiện nút quay về trang chính nếu mở lẻ 1 app con (KHÔNG hiện trên /, /landing hoặc ?embed=1)
+  if (!isEmbed && originalPath !== "/" && originalPath !== "/landing" && out.includes("</body>")) {
     const switcher = `
-<a href="/hub" title="Mở Trung Tâm 11 Sản Phẩm TrustShield.ai" style="position:fixed;right:16px;bottom:16px;z-index:9999;display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border-radius:999px;background:#111827;color:#f9fafb;border:1px solid rgba(255,255,255,.16);font:500 13px/1 Inter,system-ui,sans-serif;text-decoration:none;box-shadow:0 8px 24px rgba(0,0,0,.18)">
+<a href="/" title="Quay về TrustShield.ai — Ứng Dụng Hợp Nhất 11-trong-1" style="position:fixed;right:16px;bottom:16px;z-index:9999;display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border-radius:999px;background:#111827;color:#f9fafb;border:1px solid rgba(255,255,255,.16);font:500 13px/1 Inter,system-ui,sans-serif;text-decoration:none;box-shadow:0 8px 24px rgba(0,0,0,.18)">
   <span style="width:7px;height:7px;border-radius:999px;background:#10b981;display:inline-block"></span>
-  <span>Hub 11 Dịch Vụ</span>
+  <span>Về Ứng Dụng Tổng</span>
 </a>`;
     out = out.replace("</body>", `${switcher}\n</body>`);
   }
@@ -798,9 +829,26 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     delete outHeaders["transfer-encoding"];
 
     const ct = String(outHeaders["content-type"] ?? "").toLowerCase();
+    const isEmbed = parsedUrl.searchParams.get("embed") === "1";
     let finalBody = captured.body;
     if (ct.includes("text/html")) {
-      const rewrittenHtml = rewriteHtmlForUnifiedHost(captured.body.toString("utf8"), mountPrefix, pathname);
+      // Cho phép nhúng SAMEORIGIN an toàn trong chính 1 web app hợp nhất (vẫn chặn clickjacking từ domain ngoài 100%)
+      if (port !== 3000 || isEmbed) {
+        for (const k of Object.keys(outHeaders)) {
+          const lk = k.toLowerCase();
+          if (lk === "x-frame-options") {
+            outHeaders[k] = "SAMEORIGIN";
+          } else if (lk === "content-security-policy" && typeof outHeaders[k] === "string") {
+            outHeaders[k] = (outHeaders[k] as string).replace(/frame-ancestors\s+'none'/gi, "frame-ancestors 'self'");
+          }
+        }
+      }
+      const rewrittenHtml = rewriteHtmlForUnifiedHost(
+        captured.body.toString("utf8"),
+        mountPrefix,
+        pathname,
+        isEmbed,
+      );
       finalBody = Buffer.from(rewrittenHtml, "utf8");
     }
 

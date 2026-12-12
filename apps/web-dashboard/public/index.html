@@ -45,6 +45,8 @@
     <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l1.9 6.1L20 12l-6.1 2.9L12 21l-1.9-6.1L4 12l6.1-2.9z"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M10 14L20 4M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/></symbol>
   </svg>
 
   <a class="skip-link" href="#workspace" data-i18n="common.skip">Tới nội dung chính</a>
@@ -94,8 +96,8 @@
           <button id="btnTogglePitchTour" type="button" class="menu-item"><span data-i18n="menu.pitch">Trình diễn 5 phút</span><kbd>Alt 1-6</kbd></button>
           <button id="btnOpenWarRoom" type="button" class="menu-item"><span data-i18n="menu.warroom">Màn hình War-Room</span><kbd>Alt W</kbd></button>
           <button id="btnOpenBotFromBar" type="button" class="menu-item"><span data-i18n="menu.bot">Chat thử với bot Zalo, Telegram</span></button>
-          <a href="http://localhost:4002/mobile" target="_blank" rel="noopener noreferrer" class="menu-item"><span data-i18n="menu.mobile">Ứng dụng điện thoại</span></a>
-          <a href="http://localhost:4002/sdk/demo-bank" target="_blank" rel="noopener noreferrer" class="menu-item"><span data-i18n="menu.sdk">Ngân hàng mẫu gắn SDK</span></a>
+          <button type="button" class="menu-item" data-open-tool="app-mobile"><span data-i18n="menu.mobile">Ứng dụng điện thoại</span></button>
+          <button type="button" class="menu-item" data-open-tool="app-sdk"><span data-i18n="menu.sdk">Ngân hàng mẫu gắn SDK</span></button>
           <hr />
           <button id="btnToggleSeniorMode" type="button" class="menu-item" aria-pressed="false"><span data-i18n="menu.senior">Chế độ người cao tuổi</span><span class="menu-state"></span></button>
           <button id="btnToggleSpeaker" type="button" class="menu-item" aria-pressed="true"><span data-i18n="menu.speaker">Đọc to cảnh báo</span><span class="menu-state"></span></button>
@@ -131,6 +133,12 @@
         <button type="button" class="nav-item" data-open-page="giam-ho"><svg class="icon"><use href="#i-shield" /></svg><span data-i18n="page.giam-ho">Người giám hộ và XAI</span></button>
         <button type="button" class="nav-item" data-open-page="do-thi"><svg class="icon"><use href="#i-graph" /></svg><span data-i18n="page.do-thi">Đồ thị và mật mã</span></button>
         <button type="button" class="nav-item" data-open-page="ho-so"><svg class="icon"><use href="#i-file" /></svg><span data-i18n="page.ho-so">Tra cứu và hồ sơ A05</span></button>
+        <p class="nav-group">Hệ sinh thái &amp; Hộ kinh doanh</p>
+        <button type="button" class="nav-item" data-open-page="pos-shield"><svg class="icon"><use href="#i-receipt" /></svg><span>POS Chống Bill Giả &amp; Loa IPN</span></button>
+        <button type="button" class="nav-item" data-open-page="hoc-vien"><svg class="icon"><use href="#i-book" /></svg><span>Học Viện 60 Kịch Bản</span></button>
+        <button type="button" class="nav-item" data-open-page="phap-ly-vn"><svg class="icon"><use href="#i-file" /></svg><span>Pháp Lý VN &amp; Đơn A05</span></button>
+        <button type="button" class="nav-item" data-open-page="bot-da-kenh"><svg class="icon"><use href="#i-message" /></svg><span>Bot Telegram, Zalo &amp; BTS</span></button>
+        <button type="button" class="nav-item" data-open-page="di-dong-sdk"><svg class="icon"><use href="#i-phone" /></svg><span>Mobile PWA &amp; Bank SDK</span></button>
       </nav>
 
       <nav class="nav" data-persona="ENTERPRISE_SOC" aria-label="Công cụ cho doanh nghiệp">
@@ -146,6 +154,12 @@
         <button type="button" class="nav-item" data-open-page="giam-sat"><svg class="icon"><use href="#i-activity" /></svg><span data-i18n="page.giam-sat">Bản đồ và luồng sự kiện</span></button>
         <button type="button" class="nav-item soc-tab" data-soc-tab="redteam" data-open-page="red-team"><svg class="icon"><use href="#i-crosshair" /></svg><span data-i18n="page.red-team">Đấu trường red-team</span></button>
         <button type="button" class="nav-item" data-open-page="nhat-ky"><svg class="icon"><use href="#i-jar" /></svg><span data-i18n="page.nhat-ky">Honeypot và nhật ký</span></button>
+        <p class="nav-group">Hạ tầng mở rộng &amp; Vệ tinh</p>
+        <button type="button" class="nav-item" data-open-page="ban-do-sandbox"><svg class="icon"><use href="#i-globe" /></svg><span>Bản Đồ ESA 10m &amp; Sandbox</span></button>
+        <button type="button" class="nav-item" data-open-page="soc-ops"><svg class="icon"><use href="#i-shield" /></svg><span>SOC Ops &amp; SIEM / KMS</span></button>
+        <button type="button" class="nav-item" data-open-page="mcp-gateway"><svg class="icon"><use href="#i-bot" /></svg><span>MCP Security Gateway</span></button>
+        <button type="button" class="nav-item" data-open-page="taxii-exchange"><svg class="icon"><use href="#i-graph" /></svg><span>Sàn Tình Báo TAXII 2.1</span></button>
+        <button type="button" class="nav-item" data-open-page="cong-api"><svg class="icon"><use href="#i-code" /></svg><span>Cổng OpenAPI (AI &amp; Scam)</span></button>
       </nav>
 
       <button id="botFab" type="button" class="nav-item nav-foot"><svg class="icon"><use href="#i-message" /></svg><span data-i18n="menu.bot">Chat thử với bot Zalo, Telegram</span></button>
@@ -675,6 +689,95 @@
         <div class="tech-body"><p class="mono">POST :4002/api/v1/scam/intel/evidence-dossier</p><p>Che thông tin cá nhân theo Nghị định 13/2023/NĐ-CP và niêm phong nội dung bằng SHA-256. Đây là bản nháp giúp bạn chuẩn bị, hệ thống không tự gửi cho công an.</p><pre class="tech-json"></pre></div></details>
     </section>
       </section>
+
+      <section class="page page-embed" data-page="pos-shield" data-persona="CITIZEN_SHIELD" aria-labelledby="h-pos-shield">
+        <header class="page-head embed-head-row">
+          <div>
+            <h1 id="h-pos-shield" tabindex="-1">VietShield POS — Chống Bill Giả &amp; Loa Báo Tiền IPN</h1>
+            <p class="lead">Tạo VietQR khóa đơn, đối soát biến động số dư SePay/Casso, chống dán đè mica QR và nhúng widget cho hộ kinh doanh.</p>
+          </div>
+          <a href="/pos/" target="_blank" rel="noopener noreferrer" class="quiet-btn embed-popout"><svg class="icon icon-s"><use href="#i-external" /></svg><span>Mở rộng</span></a>
+        </header>
+        <div class="quick-slot"></div>
+        <section class="tool" data-tool="app-pos">
+          <div class="embed-shell" data-embed-src="/pos/?embed=1" data-embed-title="VietShield POS Shield">
+            <div class="embed-loading">Đang mở VietShield POS Shield...</div>
+          </div>
+        </section>
+      </section>
+
+      <section class="page page-embed" data-page="hoc-vien" data-persona="CITIZEN_SHIELD" aria-labelledby="h-hoc-vien">
+        <header class="page-head embed-head-row">
+          <div>
+            <h1 id="h-hoc-vien" tabindex="-1">TrustShield Academy — 60 Kịch Bản &amp; Chứng Chỉ Ed25519</h1>
+            <p class="lead">Phòng diễn tập chống lừa đảo tương tác 4 lộ trình, chế độ người cao tuổi đọc tiếng Việt và cấp chứng chỉ ký số Ed25519.</p>
+          </div>
+          <a href="/academy/" target="_blank" rel="noopener noreferrer" class="quiet-btn embed-popout"><svg class="icon icon-s"><use href="#i-external" /></svg><span>Mở rộng</span></a>
+        </header>
+        <div class="quick-slot"></div>
+        <section class="tool" data-tool="app-academy">
+          <div class="embed-shell" data-embed-src="/academy/?embed=1" data-embed-title="TrustShield Security Academy">
+            <div class="embed-loading">Đang mở Học Viện 60 Kịch Bản...</div>
+          </div>
+        </section>
+      </section>
+
+      <section class="page page-embed" data-page="phap-ly-vn" data-persona="CITIZEN_SHIELD" aria-labelledby="h-phap-ly-vn">
+        <header class="page-head embed-head-row">
+          <div>
+            <h1 id="h-phap-ly-vn" tabindex="-1">Pháp Lý Việt Nam (144 Điều Luật) &amp; Soạn Đơn Tố Giác A05</h1>
+            <p class="lead">Kiểm định tuân thủ pháp luật theo vn-law-check, bắt AI dẫn luật ảo và tạo bộ Đơn Tố Giác BLTTHS ký số Ed25519.</p>
+          </div>
+          <a href="/legal/" target="_blank" rel="noopener noreferrer" class="quiet-btn embed-popout"><svg class="icon icon-s"><use href="#i-external" /></svg><span>Mở rộng</span></a>
+        </header>
+        <div class="quick-slot"></div>
+        <section class="tool" data-tool="app-legal">
+          <div class="embed-shell" data-embed-src="/legal/?embed=1" data-embed-title="VN Legal Compliance Engine">
+            <div class="embed-loading">Đang mở Cổng Pháp Lý Việt Nam...</div>
+          </div>
+        </section>
+      </section>
+
+      <section class="page page-embed" data-page="bot-da-kenh" data-persona="CITIZEN_SHIELD" aria-labelledby="h-bot-da-kenh">
+        <header class="page-head embed-head-row">
+          <div>
+            <h1 id="h-bot-da-kenh" tabindex="-1">Bot Đa Kênh Telegram, Zalo, Messenger &amp; Chặn SMS BTS Giả</h1>
+            <p class="lead">Cổng kết nối Bot thực chiến, kiểm tra tin nhắn Brandname BTS giả mạo và Vòng Tay Gia Đình đồng bộ 2 điện thoại.</p>
+          </div>
+          <a href="/bot/" target="_blank" rel="noopener noreferrer" class="quiet-btn embed-popout"><svg class="icon icon-s"><use href="#i-external" /></svg><span>Mở rộng</span></a>
+        </header>
+        <div class="quick-slot"></div>
+        <section class="tool" data-tool="app-bot">
+          <div class="embed-shell" data-embed-src="/bot/?embed=1" data-embed-title="Multi-Channel Bot Gateway">
+            <div class="embed-loading">Đang mở Cổng Bot Đa Kênh...</div>
+          </div>
+        </section>
+      </section>
+
+      <section class="page page-embed" data-page="di-dong-sdk" data-persona="CITIZEN_SHIELD" aria-labelledby="h-di-dong-sdk">
+        <header class="page-head embed-head-row">
+          <div>
+            <h1 id="h-di-dong-sdk" tabindex="-1">Ứng Dụng Di Động PWA &amp; Ngân Hàng Mẫu Gắn SDK</h1>
+            <p class="lead">Trải nghiệm trực tiếp Siêu ứng dụng Mobile PWA (SOS 15 ngân hàng, FFT giọng nói) và App Ngân hàng nhúng SDK chống lừa đảo.</p>
+          </div>
+          <a href="/mobile" target="_blank" rel="noopener noreferrer" class="quiet-btn embed-popout"><svg class="icon icon-s"><use href="#i-external" /></svg><span>Mở rộng</span></a>
+        </header>
+        <div class="tool-tabs" role="tablist" aria-label="Ứng dụng di động và SDK">
+          <button type="button" role="tab" class="tool-tab" data-open-tool="app-mobile"><span>Mobile Super-App PWA</span></button>
+          <button type="button" role="tab" class="tool-tab" data-open-tool="app-sdk"><span>Ngân Hàng Mẫu Gắn SDK</span></button>
+        </div>
+        <div class="quick-slot"></div>
+        <section class="tool" data-tool="app-mobile">
+          <div class="embed-shell" data-embed-src="/mobile?embed=1" data-embed-title="Anti-Scam Mobile PWA">
+            <div class="embed-loading">Đang mở Mobile Super-App PWA...</div>
+          </div>
+        </section>
+        <section class="tool" data-tool="app-sdk">
+          <div class="embed-shell" data-embed-src="/sdk/demo-bank?embed=1" data-embed-title="Banking SDK Demo">
+            <div class="embed-loading">Đang mở Ngân Hàng Mẫu Gắn SDK...</div>
+          </div>
+        </section>
+      </section>
       </div>
 
       <div id="viewEnterprise" class="view" data-persona="ENTERPRISE_SOC">
@@ -1018,6 +1121,95 @@
       </div>
     </section>
       </section>
+
+      <section class="page page-embed" data-page="ban-do-sandbox" data-persona="ENTERPRISE_SOC" aria-labelledby="h-ban-do-sandbox">
+        <header class="page-head embed-head-row">
+          <div>
+            <h1 id="h-ban-do-sandbox" tabindex="-1">Bản Đồ Vệ Tinh ESA WorldCover 10m &amp; Enterprise Sandbox</h1>
+            <p class="lead">Phân tích Impossible Travel, điểm nóng Fake BTS, Hàng rào địa lý POS, Chủ quyền dữ liệu AI NĐ 13 và mô phỏng Ngân hàng / Copilot sống.</p>
+          </div>
+          <a href="/sandbox/" target="_blank" rel="noopener noreferrer" class="quiet-btn embed-popout"><svg class="icon icon-s"><use href="#i-external" /></svg><span>Mở rộng</span></a>
+        </header>
+        <div class="quick-slot"></div>
+        <section class="tool" data-tool="app-sandbox">
+          <div class="embed-shell" data-embed-src="/sandbox/?embed=1" data-embed-title="Enterprise Sandbox & ESA WorldCover Map">
+            <div class="embed-loading">Đang mở Bản Đồ Vệ Tinh ESA &amp; Sandbox...</div>
+          </div>
+        </section>
+      </section>
+
+      <section class="page page-embed" data-page="soc-ops" data-persona="ENTERPRISE_SOC" aria-labelledby="h-soc-ops">
+        <header class="page-head embed-head-row">
+          <div>
+            <h1 id="h-soc-ops" tabindex="-1">Trung Tâm Điều Hành SOC Ops, SIEM CEP &amp; Envelope KMS</h1>
+            <p class="lead">Quản trị vụ việc SOC, 8 Playbook SOAR chuẩn NIST SP 800-61r3, truy vấn SIEM Lucene, KMS AES-256-GCM và hồ sơ tuân thủ.</p>
+          </div>
+          <a href="/soc/" target="_blank" rel="noopener noreferrer" class="quiet-btn embed-popout"><svg class="icon icon-s"><use href="#i-external" /></svg><span>Mở rộng</span></a>
+        </header>
+        <div class="quick-slot"></div>
+        <section class="tool" data-tool="app-soc">
+          <div class="embed-shell" data-embed-src="/soc/?embed=1" data-embed-title="Defensive SOC Ops & SIEM">
+            <div class="embed-loading">Đang mở Trung Tâm SOC Ops...</div>
+          </div>
+        </section>
+      </section>
+
+      <section class="page page-embed" data-page="mcp-gateway" data-persona="ENTERPRISE_SOC" aria-labelledby="h-mcp-gateway">
+        <header class="page-head embed-head-row">
+          <div>
+            <h1 id="h-mcp-gateway" tabindex="-1">MCP Security Gateway — Tường Lửa JSON-RPC / STDIO</h1>
+            <p class="lead">Ghim chữ ký SHA-256 chống MCP Tool Poisoning, phát hiện Rug-Pull, kiểm soát OWASP LLM06 và phê duyệt HITL cho AI Agent.</p>
+          </div>
+          <a href="/mcp-ui/" target="_blank" rel="noopener noreferrer" class="quiet-btn embed-popout"><svg class="icon icon-s"><use href="#i-external" /></svg><span>Mở rộng</span></a>
+        </header>
+        <div class="quick-slot"></div>
+        <section class="tool" data-tool="app-mcp">
+          <div class="embed-shell" data-embed-src="/mcp-ui/?embed=1" data-embed-title="MCP Security Gateway">
+            <div class="embed-loading">Đang mở MCP Security Gateway...</div>
+          </div>
+        </section>
+      </section>
+
+      <section class="page page-embed" data-page="taxii-exchange" data-persona="ENTERPRISE_SOC" aria-labelledby="h-taxii-exchange">
+        <header class="page-head embed-head-row">
+          <div>
+            <h1 id="h-taxii-exchange" tabindex="-1">Sàn Tình Báo Liên Ngân Hàng OASIS TAXII 2.1 / STIX 2.1</h1>
+            <p class="lead">Đồng thuận Byzantine Quorum chống đầu độc dữ liệu, bán rã 30 ngày, xuất feed 5 định dạng và bảo vệ quyền riêng tư NĐ 13.</p>
+          </div>
+          <a href="/taxii-ui/" target="_blank" rel="noopener noreferrer" class="quiet-btn embed-popout"><svg class="icon icon-s"><use href="#i-external" /></svg><span>Mở rộng</span></a>
+        </header>
+        <div class="quick-slot"></div>
+        <section class="tool" data-tool="app-taxii">
+          <div class="embed-shell" data-embed-src="/taxii-ui/?embed=1" data-embed-title="National TAXII 2.1 Exchange">
+            <div class="embed-loading">Đang mở Sàn Tình Báo TAXII 2.1...</div>
+          </div>
+        </section>
+      </section>
+
+      <section class="page page-embed" data-page="cong-api" data-persona="ENTERPRISE_SOC" aria-labelledby="h-cong-api">
+        <header class="page-head embed-head-row">
+          <div>
+            <h1 id="h-cong-api" tabindex="-1">Cổng Tài Liệu &amp; Thử Nghiệm OpenAPI 3.1</h1>
+            <p class="lead">Trực tiếp kiểm thử toàn bộ endpoint của AI Defense Gateway và Anti-Scam Engine theo chuẩn OpenAPI 3.1.</p>
+          </div>
+          <a href="/ai-defense/docs" target="_blank" rel="noopener noreferrer" class="quiet-btn embed-popout"><svg class="icon icon-s"><use href="#i-external" /></svg><span>Mở rộng</span></a>
+        </header>
+        <div class="tool-tabs" role="tablist" aria-label="Tài liệu OpenAPI">
+          <button type="button" role="tab" class="tool-tab" data-open-tool="app-aidocs"><span>AI Defense OpenAPI</span></button>
+          <button type="button" role="tab" class="tool-tab" data-open-tool="app-scamdocs"><span>Anti-Scam OpenAPI</span></button>
+        </div>
+        <div class="quick-slot"></div>
+        <section class="tool" data-tool="app-aidocs">
+          <div class="embed-shell" data-embed-src="/ai-defense/docs?embed=1" data-embed-title="AI Defense OpenAPI Explorer">
+            <div class="embed-loading">Đang mở AI Defense OpenAPI Explorer...</div>
+          </div>
+        </section>
+        <section class="tool" data-tool="app-scamdocs">
+          <div class="embed-shell" data-embed-src="/anti-scam/docs?embed=1" data-embed-title="Anti-Scam OpenAPI Explorer">
+            <div class="embed-loading">Đang mở Anti-Scam OpenAPI Explorer...</div>
+          </div>
+        </section>
+      </section>
       </div>
     </main>
   </div>
@@ -1093,5 +1285,6 @@
   <script src="/omega-citizen-ui.js"></script>
   <script src="/i18n-engine.js"></script>
   <script src="/motion-polish.js"></script>
+  <script src="/unified-apps.js"></script>
 </body>
 </html>
