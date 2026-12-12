@@ -383,7 +383,7 @@ body[data-persona="CITIZEN_SHIELD"] #viewCitizen, body[data-persona="ENTERPRISE_
 .page-head h1 { font-size: 1.625rem; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; }
 .lead, .empty, .verdict-reason, .advice { text-wrap: pretty; }
 .lead { max-width: 72ch; margin-top: 6px; color: var(--ink-2); }
-.page-hint { max-width: 72ch; margin-top: 8px; color: var(--ink-2); font-size: 0.9375rem; }
+.page-hint { max-width: 72ch; margin: 8px 0; color: var(--ink-2); font-size: 0.9375rem; }
 .page-hint > summary { width: fit-content; padding: 4px 0; color: var(--accent); cursor: pointer; }
 .page-hint[open] { padding-bottom: 4px; }
 .guide-mini { margin: 6px 0 0; padding-left: 22px; list-style: decimal; }

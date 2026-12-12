@@ -270,7 +270,7 @@
     if (!feature) continue;
     const summary = el("summary", "", "Khi nào dùng mục này");
     const hint = el("details", "page-hint", summary, el("p", "", feature.when), stepList(page.dataset.page));
-    page.querySelector(".page-head").append(hint);
+    page.querySelector(".page-head").after(hint);
   }
 
   // ------------------------------------------------------------------ Hộp thoại hướng dẫn

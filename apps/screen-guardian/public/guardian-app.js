@@ -268,6 +268,9 @@
       return null;
     }
     renderScreenAnalysis(r.json);
+    if (payload.frameBase64 && !r.json.aiVision?.used) {
+      $("screenVerdictSub").textContent = `Chưa dùng khóa AI nên chỉ xem được bố cục, không đọc được chữ trong hình. ${$("screenVerdictSub").textContent}`;
+    }
     return r.json;
   }
 
@@ -516,8 +519,8 @@
             frameBase64: snap.frameBase64,
             mimeType: "image/jpeg",
             fileName: "live-screen.jpg",
-            pageUrl: $("demoFormUrl").value,
-            pageTitle: document.title,
+            // Trang web không biết địa chỉ của cửa sổ đang quay, nên không được ghép địa chỉ mẫu vào khung hình thật.
+            pageTitle: "Khung hình trực tiếp",
             clientMetrics: snap.cvMetrics,
           });
         });
@@ -567,7 +570,6 @@
           frameBase64: snap.frameBase64,
           mimeType: snap.mimeType,
           fileName: snap.fileName,
-          pageUrl: $("demoFormUrl").value,
           pageTitle: "Ảnh chụp màn hình di động (Mobile Screen Guardian)",
           visibleText: "Ảnh chụp màn hình di động",
           clientMetrics: snap.cvMetrics,
@@ -618,7 +620,6 @@
         frameBase64: snap.frameBase64,
         mimeType: "image/jpeg",
         fileName: "manual-frame.jpg",
-        pageUrl: $("demoFormUrl").value,
         pageTitle: "Quét khung hình thủ công",
         visibleText: "Kiểm tra khung hình hiện tại",
         clientMetrics: snap.cvMetrics,
