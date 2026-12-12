@@ -8,6 +8,7 @@
     "start": "tsx src/index.ts",
     "test": "tsx src/self-test.ts",
     "benchmark": "tsx src/enterprise-suite/defense-benchmark.ts",
-    "scan": "tsx cli/aid-scan.ts"
+    "scan": "tsx cli/aid-scan.ts",
+    "marathon": "tsx omega-enterprise/omega-defense-marathon.ts"
   }
 }

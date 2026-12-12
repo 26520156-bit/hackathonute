@@ -28,6 +28,9 @@ export interface SocAlertEvent {
     | "MULTI_AGENT_FIREWALL"
     | "AI_CODE_GUARD"
     | "PII_VAULT"
+    | "OMEGA_ML_CLASSIFIER"
+    | "MODEL_SUPPLY_CHAIN"
+    | "SIMHASH_ADAPTIVE_WAF"
     | "EDGE_RATE_LIMIT";
   verdict: string;
   riskLevel: RiskLevel;
@@ -69,6 +72,9 @@ export interface SocMetricsSnapshot {
     agentHandoff: number;
     generatedCodeGuard: number;
     piiVaultOps: number;
+    omegaMlClassify: number;
+    modelSupplyChainScan: number;
+    simHashCluster: number;
   };
   sessions: {
     activeSessions: number;
@@ -113,6 +119,9 @@ const attackBreakdown: Record<string, number> = {
   RAG_CORPUS_TAMPERING: 0,
   MULTI_AGENT_WORM_OR_ESCALATION: 0,
   AI_CODE_SLOPSQUAT_OR_CWE: 0,
+  ML_NOVEL_INJECTION: 0,
+  MODEL_SUPPLY_CHAIN_LLM03: 0,
+  SIMHASH_VIRTUAL_PATCH: 0,
 };
 
 const piiByKind: Record<PiiKind, number> = {
@@ -142,6 +151,9 @@ const endpointCounts = {
   agentHandoff: 0,
   generatedCodeGuard: 0,
   piiVaultOps: 0,
+  omegaMlClassify: 0,
+  modelSupplyChainScan: 0,
+  simHashCluster: 0,
 };
 
 const latencySamples: number[] = [];
@@ -186,7 +198,10 @@ export function recordTelemetry(params: {
     | "HONEYPOT_DECEPTION"
     | "RAG_CORPUS_TAMPERING"
     | "MULTI_AGENT_WORM_OR_ESCALATION"
-    | "AI_CODE_SLOPSQUAT_OR_CWE";
+    | "AI_CODE_SLOPSQUAT_OR_CWE"
+    | "ML_NOVEL_INJECTION"
+    | "MODEL_SUPPLY_CHAIN_LLM03"
+    | "SIMHASH_VIRTUAL_PATCH";
   extraAttackTags?: string[];
   piiEntities?: readonly PiiEntityMatch[];
   latencyMs: number;
