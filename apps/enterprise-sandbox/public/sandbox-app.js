@@ -406,13 +406,13 @@
     }
   }
 
-  async function runStoryboard() {
+  async function runStoryboardEndpoint(endpoint, label) {
     const fill = $("storyboardProgressFill");
     const list = $("storyboardStageList");
     fill.style.width = "12%";
-    list.innerHTML = `<div class="empty-box">Đang đẩy gói tin sự cố xuyên suốt 5 cổng (:4005 → :4001 → :4002 → :4003 → :4004)…</div>`;
+    list.innerHTML = `<div class="empty-box">Đang chạy ${esc(label)}…</div>`;
 
-    const res = await postJson("/api/sandbox/ecosystem/run-storyboard", {});
+    const res = await postJson(endpoint, {});
     if (!res.success || !Array.isArray(res.stages)) return;
 
     $("storyboardMeta").classList.remove("hidden");
@@ -442,6 +442,10 @@
         fill.style.width = `${Math.round(((idx + 1) / total) * 100)}%`;
       }, idx * 140);
     });
+  }
+
+  function runStoryboard() {
+    return runStoryboardEndpoint("/api/sandbox/ecosystem/run-storyboard", "Kịch bản 5 cổng cốt lõi");
   }
 
   // ========================================================================
@@ -675,9 +679,15 @@
       handleCopilotFile(e.dataTransfer?.files?.[0]);
     });
 
-    // Tab 3 Ecosystem
+    // Tab 3 Ecosystem Control Tower 10 Ports
     $("btnScanSixPorts").addEventListener("click", scanSixPorts);
     $("btnRunStoryboard").addEventListener("click", runStoryboard);
+    $("btnRunPosStoryboard").addEventListener("click", () =>
+      runStoryboardEndpoint("/api/sandbox/ecosystem/run-pos-storyboard", "Kịch bản 6: Chống Bill Giả & Dán Đè QR POS (:4008 → :4002 → :4004)"),
+    );
+    $("btnRunMcpAcademyStoryboard").addEventListener("click", () =>
+      runStoryboardEndpoint("/api/sandbox/ecosystem/run-mcp-academy-storyboard", "Kịch bản 7: Chặn MCP Rug-Pull (:4006) → Đào Tạo Academy (:4009)"),
+    );
 
     scanSixPorts();
     setInterval(scanSixPorts, 15000);

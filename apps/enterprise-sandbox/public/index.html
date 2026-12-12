@@ -15,13 +15,13 @@
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">VS</div>
         <div>
-          <div class="brand-title">VietSafe Ecosystem Sandbox</div>
-          <div class="brand-sub">Ngân hàng số · Thương mại điện tử · AI Copilot X-Quang · Liên thông 5 cổng (:4005)</div>
+          <div class="brand-title">VietSafe Ecosystem Sandbox &amp; Control Tower 10 Cổng</div>
+          <div class="brand-sub">Ngân hàng số · Thương mại điện tử · AI Copilot X-Quang · Điều phối 10 cổng (:3000 → :4009)</div>
         </div>
       </div>
 
       <div class="header-actions">
-        <span id="hdrPortSummary" class="status-chip"><i class="dot"></i> Đang quét 6 cổng…</span>
+        <span id="hdrPortSummary" class="status-chip"><i class="dot"></i> Đang quét 10 cổng…</span>
         <span class="sim-pill">Dữ liệu mô phỏng NĐ 13</span>
         <button id="btnToggleTheme" type="button" class="btn-soft">Chế độ tối dịu</button>
       </div>
@@ -37,7 +37,7 @@
         2. AI Copilot Doanh Nghiệp + X-Quang Đường Truyền
       </button>
       <button id="tabBtnEcosystem" class="tab-btn" data-tab="ecosystem" role="tab" aria-selected="false">
-        3. Liên Thông Hệ Sinh Thái 5 Cổng
+        3. Control Tower 10 Cổng &amp; 3 Kịch Bản Liên Thông
       </button>
     </nav>
 
@@ -414,16 +414,16 @@
     </section>
 
     <!-- ================================================================== -->
-    <!-- TAB 3: 5-PORT LIVE ECOSYSTEM STORYBOARD                            -->
+    <!-- TAB 3: 10-PORT LIVE ECOSYSTEM CONTROL TOWER & STORYBOARDS          -->
     <!-- ================================================================== -->
     <section id="panelEcosystem" class="tab-panel">
       <div class="card" style="margin-bottom:16px">
         <div class="card-head">
           <div>
-            <h1 class="section-title">Sức khỏe Toàn Hệ Sinh Thái 6 Cổng (:3000 → :4005)</h1>
-            <p class="muted">Tự động thăm dò trạng thái sống và độ trễ của từng microservice trong kiến trúc AI Defense &amp; Anti-Scam 2026.</p>
+            <h1 class="section-title">Control Tower — Sức khỏe Toàn Hệ Sinh Thái 10 Cổng (:3000 → :4009)</h1>
+            <p class="muted">Tự động thăm dò trạng thái sống và độ trễ của đủ 10 microservice (Portal, AI Defense, Anti-Scam, Bot Gateway, SOC Ops, Sandbox, MCP Firewall, Threat Exchange, POS Shield, Security Academy).</p>
           </div>
-          <button id="btnScanSixPorts" type="button" class="btn-soft">Quét lại 6 cổng</button>
+          <button id="btnScanSixPorts" type="button" class="btn-soft">Quét lại 10 cổng</button>
         </div>
         <div id="sixPortHealthGrid" class="port-grid"></div>
       </div>
@@ -431,12 +431,17 @@
       <div class="card">
         <div class="card-head">
           <div>
-            <h2 class="section-title">Kịch bản Liên thông Toàn Hệ Sinh Thái (End-to-End 5 Cổng)</h2>
+            <h2 class="section-title">Kịch bản Liên thông Toàn Hệ Sinh Thái (End-to-End Live Storyboards)</h2>
             <p class="muted">
-              Kích hoạt một sự cố tấn công kép đi xuyên qua cả 5 trạm: Sandbox (:4005) → M2 AI Defense (:4001) → M3 Anti-Scam (:4002) → M4 Bot Gateway &amp; Family Hub (:4003) → SOC Control Plane (:4004).
+              Chọn 1 trong 3 chuỗi liên thông để kích hoạt sự cố thật xuyên qua các dịch vụ kèm độ trễ ms và chuỗi băm SHA-256.
             </p>
           </div>
-          <button id="btnRunStoryboard" type="button" class="btn-primary">▶ Chạy Kịch Bản Liên Thông 5 Cổng</button>
+        </div>
+
+        <div class="action-row" style="margin-bottom:14px">
+          <button id="btnRunStoryboard" type="button" class="btn-primary">▶ Kịch bản Gốc 5 Cổng (:4005 → :4001 → :4002 → :4003 → :4004)</button>
+          <button id="btnRunPosStoryboard" type="button" class="btn-soft">▶ Kịch bản 6: Chống Bill Giả &amp; Dán Đè QR POS (:4008 → :4002 → :4004)</button>
+          <button id="btnRunMcpAcademyStoryboard" type="button" class="btn-soft">▶ Kịch bản 7: Chặn MCP Rug-Pull (:4006) → Đào Tạo Academy (:4009)</button>
         </div>
 
         <div class="progress-track">
