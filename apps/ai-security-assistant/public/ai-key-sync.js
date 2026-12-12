@@ -15,6 +15,8 @@
   const LEGACY_KEY = "trustshield_session_ai_key";
   const LEGACY_PROVIDER = "trustshield_session_ai_provider";
   const LABEL = { gemini: "Gemini", openai: "OpenAI", anthropic: "Claude", groq: "Groq", openrouter: "OpenRouter" };
+  /** Tên hãng của khóa đặt trên máy chủ, do trang chính ghi. Không phải bí mật. */
+  const SERVER_AI = "trustshield_server_ai";
   const API_PATH = /^\/(?:[a-z-]+\/)?(?:api|v1|webhooks?)\//;
 
   const store = {
@@ -130,6 +132,11 @@
 
   window.TrustShieldAiKey = {
     LABEL,
+    serverAi: () => store.get(SERVER_AI),
+    setServerAi(label) {
+      store.set(SERVER_AI, label);
+      renderNotes();
+    },
     detect,
     isValid,
     get,
@@ -168,7 +175,7 @@
   function renderNotes() {
     const config = get();
     for (const note of document.querySelectorAll("[data-ai-shared-status]")) {
-      note.textContent = config ? `Đang dùng khóa AI chung của phiên: ${config.label}${config.model ? ` (${config.model})` : ""}` : "Chưa có khóa AI. Nhập một lần ở trang chính là dùng được ở đây.";
+      note.textContent = config ? `Đang dùng khóa AI chung của phiên: ${config.label}${config.model ? ` (${config.model})` : ""}` : store.get(SERVER_AI) ? `Đang dùng khóa AI của máy chủ: ${store.get(SERVER_AI)}` : "Chưa có khóa AI. Nhập một lần ở trang chính là dùng được ở đây.";
       note.dataset.on = String(Boolean(config));
     }
   }

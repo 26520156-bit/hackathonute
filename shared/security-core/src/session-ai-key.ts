@@ -57,8 +57,8 @@ export const sessionAiKey = (): SessionAiKey | null => current.getStore() ?? nul
  */
 export const withSessionAiKey = <T>(headers: HeaderBag, run: () => T): T => current.run(readSessionAiKey(headers) ?? sessionAiKey(), run);
 
-/** Có khóa phiên thì chờ dịch vụ phía sau lâu hơn, vì nó đang đợi hãng AI. */
-export const upstreamTimeout = (defaultMs: number) => (sessionAiKey() ? Math.max(defaultMs, 25_000) : defaultMs);
+/** Có khóa phiên hoặc khóa máy chủ thì chờ dịch vụ phía sau lâu hơn, vì nó đang đợi hãng AI. */
+export const upstreamTimeout = (defaultMs: number) => (aiCandidates().length > 0 ? Math.max(defaultMs, 25_000) : defaultMs);
 
 /** Header để chuyển khóa phiên sang dịch vụ nội bộ kế tiếp. */
 export function sessionAiHeaders(): Record<string, string> {
@@ -201,6 +201,7 @@ export async function askAi(candidate: AiCandidate, req: AskAiRequest): Promise<
 }
 
 export const SESSION_TIMEOUT_MS = 12_000;
+const SERVER_TIMEOUT_MS = 8_000;
 const breakers = new Map<string, CircuitBreaker>();
 
 export interface AiOutcome<T> {
@@ -218,8 +219,8 @@ export async function firstAiAnswer<T>(scope: string, req: AskAiRequest, parse: 
   let error: AiCallError | null = null;
   for (const candidate of aiCandidates()) {
     const attempt = async () => {
-      // Người dùng đã tự bật AI thì chờ lâu hơn; khóa máy chủ giữ thời gian ngắn để không làm chậm mọi người.
-      const timeoutMs = candidate.source === "SESSION" ? Math.max(req.timeoutMs, SESSION_TIMEOUT_MS) : req.timeoutMs;
+      // Người dùng tự bật AI thì chờ lâu hơn. Khóa máy chủ chờ vừa đủ để đọc xong một ảnh; hỏng 3 lần thì cầu dao ngắt.
+      const timeoutMs = Math.max(req.timeoutMs, candidate.source === "SESSION" ? SESSION_TIMEOUT_MS : SERVER_TIMEOUT_MS);
       const answer = await askAi(candidate, { ...req, timeoutMs });
       const value = parse(answer.text);
       if (value === null) throw new AiCallError(candidate.provider, "EMPTY");

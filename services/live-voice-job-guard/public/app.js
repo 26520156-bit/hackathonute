@@ -490,7 +490,7 @@
         body: JSON.stringify({
           scenarioId,
           aiProvider: provider,
-          offlineMode: provider === "offline" || !$("byokApiKeyInput")?.value.trim(),
+          offlineMode: provider === "offline",
         }),
       });
       const data = await res.json();
@@ -647,7 +647,7 @@
       requirementsSummary: $("jobRequirements")?.value || "",
       description: $("jobDescription")?.value || "",
       aiProvider: provider,
-      offlineMode: provider === "offline" || !$("byokApiKeyInput")?.value.trim(),
+      offlineMode: provider === "offline",
     };
 
     try {

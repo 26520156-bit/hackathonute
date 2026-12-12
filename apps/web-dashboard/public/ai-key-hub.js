@@ -14,9 +14,10 @@
   function renderButtons() {
     const config = shared.get();
     for (const button of document.querySelectorAll("[data-open-ai-key]")) {
-      button.dataset.on = String(Boolean(config));
-      button.setAttribute("aria-label", config ? `Khóa AI đang dùng: ${config.label}. Bấm để đổi hoặc xóa` : "Nhập khóa AI");
-      button.querySelector("[data-ai-key-label]").textContent = config ? `AI: ${config.label}` : "Khóa AI";
+      const label = config?.label ?? shared.serverAi();
+      button.dataset.on = String(Boolean(label));
+      button.setAttribute("aria-label", config ? `Khóa AI đang dùng: ${config.label}. Bấm để đổi hoặc xóa` : label ? `AI của máy chủ: ${label}. Bấm để dùng khóa riêng của bạn` : "Nhập khóa AI");
+      button.querySelector("[data-ai-key-label]").textContent = label ? `AI: ${label}` : "Khóa AI";
     }
     $("btnAiKeyClear").hidden = !config;
   }
@@ -38,7 +39,7 @@
     select.value = config?.provider ?? "";
     $("aiKeyManual").open = false;
     renderProvider();
-    say(config ? `Đang dùng ${config.label}${config.model ? ` (${config.model})` : ""} cho mọi tính năng trong phiên này.` : "");
+    say(config ? `Đang dùng ${config.label}${config.model ? ` (${config.model})` : ""} cho mọi tính năng trong phiên này.` : shared.serverAi() ? `Máy chủ đã có sẵn khóa ${shared.serverAi()}, bạn dùng được ngay. Nhập khóa riêng nếu muốn.` : "");
     document.body.dataset.nav = "closed";
     if (!dialog.open) dialog.showModal();
     input.focus();
@@ -89,7 +90,7 @@
     input.value = "";
     select.value = "";
     renderProvider();
-    say("Đã xóa khóa khỏi phiên. Mọi tính năng quay về bộ luật có sẵn.", "safe");
+    say(shared.serverAi() ? `Đã xóa khóa khỏi phiên. Quay về khóa ${shared.serverAi()} của máy chủ.` : "Đã xóa khóa khỏi phiên. Mọi tính năng quay về bộ luật có sẵn.", "safe");
     input.focus();
   });
   $("btnAiKeyClose").addEventListener("click", () => dialog.close());
@@ -104,4 +105,13 @@
   shared.subscribe(renderButtons);
   renderButtons();
   window.TrustShieldAiHub = { open };
+
+  // Hỏi máy chủ có sẵn khóa không. Gửi khóa rỗng để lớp gắn khóa không chèn khóa phiên vào, nhờ vậy câu trả lời đúng là về khóa máy chủ.
+  fetch("/api/ai/status", { headers: { "x-ai-api-key": "none" } })
+    .then((res) => res.json())
+    .then(({ data }) => {
+      shared.setServerAi(data?.active?.source === "SERVER_ENV" ? data.active.label : "");
+      renderButtons();
+    })
+    .catch(() => undefined);
 })();
