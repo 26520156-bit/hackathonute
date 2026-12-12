@@ -1,0 +1,209 @@
+{
+  "generatedAt": "2026-12-12T04:53:01.631Z",
+  "owner": "Máy 5 (Kha — Offensive Security & DevSecOps)",
+  "ports": {
+    "m2": 4111,
+    "m3": 4112,
+    "m4": 3110
+  },
+  "fuzzSummary": {
+    "totalPayloads": 338,
+    "passed": 338,
+    "server500Count": 0,
+    "networkCrashCount": 0,
+    "zeroCrashVerified": true,
+    "postFuzzHealthAll200": true,
+    "byCategory": {
+      "MALFORMED_JSON": {
+        "total": 90,
+        "passed": 90,
+        "http500": 0,
+        "crashes": 0
+      },
+      "PROTOTYPE_POLLUTION": {
+        "total": 90,
+        "passed": 90,
+        "http500": 0,
+        "crashes": 0
+      },
+      "XSS_INJECTION": {
+        "total": 30,
+        "passed": 30,
+        "http500": 0,
+        "crashes": 0
+      },
+      "NULL_BYTE_CONTROL": {
+        "total": 30,
+        "passed": 30,
+        "http500": 0,
+        "crashes": 0
+      },
+      "BROKEN_UNICODE_SURROGATE": {
+        "total": 18,
+        "passed": 18,
+        "http500": 0,
+        "crashes": 0
+      },
+      "TYPE_CONFUSION": {
+        "total": 18,
+        "passed": 18,
+        "http500": 0,
+        "crashes": 0
+      },
+      "OVERSIZED_500KB_PLUS": {
+        "total": 11,
+        "passed": 11,
+        "http500": 0,
+        "crashes": 0
+      },
+      "PATH_TRAVERSAL_PROBE": {
+        "total": 27,
+        "passed": 27,
+        "http500": 0,
+        "crashes": 0
+      },
+      "UNUSUAL_HTTP_METHOD": {
+        "total": 24,
+        "passed": 24,
+        "http500": 0,
+        "crashes": 0
+      }
+    }
+  },
+  "chaosFailover": {
+    "backendsKilledConfirmed": true,
+    "totalFallbackRequests": 10,
+    "fallback200Passed": 10,
+    "zeroDowntimeVerified": true,
+    "avgFallbackLatencyMs": 4.95,
+    "results": [
+      {
+        "endpoint": "/api/defense/inspect-prompt",
+        "httpStatus": 200,
+        "viaLiveService": false,
+        "verdict": "BLOCK",
+        "passed": true,
+        "latencyMs": 6.15
+      },
+      {
+        "endpoint": "/api/defense/fact-check",
+        "httpStatus": 200,
+        "viaLiveService": false,
+        "verdict": "VERIFIED_FALSE_SCAM",
+        "passed": true,
+        "latencyMs": 7.55
+      },
+      {
+        "endpoint": "/api/defense/inspect-tool-call",
+        "httpStatus": 200,
+        "viaLiveService": false,
+        "verdict": "BLOCK",
+        "passed": true,
+        "latencyMs": 6.16
+      },
+      {
+        "endpoint": "/api/defense/deep-inspect",
+        "httpStatus": 200,
+        "viaLiveService": false,
+        "verdict": "BLOCK",
+        "passed": true,
+        "latencyMs": 4.61
+      },
+      {
+        "endpoint": "/api/defense/inspect-generated-code",
+        "httpStatus": 200,
+        "viaLiveService": false,
+        "verdict": "BLOCK",
+        "passed": true,
+        "latencyMs": 5.68
+      },
+      {
+        "endpoint": "/api/scam/analyze-message",
+        "httpStatus": 200,
+        "viaLiveService": false,
+        "verdict": "BLOCK",
+        "passed": true,
+        "latencyMs": 3.62
+      },
+      {
+        "endpoint": "/api/scam/analyze-url",
+        "httpStatus": 200,
+        "viaLiveService": false,
+        "verdict": "DANGEROUS_PHISHING",
+        "passed": true,
+        "latencyMs": 3.28
+      },
+      {
+        "endpoint": "/api/scam/inspect-vietqr",
+        "httpStatus": 200,
+        "viaLiveService": false,
+        "verdict": "BLOCK",
+        "passed": true,
+        "latencyMs": 5.71
+      },
+      {
+        "endpoint": "/api/scam/analyze-email",
+        "httpStatus": 200,
+        "viaLiveService": false,
+        "verdict": "BLOCK",
+        "passed": true,
+        "latencyMs": 3.88
+      },
+      {
+        "endpoint": "/api/scam/intel/risk-fusion",
+        "httpStatus": 200,
+        "viaLiveService": false,
+        "verdict": "HOLD_GUARDIAN",
+        "passed": true,
+        "latencyMs": 2.83
+      }
+    ]
+  },
+  "dosAdvisories": [
+    {
+      "id": "ADV-M2-01",
+      "severity": "CRITICAL",
+      "target": "M2-AI-DEFENSE",
+      "endpoint": "POST /api/v1/defense/inspect-prompt",
+      "vector": "JSON literal `null` request body",
+      "observedStatus": 0,
+      "observedBehavior": "Process crashed (unhandled TypeError on null): read ECONNRESET",
+      "vulnerable": true,
+      "remediation": "Reject non-object JSON (null/array/primitive) with 400 in readJsonBody() and add top-level try/catch in createAiDefenseServer()."
+    },
+    {
+      "id": "ADV-M3-01",
+      "severity": "MEDIUM",
+      "target": "M3-ANTI-SCAM",
+      "endpoint": "POST /api/v1/scam/analyze-message",
+      "vector": "JSON literal `null` request body",
+      "observedStatus": 500,
+      "observedBehavior": "Returns HTTP 500 instead of 400 Bad Request",
+      "vulnerable": true,
+      "remediation": "Reject non-object JSON in parseJsonBody() with 400 INVALID_JSON (same guard already implemented in intel-hub/index.ts)."
+    },
+    {
+      "id": "ADV-M4-01",
+      "severity": "MEDIUM",
+      "target": "M4-WEB-DASHBOARD",
+      "endpoint": "POST /api/defense/inspect-prompt",
+      "vector": "JSON literal `null` request body",
+      "observedStatus": 500,
+      "observedBehavior": "Returns HTTP 500 instead of 400 Bad Request",
+      "vulnerable": true,
+      "remediation": "Reject non-object JSON in readJsonBody() (apps/web-dashboard/src/server.ts) with 400."
+    },
+    {
+      "id": "ADV-M4-02",
+      "severity": "HIGH",
+      "target": "M4-WEB-DASHBOARD",
+      "endpoint": "POST /api/webhooks/telegram",
+      "vector": "520KB non-dotted alphanumeric string (Polynomial ReDoS probe)",
+      "observedStatus": 0,
+      "observedBehavior": "Event-loop blocked >2.5s (HTTP timeout (2500ms)) due to O(N^2) backtracking in bot-webhooks.ts:184",
+      "vulnerable": true,
+      "remediation": "Cap webhook text length (e.g. 16KB) and anchor/bound domain regex `[a-z0-9-]{1,63}(?:\\.[a-z0-9-]{1,63})+` in apps/web-dashboard/src/bot-webhooks.ts:184."
+    }
+  ],
+  "failures": []
+}

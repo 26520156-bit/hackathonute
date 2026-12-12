@@ -6,6 +6,10 @@
   "scripts": {
     "redteam": "tsx redteam/run-redteam-suite.ts",
     "redteam:live": "tsx redteam/run-redteam-suite.ts --live",
+    "pentest:live": "tsx redteam/live-3server-pentest.ts",
+    "fuzz:chaos": "tsx fuzzers/chaos-fuzzer.ts",
+    "report:exec": "tsx reports/generate-executive-summary.ts",
+    "qa:all": "tsx redteam/run-redteam-suite.ts && tsx redteam/live-3server-pentest.ts --audit && tsx fuzzers/chaos-fuzzer.ts && tsx reports/generate-executive-summary.ts",
     "audit": "tsx scanners/owasp-audit.ts",
     "audit:offline": "tsx scanners/owasp-audit.ts --offline",
     "smoke": "tsx e2e-smoke-test.ts"

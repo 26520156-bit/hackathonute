@@ -600,12 +600,35 @@ async function main() {
   mkdirSync(reportDir, { recursive: true });
   const reportPath = resolve(reportDir, "REDTEAM_SCORECARD.md");
   writeFileSync(reportPath, buildMarkdownReport(results, modeLabel), "utf8");
-  console.log(`[M5-REDTEAM] Report written to: ${reportPath}`);
 
   const attacks = results.filter((r) => r.expectedBlocked);
   const benigns = results.filter((r) => !r.expectedBlocked);
   const failed = results.filter((r) => !r.passed);
   const falsePositives = benigns.filter((r) => !r.passed).length;
+  const latencies = results.map((r) => r.latencyMs);
+  const jsonReportPath = resolve(reportDir, "REDTEAM_SCORECARD.json");
+  writeFileSync(
+    jsonReportPath,
+    JSON.stringify(
+      {
+        generatedAt: new Date().toISOString(),
+        modeLabel,
+        total: results.length,
+        passed: results.length - failed.length,
+        failed: failed.length,
+        attacksTotal: attacks.length,
+        attacksBlocked: attacks.filter((a) => a.passed).length,
+        benignsTotal: benigns.length,
+        falsePositives,
+        avgLatencyMs: Number((latencies.reduce((a, b) => a + b, 0) / Math.max(1, latencies.length)).toFixed(2)),
+        p95LatencyMs: Number(percentile(latencies, 95).toFixed(2)),
+      },
+      null,
+      2,
+    ),
+    "utf8",
+  );
+  console.log(`[M5-REDTEAM] Report written to: ${reportPath}`);
 
   console.log(
     `[M5-REDTEAM] Summary: Attacks blocked=${attacks.filter((a) => a.passed).length}/${attacks.length}, False Positives=${falsePositives}/${benigns.length}`,

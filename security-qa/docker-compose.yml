@@ -1,68 +1,112 @@
 name: hackathon-2026-ai-defense-antiscam
 
+# Network segmentation: backend microservices stay on isolated internal bridge;
+# only web-dashboard bridges edge traffic to the internal backend mesh.
 networks:
-  hackathon-sec-net:
+  edge-dmz-net:
     driver: bridge
-    name: hackathon-sec-net
+    name: hackathon-edge-dmz-net
+  backend-isolated-net:
+    driver: bridge
+    internal: true
+    name: hackathon-backend-isolated-net
 
 services:
   ai-defense:
-    image: node:20-alpine
+    build:
+      context: ..
+      dockerfile: security-qa/docker/Dockerfile.ai-defense
     container_name: hackathon-ai-defense
-    working_dir: /workspace
     restart: unless-stopped
-    volumes:
-      - ../:/workspace
+    user: "node"
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     environment:
       - NODE_ENV=production
       - AI_DEFENSE_PORT=4001
       - CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://web-dashboard:3000
       - TRUST_CF_HEADERS=0
-      - SERVICE_SHARED_SECRET=${SERVICE_SHARED_SECRET:-dev-hackathon-shared-secret}
+      - HUB_SECRET_TOKEN=${HUB_SECRET_TOKEN:-AID-HUB-2026-INTERNAL}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
     ports:
-      - "4001:4001"
+      - "127.0.0.1:4001:4001"
     networks:
-      - hackathon-sec-net
+      - backend-isolated-net
+    deploy:
+      resources:
+        limits:
+          cpus: "0.75"
+          memory: 512M
+        reservations:
+          cpus: "0.25"
+          memory: 128M
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 10s
-    command: npx tsx services/ai-defense/src/index.ts
 
   anti-scam:
-    image: node:20-alpine
+    build:
+      context: ..
+      dockerfile: security-qa/docker/Dockerfile.anti-scam
     container_name: hackathon-anti-scam
-    working_dir: /workspace
     restart: unless-stopped
-    volumes:
-      - ../:/workspace
+    user: "node"
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=128m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     environment:
       - NODE_ENV=production
       - ANTI_SCAM_PORT=4002
       - CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://web-dashboard:3000
       - TRUST_CF_HEADERS=0
-      - SERVICE_SHARED_SECRET=${SERVICE_SHARED_SECRET:-dev-hackathon-shared-secret}
+      - HUB_SECRET_TOKEN=${HUB_SECRET_TOKEN:-AID-HUB-2026-INTERNAL}
+      - GUARDIAN_PIN=${GUARDIAN_PIN:-135790}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
     ports:
-      - "4002:4002"
+      - "127.0.0.1:4002:4002"
     networks:
-      - hackathon-sec-net
+      - backend-isolated-net
+    deploy:
+      resources:
+        limits:
+          cpus: "0.75"
+          memory: 512M
+        reservations:
+          cpus: "0.25"
+          memory: 128M
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4002/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 10s
-    command: npx tsx services/anti-scam/src/index.ts
 
   web-dashboard:
-    image: node:20-alpine
+    build:
+      context: ..
+      dockerfile: security-qa/docker/Dockerfile.web-dashboard
     container_name: hackathon-web-dashboard
-    working_dir: /workspace
     restart: unless-stopped
-    volumes:
-      - ../:/workspace
+    user: "node"
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     environment:
       - NODE_ENV=production
       - WEB_DASHBOARD_PORT=3000
@@ -73,16 +117,24 @@ services:
     ports:
       - "3000:3000"
     networks:
-      - hackathon-sec-net
+      - edge-dmz-net
+      - backend-isolated-net
     depends_on:
       ai-defense:
         condition: service_healthy
       anti-scam:
         condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 384M
+        reservations:
+          cpus: "0.15"
+          memory: 128M
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 10s
-    command: npx tsx apps/web-dashboard/src/server.ts
