@@ -316,11 +316,25 @@
     });
   }
 
+  function applyTaxiiTheme(theme) {
+    const isDark = theme === "dark";
+    document.documentElement.setAttribute("data-theme", isDark ? "dark" : "");
+    if (els.btnToggleTheme) {
+      els.btnToggleTheme.textContent = isDark ? "Giao diện sáng dịu" : "Giao diện tối dịu";
+    }
+  }
+
   // Event bindings
   els.btnToggleTheme.addEventListener("click", () => {
     const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-    document.documentElement.setAttribute("data-theme", isDark ? "" : "dark");
-    els.btnToggleTheme.textContent = isDark ? "Giao diện tối dịu" : "Giao diện sáng dịu";
+    applyTaxiiTheme(isDark ? "light" : "dark");
+  });
+
+  window.addEventListener("message", (event) => {
+    if (event.origin !== window.location.origin) return;
+    if (event.data && event.data.type === "trustshield-theme") {
+      applyTaxiiTheme(event.data.theme);
+    }
   });
 
   els.btnResetSim.addEventListener("click", () => {

@@ -7,6 +7,7 @@
     lastPaidTxRef: "",
     standee: null,
     pendingReceiptFile: null,
+    creatingOrder: false,
   };
 
   function esc(s) {
@@ -99,29 +100,39 @@
   // TAB 1: CREATE ORDER & 5 REAL-WORLD POS SIMULATORS
   // ========================================================================
   async function createOrder(itemsSummary, amountVnd) {
-    const { status, json } = await postJson("/api/v1/pos/orders", { itemsSummary, amountVnd });
-    if (status !== 201 || !json.order) {
-      setSoundboxBanner("danger", "Không tạo được đơn", json.error?.message || "Kiểm tra lại số tiền.");
-      return null;
+    if (state.creatingOrder) return null;
+    state.creatingOrder = true;
+    try {
+      const parsedAmount = Number(amountVnd);
+      if (!Number.isFinite(parsedAmount) || parsedAmount < 1000 || parsedAmount > 500000000) {
+        setSoundboxBanner("danger", "Số tiền đơn hàng không hợp lệ", "Vui lòng nhập số tiền hợp lệ từ 1.000đ đến 500.000.000đ.");
+        return null;
+      }
+      const { status, json } = await postJson("/api/v1/pos/orders", { itemsSummary, amountVnd: parsedAmount });
+      if (status !== 201 || !json.order) {
+        setSoundboxBanner("danger", "Không tạo được đơn", json.error?.message || "Kiểm tra lại số tiền.");
+        return null;
+      }
+
+      const o = json.order;
+      state.activeOrder = o;
+      $("activeOrderBadge").className = "chip";
+      $("activeOrderBadge").textContent = o.orderCode;
+      $("qrSvgMount").innerHTML = json.qrSvg;
+      $("qrOrderCode").textContent = o.orderCode;
+      $("qrBankName").textContent = o.bankName;
+      $("qrAccountMasked").textContent = o.accountMasked;
+      $("qrOrderStatus").textContent = o.status;
+      $("qrExpiresAt").textContent = new Date(o.expiresAt).toLocaleTimeString("vi-VN");
+      $("qrRawPayload").textContent = `${o.vietQrPayload}\n\nAudit SHA-256: ${json.auditHash}`;
+      $("rcpOrderCodeInput").value = o.orderCode;
+      $("refundProcedureBox").classList.add("hidden");
+      setSoundboxBanner("warn", `Đang chờ khách chuyển khoản đơn ${o.orderCode}`, `Số tiền khóa cố định: ${o.amountVnd.toLocaleString("vi-VN")} đ · Nội dung: ${o.orderCode}`, o.amountVnd);
+      refreshOrders();
+      return o;
+    } finally {
+      state.creatingOrder = false;
     }
-
-    const o = json.order;
-    state.activeOrder = o;
-    $("activeOrderBadge").className = "chip";
-    $("activeOrderBadge").textContent = o.orderCode;
-    $("qrSvgMount").innerHTML = json.qrSvg;
-    $("qrOrderCode").textContent = o.orderCode;
-    $("qrBankName").textContent = o.bankName;
-    $("qrAccountMasked").textContent = o.accountMasked;
-    $("qrOrderStatus").textContent = o.status;
-    $("qrExpiresAt").textContent = new Date(o.expiresAt).toLocaleTimeString("vi-VN");
-    $("qrRawPayload").textContent = `${o.vietQrPayload}\n\nAudit SHA-256: ${json.auditHash}`;
-    $("rcpOrderCodeInput").value = o.orderCode;
-    $("refundProcedureBox").classList.add("hidden");
-
-    setSoundboxBanner("warn", `Đang chờ khách chuyển khoản đơn ${o.orderCode}`, `Số tiền khóa cố định: ${o.amountVnd.toLocaleString("vi-VN")} đ · Nội dung: ${o.orderCode}`, o.amountVnd);
-    refreshOrders();
-    return o;
   }
 
   async function ensureActiveOrder(defaultAmount) {
@@ -397,11 +408,27 @@
   function init() {
     document.querySelectorAll(".tab-btn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
 
+    const applyTheme = (theme) => {
+      const next = theme === "dark" ? "dark" : "light";
+      document.body.dataset.theme = next;
+      $("btnToggleTheme").textContent = next === "dark" ? "Chế độ sáng ấm" : "Chế độ tối dịu";
+    };
+
     $("btnToggleTheme").addEventListener("click", () => {
-      const dark = document.body.dataset.theme === "dark";
-      document.body.dataset.theme = dark ? "light" : "dark";
-      $("btnToggleTheme").textContent = dark ? "Chế độ tối dịu" : "Chế độ sáng ấm";
+      applyTheme(document.body.dataset.theme === "dark" ? "light" : "dark");
     });
+
+    window.addEventListener("message", (event) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data && event.data.type === "trustshield-theme") {
+        applyTheme(event.data.theme);
+      }
+    });
+
+    const widgetCodeEl = $("widgetEmbedCode");
+    if (widgetCodeEl) {
+      widgetCodeEl.textContent = `<script src="${window.location.origin}/widget/vietshield-widget.js" data-merchant="vietshield-coffee-hcm"></script>`;
+    }
 
     $("btnToggleSound").addEventListener("click", () => {
       state.soundEnabled = !state.soundEnabled;

@@ -11,6 +11,8 @@ import {
   isScannerProbePath,
   parseJsonObjectBody,
   readLimitedBody,
+  redactPiiForLlm,
+  timingSafeStringEqual,
 } from "@hackathon/security-core";
 import { SocCaseManager, type CaseSeverity, type CaseSource, type CaseStatus } from "./case-manager";
 import { SoarPlaybookEngine } from "./playbook-engine";
@@ -63,6 +65,7 @@ export interface SocOpsServerOptions {
   aiDefenseUrl?: string;
   antiScamUrl?: string;
   monitoredServices?: MonitoredServiceConfig[];
+  adminToken?: string;
 }
 
 export interface SocOpsServerHandle {
@@ -194,6 +197,7 @@ export function createSocOpsServer(options: SocOpsServerOptions = {}): Promise<S
   const rateLimitMax = options.rateLimitMax ?? Number(process.env.SOC_RATE_LIMIT_MAX || 300);
   const rateLimitWindowMs = options.rateLimitWindowMs ?? 60_000;
   const rateLimitBucket = options.rateLimitBucket ?? `soc-ops-${requestedPort}-${Date.now()}`;
+  const configuredAdminToken = (options.adminToken ?? process.env.SOC_ADMIN_TOKEN ?? "").trim();
 
   const caseManager = new SocCaseManager({
     cacheDir: options.cacheDir,
@@ -242,6 +246,49 @@ export function createSocOpsServer(options: SocOpsServerOptions = {}): Promise<S
   }
 
   let totalHttpRequests = 0;
+
+  const extractAdminToken = (req: IncomingMessage): string | null => {
+    const xTok = req.headers["x-soc-admin-token"];
+    if (typeof xTok === "string") return xTok.trim();
+    const auth = req.headers.authorization;
+    if (typeof auth === "string") {
+      const m = auth.match(/^Bearer\s+(.+)$/i);
+      return m ? m[1].trim() : "";
+    }
+    return null;
+  };
+
+  const enforceSocAdminAuth = (req: IncomingMessage, res: ServerResponse, rlHeaders: Record<string, string>, actionName: string): boolean => {
+    const supplied = extractAdminToken(req);
+    const expected = configuredAdminToken || (process.env.SOC_ADMIN_TOKEN ?? "").trim();
+    const hasAuthHeader = supplied !== null;
+    const mustEnforce = expected.length > 0 || hasAuthHeader;
+    if (!mustEnforce) return true;
+
+    const targetSecret = expected || "soc-ciso-demo-2026";
+    if (!supplied || !timingSafeStringEqual(supplied, targetSecret)) {
+      siemEngine.ingest({
+        service: "soc-ops",
+        eventType: "ADMIN_TOKEN_REJECTED",
+        severity: "HIGH",
+        verdict: "BLOCK",
+        riskScore: 88,
+        message: `Unauthorized admin attempt on ${actionName}`,
+      });
+      sendJson(
+        req,
+        res,
+        401,
+        {
+          error: "UNAUTHORIZED_ADMIN_TOKEN",
+          message: `Thao tác quản trị '${actionName}' yêu cầu header X-SOC-Admin-Token hoặc Authorization: Bearer hợp lệ.`,
+        },
+        rlHeaders,
+      );
+      return false;
+    }
+    return true;
+  };
 
   const handleRequest = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     totalHttpRequests += 1;
@@ -675,6 +722,44 @@ export function createSocOpsServer(options: SocOpsServerOptions = {}): Promise<S
         return;
       }
 
+      if (method === "GET" && pathname === "/api/soc/siem/export") {
+        const fmt = (parsedUrl.searchParams.get("format") || "syslog").toLowerCase();
+        const limitRaw = Number(parsedUrl.searchParams.get("limit") || 100);
+        const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(500, Math.round(limitRaw))) : 100;
+        const queried = siemEngine.query("*", limit);
+        const events = queried.events;
+        if (fmt === "json") {
+          sendText(req, res, 200, JSON.stringify({ format: "SIEM_JSON", count: events.length, events }, null, 2), "application/json; charset=utf-8", {
+            ...rlHeaders,
+            "Content-Disposition": 'attachment; filename="trustshield-siem-events.json"',
+          });
+          return;
+        }
+        if (fmt === "cef") {
+          const lines = events.map((ev) => {
+            const sevNum = ev.severity === "CRITICAL" ? 10 : ev.severity === "HIGH" ? 8 : ev.severity === "MEDIUM" ? 5 : 3;
+            const msg = redactPiiForLlm(String(ev.message || ev.eventType)).sanitizedText.replace(/[\r\n|]/g, " ");
+            return `CEF:0|TrustShield|SOC-SIEM|2.0|${ev.eventType}|${msg}|${sevNum}|src=${ev.service} outcome=${ev.verdict} rt=${ev.timestamp}`;
+          });
+          sendText(req, res, 200, lines.join("\n") + "\n", "text/plain; charset=utf-8", {
+            ...rlHeaders,
+            "Content-Disposition": 'attachment; filename="trustshield-siem-events.cef"',
+          });
+          return;
+        }
+        // Default: RFC 5424 Syslog
+        const lines = events.map((ev) => {
+          const pri = ev.severity === "CRITICAL" ? 130 : ev.severity === "HIGH" ? 131 : ev.severity === "MEDIUM" ? 132 : 134;
+          const msg = redactPiiForLlm(String(ev.message || ev.eventType)).sanitizedText.replace(/[\r\n]/g, " ");
+          return `<${pri}>1 ${ev.timestamp} trustshield-soc ${ev.service} - ${ev.eventType} [meta verdict="${ev.verdict}" severity="${ev.severity}" riskScore="${ev.riskScore ?? 0}"] ${msg}`;
+        });
+        sendText(req, res, 200, lines.join("\n") + "\n", "text/plain; charset=utf-8", {
+          ...rlHeaders,
+          "Content-Disposition": 'attachment; filename="trustshield-siem-rfc5424.syslog"',
+        });
+        return;
+      }
+
       // --- 2. ENVELOPE KMS (AES-256-GCM) & ED25519 PKI ---
       if (method === "GET" && pathname === "/api/soc/kms/status") {
         sendJson(req, res, 200, { ok: true, kms: kmsManager.getStatus() }, rlHeaders);
@@ -682,6 +767,7 @@ export function createSocOpsServer(options: SocOpsServerOptions = {}): Promise<S
       }
 
       if (method === "POST" && pathname === "/api/soc/kms/rotate") {
+        if (!enforceSocAdminAuth(req, res, rlHeaders, "POST /api/soc/kms/rotate")) return;
         const raw = await readLimitedBody(req, MAX_BODY_BYTES);
         const body = parseJsonObjectBody(raw);
         const reason = typeof body.reason === "string" && body.reason.trim() ? body.reason.trim() : "CISO Zero-Downtime Rotation";
@@ -691,6 +777,7 @@ export function createSocOpsServer(options: SocOpsServerOptions = {}): Promise<S
       }
 
       if (method === "POST" && pathname === "/api/soc/kms/revoke") {
+        if (!enforceSocAdminAuth(req, res, rlHeaders, "POST /api/soc/kms/revoke")) return;
         const raw = await readLimitedBody(req, MAX_BODY_BYTES);
         const body = parseJsonObjectBody(raw);
         const version = Number(body.version);

@@ -596,7 +596,12 @@ function resolveRouteTarget(pathname: string): {
   ) {
     return { port: 4002, rewrittenPath: pathname, mountPrefix: null };
   }
-  if (pathname.startsWith("/api/v1/bot") || pathname.startsWith("/api/bot/") || pathname.startsWith("/webhook/")) {
+  if (
+    pathname.startsWith("/api/v1/bot") ||
+    pathname.startsWith("/api/bot/") ||
+    pathname.startsWith("/webhook/") ||
+    pathname.startsWith("/webhooks/")
+  ) {
     return { port: 4003, rewrittenPath: pathname, mountPrefix: null };
   }
   if (pathname.startsWith("/api/v1/soc") || pathname.startsWith("/api/soc/")) {

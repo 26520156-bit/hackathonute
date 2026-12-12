@@ -115,6 +115,12 @@
         applyTheme(cur === "dark" ? "light" : "dark");
       });
     }
+    window.addEventListener("message", (event) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data && event.data.type === "trustshield-theme") {
+        applyTheme(event.data.theme === "dark" ? "dark" : "light");
+      }
+    });
   }
 
   // --- TAB NAVIGATION (7 TABS — EXPLICIT ID BINDINGS FOR ZERO DEAD BUTTONS) ---

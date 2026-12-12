@@ -563,5 +563,16 @@ body[data-theme="dark"] .bubble.user { color: #042f2e; }
 .status-box strong { display: block; margin-bottom: 3px; }
 
 @media (max-width: 960px) {
-  .dual-phone-grid, .two-col, .field-grid, .status-grid { grid-template-columns: 1fr; }
+  .dual-phone-grid, .two-col, .field-grid, .status-grid { grid-template-columns: minmax(0, 1fr); }
+  .card, .phone-frame, .two-col > *, .dual-phone-grid > *, .status-box, .slack-preview, .info-banner {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .container, .topbar-inner, .main-shell { padding-left: 12px; padding-right: 12px; max-width: 100%; }
+  .tab-bar { flex-wrap: wrap; max-width: 100%; }
+  .tab-btn { flex: 1 1 auto; white-space: normal; text-align: center; min-height: 44px; }
+  .btn-soft, .btn-primary, .btn-danger, .quick-btn { min-height: 44px; max-width: 100%; white-space: normal; text-align: left; }
+  .input-field, .code-area, select, textarea, input[type="text"] { font-size: 16px; max-width: 100%; }
 }

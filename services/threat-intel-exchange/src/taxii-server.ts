@@ -317,7 +317,8 @@ export function createThreatExchangeServer(options: ThreatExchangeServerOptions 
 
         if (isObjectsRoute && method === "GET") {
           const limitRaw = url.searchParams.get("limit");
-          const limit = limitRaw ? Number.parseInt(limitRaw, 10) : 50;
+          const parsedLimit = limitRaw ? Number.parseInt(limitRaw, 10) : 50;
+          const safeLimit = Number.isFinite(parsedLimit) ? Math.max(1, Math.min(200, parsedLimit)) : 50;
           const nextCursor = url.searchParams.get("next") ?? undefined;
           const addedAfter = url.searchParams.get("added_after") ?? undefined;
           const matchType = url.searchParams.get("match[type]") ?? undefined;
@@ -325,7 +326,7 @@ export function createThreatExchangeServer(options: ThreatExchangeServerOptions 
 
           const listed = store.listIndicators({
             collectionId: typedCol,
-            limit: Number.isFinite(limit) ? limit : 50,
+            limit: safeLimit,
             nextCursor,
             addedAfter,
             matchType,
@@ -510,11 +511,13 @@ export function createThreatExchangeServer(options: ThreatExchangeServerOptions 
         const simAgeDays = Number(url.searchParams.get("simulateAgeDays") ?? "0");
         const nowMs = Number.isFinite(simAgeDays) && simAgeDays > 0 ? Date.now() + simAgeDays * 86_400_000 : Date.now();
 
+        const parsedLimit = limitRaw ? Number.parseInt(limitRaw, 10) : 60;
+        const safeLimit = Number.isFinite(parsedLimit) ? Math.max(1, Math.min(200, parsedLimit)) : 60;
         const listed = store.listIndicators({
           collectionId: col && VALID_COLLECTION_IDS.has(col) ? (col as ExchangeCollectionId) : undefined,
           status: status ? (status as ConsensusStatus) : undefined,
           search,
-          limit: limitRaw ? Number.parseInt(limitRaw, 10) : 60,
+          limit: safeLimit,
           nextCursor,
           nowMs,
         });

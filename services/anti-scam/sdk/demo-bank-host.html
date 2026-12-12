@@ -338,11 +338,75 @@
         font-size: 11.5px;
         cursor: not-allowed;
       }
-      .btn-override.unlocked {
-        color: #fca5a5;
-        border-color: #ef4444;
+      .btn-override.unlocked { color: #fca5a5; border-color: #ef4444; cursor: pointer; }
+      .override-step2 {
+        display: none;
+        margin-top: 10px;
+        background: #0f172a;
+        border: 1px solid #ef4444;
+        border-radius: 10px;
+        padding: 10px;
+        font-size: 11.5px;
+        color: #f1f5f9;
+      }
+      .override-step2.open { display: block; }
+      .override-step2-title { font-weight: 700; color: #fca5a5; margin-bottom: 6px; font-size: 12px; }
+      .override-step2-error {
+        display: none;
+        background: rgba(220, 38, 38, 0.25);
+        border: 1px solid #ef4444;
+        color: #fecaca;
+        border-radius: 8px;
+        padding: 7px 9px;
+        margin-bottom: 8px;
+        font-weight: 600;
+        line-height: 1.4;
+      }
+      .override-step2-error.visible { display: block; }
+      .override-bio-warn {
+        display: none;
+        background: rgba(245, 158, 11, 0.18);
+        border: 1px solid #f59e0b;
+        color: #fde68a;
+        border-radius: 8px;
+        padding: 7px 9px;
+        margin-bottom: 8px;
+        line-height: 1.4;
+      }
+      .override-bio-warn.visible { display: block; }
+      .override-ack-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 7px;
+        margin: 6px 0 9px;
+        font-size: 11.5px;
+        color: #e2e8f0;
         cursor: pointer;
       }
+      .override-ack-row input { width: auto; margin-top: 2px; }
+      .override-step2-actions { display: flex; gap: 8px; }
+      .btn-override-back {
+        padding: 9px 10px;
+        border-radius: 8px;
+        border: 1px solid #475569;
+        background: #1e293b;
+        color: #e2e8f0;
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .btn-override-final {
+        flex: 1;
+        padding: 9px 10px;
+        border-radius: 8px;
+        border: none;
+        background: #dc2626;
+        color: #ffffff;
+        font-size: 11.5px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .btn-override-final:disabled { background: #475569; color: #cbd5e1; cursor: not-allowed; }
 
       .panel {
         background: var(--surface);
@@ -564,8 +628,23 @@
             </div>
             <ul id="shield-reasons" class="shield-reasons"></ul>
             <div class="token-box" id="shield-token"></div>
+            <div id="override-step2" class="override-step2" role="region" aria-label="Xác nhận bước 2 vượt cảnh báo">
+              <div class="override-step2-title">⚠️ Xác nhận Bước 2 — Vượt cảnh báo rủi ro cao</div>
+              <div id="override-step2-error" class="override-step2-error"></div>
+              <div id="override-bio-warn" class="override-bio-warn">
+                🔐 <strong>Yêu cầu QĐ 2345/QĐ-NHNN (&ge; 20.000.000đ):</strong> Giao dịch bắt buộc đối chiếu sinh trắc học khuôn mặt khớp dữ liệu CCCD gắn chip (C06 Bộ Công an) trước khi hạch toán Core Banking.
+              </div>
+              <label id="override-ack-wrap" class="override-ack-row">
+                <input id="override-ack-checkbox" type="checkbox" />
+                <span>Tôi xác nhận đã tự kiểm chứng người nhận qua kênh độc lập và tự chịu trách nhiệm nếu phát sinh rủi ro lừa đảo.</span>
+              </label>
+              <div class="override-step2-actions">
+                <button id="btn-override-back" type="button" class="btn-override-back">Quay lại</button>
+                <button id="btn-override-confirm-final" type="button" class="btn-override-final" disabled>Xác nhận vượt cảnh báo</button>
+              </div>
+            </div>
           </div>
-          <div class="shield-actions">
+          <div id="shield-actions" class="shield-actions">
             <button type="button" id="btn-cancel-safe" class="btn-cancel-safe">🛡️ Hủy giao dịch an toàn</button>
             <button type="button" id="btn-override" class="btn-override" disabled>Chờ 15s...</button>
           </div>
@@ -776,6 +855,7 @@ await guard.onBeforeTransferConfirm(transferPayload, {
         overrideBtn.disabled = true;
         overrideBtn.classList.remove("unlocked");
         overrideBtn.textContent = `Chờ ${sec}s...`;
+        resetOverrideStep2();
         overlay.classList.add("open");
 
         if (timerId) clearInterval(timerId);
@@ -795,20 +875,153 @@ await guard.onBeforeTransferConfirm(transferPayload, {
         }, 1000);
       }
 
+      const overrideStep2El = document.getElementById("override-step2");
+      const overrideErrEl = document.getElementById("override-step2-error");
+      const overrideBioWarnEl = document.getElementById("override-bio-warn");
+      const overrideAckWrapEl = document.getElementById("override-ack-wrap");
+      const overrideAckCheckbox = document.getElementById("override-ack-checkbox");
+      const overrideBackBtn = document.getElementById("btn-override-back");
+      const overrideFinalBtn = document.getElementById("btn-override-confirm-final");
+
+      function resetOverrideStep2() {
+        overrideStep2El.classList.remove("open");
+        overrideErrEl.classList.remove("visible");
+        overrideErrEl.textContent = "";
+        overrideBioWarnEl.classList.remove("visible");
+        overrideAckWrapEl.style.display = "flex";
+        overrideAckCheckbox.checked = false;
+        overrideFinalBtn.disabled = true;
+        overrideFinalBtn.style.display = "";
+      }
+
+      function verifyCurrentDecisionToken() {
+        if (!currentToken || !currentToken.canonicalPayload || !currentToken.signatureSha256) {
+          return { ok: false, reason: "Thiếu Decision Token hợp lệ từ TrustGuard SDK." };
+        }
+        const expected = TrustGuardSDK.sha256Hex(currentToken.canonicalPayload + "|" + SIGNING_KEY);
+        if (expected !== currentToken.signatureSha256) {
+          return {
+            ok: false,
+            reason: "CORE BANKING TỪ CHỐI: Chữ ký SHA-256 của Decision Token đã bị giả mạo hoặc sửa đổi trái phép! Giao dịch bị khóa cứng.",
+          };
+        }
+        return { ok: true, expected };
+      }
+
       document.getElementById("btn-cancel-safe").addEventListener("click", () => {
         if (timerId) clearInterval(timerId);
         timerId = null;
+        resetOverrideStep2();
         overlay.classList.remove("open");
         logEl.textContent = "🛡️ NGƯỜI DÙNG ĐÃ HỦY GIAO DỊCH AN TOÀN — Bảo vệ 100% tài sản!";
       });
 
       overrideBtn.addEventListener("click", () => {
         if (overrideBtn.disabled) return;
+        const sigCheck = verifyCurrentDecisionToken();
+        overrideStep2El.classList.add("open");
+        if (!sigCheck.ok) {
+          overrideErrEl.textContent = "🚨 " + sigCheck.reason;
+          overrideErrEl.classList.add("visible");
+          overrideBioWarnEl.classList.remove("visible");
+          overrideAckWrapEl.style.display = "none";
+          overrideFinalBtn.disabled = true;
+          overrideFinalBtn.style.display = "none";
+          logEl.textContent = JSON.stringify(
+            {
+              event: "CORE_BANKING_OVERRIDE_REJECTED_TAMPERED_TOKEN",
+              decisionId: currentToken ? currentToken.decisionId : null,
+              reason: sigCheck.reason,
+              timestamp: new Date().toISOString(),
+            },
+            null,
+            2
+          );
+          return;
+        }
+
+        overrideErrEl.classList.remove("visible");
+        overrideErrEl.textContent = "";
+        overrideAckWrapEl.style.display = "flex";
+        overrideFinalBtn.style.display = "";
+        overrideAckCheckbox.checked = false;
+        overrideFinalBtn.disabled = true;
+
+        const amountVnd = Number(document.getElementById("f-amount").value || 0);
+        if (activeScenario !== "quishing" && amountVnd >= 20000000) {
+          overrideBioWarnEl.classList.add("visible");
+        } else {
+          overrideBioWarnEl.classList.remove("visible");
+        }
+      });
+
+      overrideAckCheckbox.addEventListener("change", () => {
+        overrideFinalBtn.disabled = !overrideAckCheckbox.checked;
+        if (overrideAckCheckbox.checked) {
+          overrideErrEl.classList.remove("visible");
+        }
+      });
+
+      overrideBackBtn.addEventListener("click", () => {
+        resetOverrideStep2();
+      });
+
+      overrideFinalBtn.addEventListener("click", () => {
+        const sigCheck = verifyCurrentDecisionToken();
+        if (!sigCheck.ok) {
+          overrideErrEl.textContent = "🚨 " + sigCheck.reason;
+          overrideErrEl.classList.add("visible");
+          overrideAckWrapEl.style.display = "none";
+          overrideFinalBtn.disabled = true;
+          overrideFinalBtn.style.display = "none";
+          logEl.textContent = JSON.stringify(
+            {
+              event: "CORE_BANKING_OVERRIDE_REJECTED_TAMPERED_TOKEN",
+              decisionId: currentToken ? currentToken.decisionId : null,
+              reason: sigCheck.reason,
+              timestamp: new Date().toISOString(),
+            },
+            null,
+            2
+          );
+          return;
+        }
+        if (!overrideAckCheckbox.checked) {
+          overrideErrEl.textContent = "Vui lòng tick xác nhận tự chịu trách nhiệm trước khi tiếp tục.";
+          overrideErrEl.classList.add("visible");
+          return;
+        }
+
+        const nowIso = new Date().toISOString();
+        const amountVnd = activeScenario === "quishing" ? 0 : Number(document.getElementById("f-amount").value || 0);
+        const requiresC06Biometric = activeScenario !== "quishing" && amountVnd >= 20000000;
+        const overrideAuditHash = TrustGuardSDK.sha256Hex(
+          "USER_OVERRIDE_CONFIRMED|" + currentToken.decisionId + "|" + amountVnd + "|" + nowIso
+        );
+
         if (timerId) clearInterval(timerId);
         timerId = null;
+        resetOverrideStep2();
         overlay.classList.remove("open");
-        logEl.textContent =
-          "⚠️ NGƯỜI DÙNG XÁC NHẬN VƯỢT CẢNH BÁO SAU COOLING-OFF 15s — Đã lưu nhật ký chữ ký SHA-256 vào Core Banking.";
+        logEl.textContent = JSON.stringify(
+          {
+            event: "USER_OVERRIDE_CONFIRMED",
+            status: requiresC06Biometric ? "PENDING_C06_BIOMETRIC_QD2345" : "PROCEEDED_WITH_SELF_LIABILITY",
+            scenario: activeScenario,
+            decisionId: currentToken.decisionId,
+            decisionSignatureVerified: true,
+            amountVnd,
+            requiresC06Biometric,
+            selfLiabilityAccepted: true,
+            overrideAuditSha256: overrideAuditHash,
+            note: requiresC06Biometric
+              ? "Đã ghi nhận vượt cảnh báo Bước 2; Core Banking yêu cầu quét khuôn mặt khớp CCCD C06 (QĐ 2345/QĐ-NHNN) trước khi giải ngân."
+              : "Đã ghi nhận vượt cảnh báo Bước 2 kèm chữ ký kiểm toán SHA-256 vào nhật ký rủi ro ngân hàng.",
+            timestamp: nowIso,
+          },
+          null,
+          2
+        );
       });
 
       confirmBtn.addEventListener("click", async () => {

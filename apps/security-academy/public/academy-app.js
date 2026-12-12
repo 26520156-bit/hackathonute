@@ -358,10 +358,21 @@
   function init() {
     document.querySelectorAll(".tab-btn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
 
+    const applyTheme = (theme) => {
+      const next = theme === "dark" ? "dark" : "light";
+      document.body.dataset.theme = next;
+      $("btnToggleTheme").textContent = next === "dark" ? "Chế độ sáng ấm" : "Chế độ tối dịu";
+    };
+
     $("btnToggleTheme").addEventListener("click", () => {
-      const dark = document.body.dataset.theme === "dark";
-      document.body.dataset.theme = dark ? "light" : "dark";
-      $("btnToggleTheme").textContent = dark ? "Chế độ tối dịu" : "Chế độ sáng ấm";
+      applyTheme(document.body.dataset.theme === "dark" ? "light" : "dark");
+    });
+
+    window.addEventListener("message", (event) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data && event.data.type === "trustshield-theme") {
+        applyTheme(event.data.theme);
+      }
     });
 
     $("btnToggleSenior").addEventListener("click", () => {

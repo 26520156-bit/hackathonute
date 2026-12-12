@@ -110,6 +110,33 @@ function maskSensitiveId(raw: string | undefined, fallback: string): string {
   return "***";
 }
 
+const VALID_VN_MOBILE_RE = /^0(?:3[2-9]|5[25689]|7[06-9]|8[1-9]|9[0-46-9])\d{7}$/;
+
+/**
+ * Kiểm định chất lượng SĐT công dân/nghi phạm (phát hiện số giả 0123456789, lặp số, đầu số cũ 01x).
+ * Trả về cảnh báo có che mờ số để không lưu PII thô trong hồ sơ Ed25519.
+ */
+export function inspectVietnamesePhoneQuality(raw: string | undefined, roleLabel: string): string | null {
+  if (!raw || !raw.trim()) return null;
+  const digits = raw.replace(/[\s.\-()+]/g, "").replace(/^84/, "0");
+  if (!/^\d+$/.test(digits)) {
+    return `${roleLabel}: Số điện thoại chứa ký tự không hợp lệ (${maskSensitiveId(raw, "***")}).`;
+  }
+  if (/^0123456789$|^1234567890$|^0987654321$|^(\d)\1{7,}$/.test(digits)) {
+    return `${roleLabel}: Cảnh báo số điện thoại giả / dãy số tuần tự (${maskSensitiveId(digits, "***")}) — vui lòng nhập SĐT thật đang liên lạc được trước khi nộp Cơ quan Công an.`;
+  }
+  if (digits.length === 10 && digits.startsWith("01")) {
+    return `${roleLabel}: Đầu số 01x 10 chữ số không phải đầu số di động Việt Nam hợp lệ (${maskSensitiveId(digits, "***")}).`;
+  }
+  if (digits.length !== 10 && !(digits.length === 11 && digits.startsWith("02"))) {
+    return `${roleLabel}: Độ dài số điện thoại (${digits.length} số) chưa đúng chuẩn Việt Nam (di động 10 số, cố định 11 số).`;
+  }
+  if (digits.length === 10 && !VALID_VN_MOBILE_RE.test(digits)) {
+    return `${roleLabel}: Đầu số ${digits.slice(0, 3)} không khớp dải nhà mạng Việt Nam hiện hành — vui lòng kiểm tra lại.`;
+  }
+  return null;
+}
+
 function formatVnd(amount: number): string {
   return `${Math.max(0, Math.round(amount)).toLocaleString("vi-VN")} VNĐ`;
 }
@@ -308,9 +335,18 @@ export class LegalDossierStore {
    * + Đơn Tra soát & Khoanh vùng Tài khoản Khẩn cấp theo TT 17/2024 & TT 50/2024/TT-NHNN (ký số Ed25519).
    */
   generateDenunciation(req: GenerateDenunciationRequest): SignedDossierRecord {
-    const lossAmountVnd = Math.max(0, Number(req.lossAmountVnd) || 0);
+    const rawLoss = req.lossAmountVnd === undefined || req.lossAmountVnd === null ? 0 : Number(req.lossAmountVnd);
+    if (!Number.isFinite(rawLoss) || rawLoss < 0 || rawLoss > 10_000_000_000_000) {
+      throw new Error("INVALID_LOSS_AMOUNT");
+    }
+    const lossAmountVnd = Math.round(rawLoss);
     const scamMethod = String(req.scamMethod || "POLICE_IMPERSONATION").toUpperCase();
     const classification = classifyCriminalTier(lossAmountVnd, scamMethod);
+
+    const phoneWarnings = [
+      inspectVietnamesePhoneQuality(req.reporterPhone, "SĐT người trình báo"),
+      inspectVietnamesePhoneQuality(req.suspectPhone, "SĐT nghi phạm"),
+    ].filter((w): w is string => Boolean(w));
 
     // Che sạch PII thô trong mô tả vụ việc theo Luật 91/2025 & NĐ 356/2025
     const sanitizedNarrative = redactPiiForLlm(req.narrative || "Trình báo sự cố nghi lừa đảo chiếm đoạt tài sản qua không gian mạng.").sanitizedText;
@@ -376,6 +412,7 @@ export class LegalDossierStore {
       criminalQualification: classification,
       digitalEvidenceManifest: evidences,
       bankEmergencyTraceForm: bankFreezeRequest,
+      phoneWarnings,
       privacyComplianceNote:
         "Hồ sơ đã tự động che mờ 100% PII thô trong bản lưu số theo Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15 & NĐ 356/2025/NĐ-CP; khi nộp bản giấy trực tiếp tại cơ quan Công an, công dân điền thông tin đối chiếu bản chính CCCD.",
     };

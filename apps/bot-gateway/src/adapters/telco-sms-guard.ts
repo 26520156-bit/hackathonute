@@ -91,6 +91,16 @@ const LURE_PATTERNS: { re: RegExp; weight: number; label: string }[] = [
     weight: 36,
     label: "Mạo danh cơ quan nhà nước đe dọa phạt nguội / nợ thuế / đình chỉ",
   },
+  {
+    re: /\b(dua|doc|gui|nhap|cung cap|chup)\s+(?:em|anh|chi|minh|a|e|toi|nhanh|gap)?\s*(?:ma\s*)?(?:otp|smart\s*otp|cvv)\b/i,
+    weight: 62,
+    label: "Yêu cầu cung cấp mã OTP / mã xác thực giao dịch ngân hàng",
+  },
+  {
+    re: /\b(?:chuyen|ck|gui)\s+(?:tien\s+)?(?:cho\s+)?(?:a|anh|e|em|c|chi|toi|tai khoan|stk)\b[^.\n]{0,36}?\b(?:[1-9]\d{1,3})\s*(?:tr|trieu|cu)\b/i,
+    weight: 56,
+    label: "Yêu cầu chuyển khoản khẩn số tiền lớn (>= 10 triệu) nghi mạo danh",
+  },
 ];
 
 const SUSPICIOUS_SMS_TLD_RE = /\.(top|xyz|vip|click|info|site|online|example|buzz|club|icu|work|shop)\b/i;
@@ -106,6 +116,8 @@ export function handleTelcoSmsGuard(input: TelcoSmsGuardInput): TelcoSmsGuardRes
   const body = String(input.smsBody ?? "").trim();
   const brandNorm = stripDiacriticsAscii(brand).replace(/[^a-z0-9]/g, "");
   const bodyAscii = stripDiacriticsAscii(body);
+  const hasObfuscatedPolice =
+    /(?:c[._\-*|/\s]+(?:o|0)[._\-*|/\s]+n[._\-*|/\s]+g[\s._\-*|/]+(?:a|4)[._\-*|/\s]+n)/i.test(body);
 
   const matchedProtectedBrand =
     PROTECTED_BRANDS.find((b) => brandNorm.includes(b)) ?? null;
@@ -165,6 +177,10 @@ export function handleTelcoSmsGuard(input: TelcoSmsGuardInput): TelcoSmsGuardRes
   }
 
   // 3. Social engineering lure patterns (works on both accented & GSM-7 unaccented Vietnamese!)
+  if (hasObfuscatedPolice) {
+    score += 58;
+    reasons.push("Phát hiện từ khóa mạo danh 'Công an' bị chèn ký tự / mã hóa teencode nhằm né bộ lọc nhà mạng.");
+  }
   for (const lure of LURE_PATTERNS) {
     if (lure.re.test(bodyAscii)) {
       score += lure.weight;

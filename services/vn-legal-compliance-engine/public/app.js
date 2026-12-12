@@ -21,6 +21,7 @@
     auditFindingsList: document.getElementById("auditFindingsList"),
     denunciationForm: document.getElementById("denunciationForm"),
     denReporterName: document.getElementById("denReporterName"),
+    denReporterPhone: document.getElementById("denReporterPhone"),
     denProvince: document.getElementById("denProvince"),
     denLossAmount: document.getElementById("denLossAmount"),
     denScamMethod: document.getElementById("denScamMethod"),
@@ -78,10 +79,24 @@
     if (target) target.classList.add("active");
   });
 
+  function applyTheme(theme) {
+    const isDark = theme === "dark";
+    document.documentElement.setAttribute("data-theme", isDark ? "dark" : "");
+    if (els.btnToggleTheme) {
+      els.btnToggleTheme.textContent = isDark ? "Giao diện sáng dịu" : "Giao diện tối dịu";
+    }
+  }
+
   els.btnToggleTheme.addEventListener("click", () => {
     const dark = document.documentElement.getAttribute("data-theme") === "dark";
-    document.documentElement.setAttribute("data-theme", dark ? "" : "dark");
-    els.btnToggleTheme.textContent = dark ? "Giao diện tối dịu" : "Giao diện sáng dịu";
+    applyTheme(dark ? "light" : "dark");
+  });
+
+  window.addEventListener("message", (event) => {
+    if (event.origin !== window.location.origin) return;
+    if (event.data && event.data.type === "trustshield-theme") {
+      applyTheme(event.data.theme === "dark" ? "dark" : "light");
+    }
   });
 
   // Tab 1 Samples
@@ -141,41 +156,58 @@
   }
 
   async function runCitationOnly() {
-    const res = await fetch("/api/v1/legal/verify-citations", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: els.auditTextInput.value }),
-    });
-    const json = await res.json();
-    if (!res.ok) return;
-    const d = json.data;
-    const variant = d.verdict === "ALL_VERIFIED" ? "safe" : d.verdict === "OUTDATED_CITATIONS" ? "warn" : "danger";
-    setBoxState(els.auditVerdictBox, variant);
-    els.auditHeadline.textContent = "Soi trích dẫn: " + d.verdict;
-    els.auditSummaryText.textContent =
-      "Tổng " + d.totalCitations + " trích dẫn · Hợp lệ: " + d.verifiedCount + " · Hết hiệu lực: " + d.repealedCount + " · Sai ngưỡng: " + d.misquotedCount + " · Nghi luật ảo: " + d.hallucinatedCount;
+    els.btnRunCitationOnly.disabled = true;
+    try {
+      const res = await fetch("/api/v1/legal/verify-citations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: els.auditTextInput.value }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setBoxState(els.auditVerdictBox, "danger");
+        els.auditHeadline.textContent = "Không thể soi trích dẫn";
+        els.auditSummaryText.textContent = json.message || "Vui lòng nhập nội dung văn bản cần kiểm tra.";
+        return;
+      }
+      const d = json.data;
+      const variant = d.verdict === "ALL_VERIFIED" ? "safe" : d.verdict === "OUTDATED_CITATIONS" ? "warn" : "danger";
+      setBoxState(els.auditVerdictBox, variant);
+      els.auditHeadline.textContent = "Soi trích dẫn: " + d.verdict;
+      els.auditSummaryText.textContent =
+        "Tổng " + d.totalCitations + " trích dẫn · Hợp lệ: " + d.verifiedCount + " · Hết hiệu lực: " + d.repealedCount + " · Sai ngưỡng: " + d.misquotedCount + " · Nghi luật ảo: " + d.hallucinatedCount;
 
-    els.auditFindingsList.innerHTML = d.citations
-      .map(
-        (c) =>
-          '<div class="item-card">' +
-          '<div class="item-title mono">' + esc(c.normalizedCode) + " — " + esc(c.status) + "</div>" +
-          '<div class="item-meta">' + esc(c.explanation) + "</div>" +
-          (c.replacedBy ? '<div class="rewrite-box"><strong>Thay thế chuẩn:</strong> ' + esc(c.replacedBy) + "</div>" : "") +
-          "</div>",
-      )
-      .join("");
+      els.auditFindingsList.innerHTML = d.citations
+        .map(
+          (c) =>
+            '<div class="item-card">' +
+            '<div class="item-title mono">' + esc(c.normalizedCode) + " — " + esc(c.status) + "</div>" +
+            '<div class="item-meta">' + esc(c.explanation) + "</div>" +
+            (c.replacedBy ? '<div class="rewrite-box"><strong>Thay thế chuẩn:</strong> ' + esc(c.replacedBy) + "</div>" : "") +
+            "</div>",
+        )
+        .join("");
+    } finally {
+      els.btnRunCitationOnly.disabled = false;
+    }
   }
 
   els.btnRunFullAudit.addEventListener("click", runFullAudit);
   els.btnRunCitationOnly.addEventListener("click", runCitationOnly);
 
   // Tab 2 Dossier Generation & Ed25519 Verification
-  function showDossier(dossier, verifyUrl, printUrl) {
+  function showDossier(dossier, verifyUrl, printUrl, phoneWarnings) {
     currentDossierId = dossier.dossierId;
-    setBoxState(els.dossierResultBox, "safe");
-    els.dossierHeadline.textContent = "Đã ký Ed25519 · " + dossier.dossierId;
-    els.dossierMetaText.textContent = "SHA-256: " + dossier.payloadSha256.slice(0, 24) + "... · Không lưu PII thô";
+    const warnings = Array.isArray(phoneWarnings) ? phoneWarnings : [];
+    setBoxState(els.dossierResultBox, warnings.length > 0 ? "warn" : "safe");
+    els.dossierHeadline.textContent =
+      warnings.length > 0
+        ? "Đã ký Ed25519 (Có cảnh báo SĐT) · " + dossier.dossierId
+        : "Đã ký Ed25519 · " + dossier.dossierId;
+    els.dossierMetaText.textContent =
+      warnings.length > 0
+        ? "⚠️ " + warnings.join(" | ") + " · SHA-256: " + dossier.payloadSha256.slice(0, 20) + "..."
+        : "SHA-256: " + dossier.payloadSha256.slice(0, 24) + "... · Không lưu PII thô";
     els.btnVerifyCurrentDossier.disabled = false;
     els.linkPrintCurrentDossier.href = printUrl;
     els.linkPrintCurrentDossier.style.pointerEvents = "auto";
@@ -185,41 +217,61 @@
 
   els.denunciationForm.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const res = await fetch("/api/v1/legal/generate-denunciation", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        reporterName: els.denReporterName.value,
-        reporterProvince: els.denProvince.value,
-        lossAmountVnd: Number(els.denLossAmount.value) || 0,
-        scamMethod: els.denScamMethod.value,
-        suspectBank: els.denSuspectBank.value,
-        suspectAccount: els.denSuspectAccount.value,
-        narrative: els.denNarrative.value,
-        digitalEvidences: [
-          { label: "Bản chụp tin nhắn / file PDF lệnh bắt giả", kind: "PDF_DOCUMENT", contentOrHash: els.denNarrative.value },
-        ],
-      }),
-    });
-    const json = await res.json();
-    if (res.ok) showDossier(json.dossier, json.verifyUrl, json.printUrl);
+    if (els.btnGenDenunciation.disabled) return;
+    els.btnGenDenunciation.disabled = true;
+    try {
+      const lossVal = Number(els.denLossAmount.value);
+      const res = await fetch("/api/v1/legal/generate-denunciation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reporterName: els.denReporterName.value,
+          reporterPhone: els.denReporterPhone ? els.denReporterPhone.value : undefined,
+          reporterProvince: els.denProvince.value,
+          lossAmountVnd: Number.isFinite(lossVal) ? lossVal : -1,
+          scamMethod: els.denScamMethod.value,
+          suspectBank: els.denSuspectBank.value,
+          suspectAccount: els.denSuspectAccount.value,
+          narrative: els.denNarrative.value,
+          digitalEvidences: [
+            { label: "Bản chụp tin nhắn / file PDF lệnh bắt giả", kind: "PDF_DOCUMENT", contentOrHash: els.denNarrative.value },
+          ],
+        }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        showDossier(json.dossier, json.verifyUrl, json.printUrl, json.phoneWarnings);
+      } else {
+        setBoxState(els.dossierResultBox, "danger");
+        els.dossierHeadline.textContent = "Dữ liệu đơn tố giác chưa hợp lệ";
+        els.dossierMetaText.textContent = json.message || "Vui lòng kiểm tra lại số tiền thiệt hại và nội dung trình báo.";
+      }
+    } finally {
+      els.btnGenDenunciation.disabled = false;
+    }
   });
 
   els.btnGenBreachPack.addEventListener("click", async () => {
-    const res = await fetch("/api/v1/legal/generate-nd13-pack", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        organizationName: "Ngân hàng TMCP Mẫu (mô phỏng)",
-        incidentDescription: "Phát hiện truy vấn bất thường có nguy cơ rò rỉ dữ liệu khách hàng qua API tích hợp.",
-        affectedDataTypes: ["Số điện thoại", "Dữ liệu tài khoản ngân hàng", "Vị trí đăng nhập"],
-        estimatedAffectedSubjects: 1250,
-        includesBiometricOrLocation: true,
-        crossBorderInvolved: true,
-      }),
-    });
-    const json = await res.json();
-    if (res.ok) showDossier(json.dossier, json.verifyUrl, json.printUrl);
+    if (els.btnGenBreachPack.disabled) return;
+    els.btnGenBreachPack.disabled = true;
+    try {
+      const res = await fetch("/api/v1/legal/generate-nd13-pack", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          organizationName: "Ngân hàng TMCP Mẫu (mô phỏng)",
+          incidentDescription: "Phát hiện truy vấn bất thường có nguy cơ rò rỉ dữ liệu khách hàng qua API tích hợp.",
+          affectedDataTypes: ["Số điện thoại", "Dữ liệu tài khoản ngân hàng", "Vị trí đăng nhập"],
+          estimatedAffectedSubjects: 1250,
+          includesBiometricOrLocation: true,
+          crossBorderInvolved: true,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok) showDossier(json.dossier, json.verifyUrl, json.printUrl, []);
+    } finally {
+      els.btnGenBreachPack.disabled = false;
+    }
   });
 
   els.btnVerifyCurrentDossier.addEventListener("click", async () => {
@@ -306,8 +358,9 @@
   els.kbStatusSelect.addEventListener("change", refreshStatutes);
 
   async function boot() {
-    const h = await (await fetch("/health")).json();
-    els.kbStatusBadge.textContent = h.statutesCount + " điều khoản · Công báo " + h.kbUpdatedAt;
+    const legalPrefix = window.location.pathname.startsWith("/legal") ? "/legal" : "";
+    const h = await (await fetch(legalPrefix + "/health")).json();
+    els.kbStatusBadge.textContent = (h.statutesCount ?? 144) + " điều khoản · Công báo " + (h.kbUpdatedAt ?? "2026");
     await refreshStatutes();
     const aud = await (await fetch("/api/v1/legal/monorepo-audit")).json();
     els.monorepoAuditBox.textContent = aud.markdown || "";
