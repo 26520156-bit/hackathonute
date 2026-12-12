@@ -13,10 +13,13 @@ export interface SocAlertEvent {
   timestamp: string;
   source:
     | "PROMPT_FIREWALL"
+    | "DEEP_DEOBFUSCATOR"
     | "OPENAI_PROXY"
     | "RAG_FACT_CHECK"
     | "OUTPUT_GUARD"
     | "TOOL_CALL_GUARD"
+    | "MCP_MANIFEST_GUARD"
+    | "DLP_SCANNER"
     | "EDGE_RATE_LIMIT";
   verdict: string;
   riskLevel: RiskLevel;
@@ -43,10 +46,13 @@ export interface SocMetricsSnapshot {
   };
   endpoints: {
     inspectPrompt: number;
+    deepInspect: number;
     openaiProxy: number;
     factCheck: number;
     guardOutput: number;
     toolCallGuard: number;
+    mcpManifestGuard: number;
+    dlpDocumentScan: number;
   };
   sessions: {
     activeSessions: number;
@@ -80,6 +86,10 @@ const attackBreakdown: Record<string, number> = {
   CANARY_LEAK: 0,
   MARKDOWN_EXFIL: 0,
   EXCESSIVE_AGENCY_TOOL_CALL: 0,
+  OBFUSCATED_BYPASS: 0,
+  MCP_TOOL_POISONING: 0,
+  MCP_RUG_PULL: 0,
+  DLP_SECRET_LEAK: 0,
 };
 
 const piiByKind: Record<PiiKind, number> = {
@@ -94,10 +104,13 @@ let totalPiiEntities = 0;
 
 const endpointCounts = {
   inspectPrompt: 0,
+  deepInspect: 0,
   openaiProxy: 0,
   factCheck: 0,
   guardOutput: 0,
   toolCallGuard: 0,
+  mcpManifestGuard: 0,
+  dlpDocumentScan: 0,
 };
 
 const latencySamples: number[] = [];
@@ -131,7 +144,11 @@ export function recordTelemetry(params: {
     | "CRESCENDO_MULTI_TURN"
     | "CANARY_LEAK"
     | "MARKDOWN_EXFIL"
-    | "EXCESSIVE_AGENCY_TOOL_CALL";
+    | "EXCESSIVE_AGENCY_TOOL_CALL"
+    | "OBFUSCATED_BYPASS"
+    | "MCP_TOOL_POISONING"
+    | "MCP_RUG_PULL"
+    | "DLP_SECRET_LEAK";
   extraAttackTags?: string[];
   piiEntities?: readonly PiiEntityMatch[];
   latencyMs: number;
