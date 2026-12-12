@@ -46,6 +46,7 @@
     $("socTabCore").classList.toggle("active", tab === "core");
     $("socTabAgent").classList.toggle("active", tab === "agent");
     $("socTabPolicy").classList.toggle("active", tab === "policy");
+    $("socTabRedteam")?.classList.toggle("active", tab === "redteam");
     if (tab === "policy") loadPolicies();
   }
 
@@ -59,6 +60,8 @@
     $("tabReceipt").classList.toggle("active", tab === "receipt");
     $("tabDeepfake").classList.toggle("active", tab === "deepfake");
     $("tabIntel").classList.toggle("active", tab === "intel");
+    $("tabGraph")?.classList.toggle("active", tab === "graph");
+    $("tabVoice")?.classList.toggle("active", tab === "voice");
   }
 
   function updateEngineBadge(elId, meta) {
@@ -461,8 +464,11 @@
       $("rcpFileMeta").textContent = `Đã nạp mẫu Demo: ${scenario.payload.fileName} (Nhúng XMP Adobe Photoshop)`;
       $("rcpAmount").value = scenario.payload.claimedAmountVnd || "";
       $("rcpNote").value = scenario.payload.noteText || "";
+      if (typeof window.runCanvasElaXraySample === "function") {
+        await window.runCanvasElaXraySample("PHOTOSHOP_EDITED");
+      }
       await runReceiptScan(scenario.payload);
-      $("rcpResult").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      $("xrayStageShell")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     } else if (scenario.targetTab === "vietqr") {
       setCitizenTab("receipt");
       $("qrInput").value = scenario.payload.qrPayload || "";
