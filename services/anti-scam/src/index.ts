@@ -38,6 +38,16 @@ import {
   getScamTelemetrySnapshot,
   recordScamTelemetry,
 } from "./advanced/scam-telemetry.js";
+import {
+  type BotAlertFormatRequest,
+  type BotAlertFormatResponse,
+  formatBotAlert,
+} from "./advanced/bot-alert-formatter.js";
+import {
+  attachSseClient,
+  broadcastBlockedScamEvent,
+  getSseClientCount,
+} from "./advanced/scam-sse-stream.js";
 
 /**
  * MÁY 3 (QUÂN) — ANTI-SCAM SERVICE (Port 4002)
@@ -130,6 +140,7 @@ const server = createServer(async (req, res) => {
         owner: "M3-Quan",
         port: PORT,
         geminiEnabled: Boolean(process.env.GEMINI_API_KEY?.trim()),
+        sseSubscribers: getSseClientCount(),
         endpoints: [
           "POST /api/v1/scam/analyze-message",
           "POST /api/v1/scam/analyze-url",
@@ -137,12 +148,19 @@ const server = createServer(async (req, res) => {
           "POST /api/v1/scam/inspect-vietqr",
           "POST /api/v1/scam/analyze-deepfake-call",
           "POST /api/v1/scam/analyze-apk",
+          "POST /api/v1/scam/format-bot-reply",
+          "GET /api/v1/scam/stream",
           "GET /api/v1/scam/metrics",
           "GET /api/v1/scam/demo-scenarios",
           "ANY /api/v1/scam/intel/*",
         ],
       }),
     );
+    return;
+  }
+
+  if (req.method === "GET" && pathname === "/api/v1/scam/stream") {
+    attachSseClient(req, res, secHeaders);
     return;
   }
 
@@ -262,12 +280,25 @@ const server = createServer(async (req, res) => {
       });
 
       const latencyMs = Math.round(performance.now() - started);
+      const blocked = result.data.verdict === "BLOCK" || result.data.verdict === "HOLD_GUARDIAN";
       recordScamTelemetry({
         endpoint: pathname,
         category: result.data.category,
-        blocked: result.data.verdict === "BLOCK" || result.data.verdict === "HOLD_GUARDIAN",
+        blocked,
         latencyMs,
       });
+      if (blocked) {
+        broadcastBlockedScamEvent({
+          endpoint: pathname,
+          category: result.data.category,
+          verdict: result.data.verdict,
+          riskScore: result.data.riskScore,
+          riskLevel: result.data.riskLevel,
+          summary: result.data.redFlags[0] ?? result.data.urgentAdvice,
+          protectedAmountVnd: 15_000_000,
+          latencyMs,
+        });
+      }
 
       sendJson<ScamMessageAnalyzeResponse>(200, {
         success: true,
@@ -298,12 +329,25 @@ const server = createServer(async (req, res) => {
       });
 
       const latencyMs = Math.round(performance.now() - started);
+      const blocked = data.verdict === "DANGEROUS_PHISHING";
       recordScamTelemetry({
         endpoint: pathname,
-        category: data.verdict === "DANGEROUS_PHISHING" ? "PHISHING_TYPOSQUATTING" : "NONE",
-        blocked: data.verdict === "DANGEROUS_PHISHING",
+        category: blocked ? "PHISHING_TYPOSQUATTING" : "NONE",
+        blocked,
         latencyMs,
       });
+      if (blocked) {
+        broadcastBlockedScamEvent({
+          endpoint: pathname,
+          category: "PHISHING_TYPOSQUATTING",
+          verdict: data.verdict,
+          riskScore: data.riskScore,
+          riskLevel: data.riskLevel,
+          summary: data.flags[0] ?? `Chặn link giả mạo ${data.impersonatedBrand ?? data.domain ?? ""}`.trim(),
+          protectedAmountVnd: 15_000_000,
+          latencyMs,
+        });
+      }
 
       sendJson<PhishingUrlAnalyzeResponse>(200, {
         success: true,
@@ -338,13 +382,27 @@ const server = createServer(async (req, res) => {
       });
 
       const latencyMs = Math.round(performance.now() - started);
+      const blocked = result.data.verdict === "HIGH_FORGERY_RISK";
+      const protectedAmt = body.claimedAmountVnd ?? result.data.ocrExtracted.amountVnd ?? 15_000_000;
       recordScamTelemetry({
         endpoint: pathname,
-        category: result.data.verdict === "HIGH_FORGERY_RISK" ? "FAKE_RECEIPT_FORGERY" : "NONE",
-        blocked: result.data.verdict === "HIGH_FORGERY_RISK",
+        category: blocked ? "FAKE_RECEIPT_FORGERY" : "NONE",
+        blocked,
         latencyMs,
-        protectedAmountVnd: body.claimedAmountVnd ?? result.data.ocrExtracted.amountVnd,
+        protectedAmountVnd: protectedAmt,
       });
+      if (blocked) {
+        broadcastBlockedScamEvent({
+          endpoint: pathname,
+          category: "FAKE_RECEIPT_FORGERY",
+          verdict: result.data.verdict,
+          riskScore: result.data.suspicionScore,
+          riskLevel: result.data.riskLevel,
+          summary: result.data.forensicSignals[0] ?? "Chặn ảnh biên lai chuyển khoản giả mạo.",
+          protectedAmountVnd: protectedAmt,
+          latencyMs,
+        });
+      }
 
       sendJson<ReceiptForensicsResponse>(200, {
         success: true,
@@ -375,13 +433,26 @@ const server = createServer(async (req, res) => {
       });
 
       const latencyMs = Math.round(performance.now() - started);
+      const blocked = data.riskScore >= 60;
       recordScamTelemetry({
         endpoint: pathname,
-        category: data.riskScore >= 60 ? "PHISHING_TYPOSQUATTING" : "NONE",
-        blocked: data.riskScore >= 60,
+        category: blocked ? "PHISHING_TYPOSQUATTING" : "NONE",
+        blocked,
         latencyMs,
         protectedAmountVnd: data.amountVnd,
       });
+      if (blocked) {
+        broadcastBlockedScamEvent({
+          endpoint: pathname,
+          category: "PHISHING_TYPOSQUATTING",
+          verdict: "BLOCK",
+          riskScore: data.riskScore,
+          riskLevel: data.riskLevel,
+          summary: data.warnings[0] ?? "Chặn mã QR giả mạo / Quishing.",
+          protectedAmountVnd: data.amountVnd ?? 15_000_000,
+          latencyMs,
+        });
+      }
 
       sendJson<VietQrInspectResponse>(200, {
         success: true,
@@ -408,13 +479,26 @@ const server = createServer(async (req, res) => {
         riskScore: data.riskScore,
         deepfakeProbability: data.deepfakeProbability,
       });
+      const blocked = data.verdict === "BLOCK" || data.verdict === "HOLD_GUARDIAN";
       recordScamTelemetry({
         endpoint: pathname,
         category: data.riskScore >= 28 ? "DEEPFAKE_VIDEO_CALL" : "NONE",
-        blocked: data.verdict === "BLOCK" || data.verdict === "HOLD_GUARDIAN",
+        blocked,
         latencyMs,
         protectedAmountVnd: body.requestedAmountVnd,
       });
+      if (blocked) {
+        broadcastBlockedScamEvent({
+          endpoint: pathname,
+          category: "DEEPFAKE_VIDEO_CALL",
+          verdict: data.verdict,
+          riskScore: data.riskScore,
+          riskLevel: data.riskLevel,
+          summary: data.detectedSignals[0] ?? "Chặn cuộc gọi Video Call Deepfake mượn tiền gấp.",
+          protectedAmountVnd: body.requestedAmountVnd ?? 15_000_000,
+          latencyMs,
+        });
+      }
 
       sendJson<DeepfakeCallAnalyzeResponse>(200, {
         success: true,
@@ -442,12 +526,25 @@ const server = createServer(async (req, res) => {
         lethalComboDetected: data.lethalComboDetected,
         impersonatedApp: data.impersonatedApp ?? "none",
       });
+      const blocked = data.verdict === "BLOCK";
       recordScamTelemetry({
         endpoint: pathname,
         category: data.riskScore >= 28 ? "FAKE_VNEID_MALWARE_APK" : "NONE",
-        blocked: data.verdict === "BLOCK",
+        blocked,
         latencyMs,
       });
+      if (blocked) {
+        broadcastBlockedScamEvent({
+          endpoint: pathname,
+          category: "FAKE_VNEID_MALWARE_APK",
+          verdict: data.verdict,
+          riskScore: data.riskScore,
+          riskLevel: data.riskLevel,
+          summary: data.flags[0] ?? `Chặn tệp .APK mã độc giả mạo ${data.impersonatedApp ?? "ứng dụng"}.`,
+          protectedAmountVnd: 15_000_000,
+          latencyMs,
+        });
+      }
 
       sendJson<ApkMalwareAnalyzeResponse>(200, {
         success: true,
@@ -489,6 +586,24 @@ const server = createServer(async (req, res) => {
           count: DEMO_SCENARIOS_2026.length,
           scenarios: DEMO_SCENARIOS_2026,
         },
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs: Math.round(performance.now() - started),
+          engine: "deterministic-rules-fallback",
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 9. POST /api/v1/scam/format-bot-reply
+    if (req.method === "POST" && pathname === "/api/v1/scam/format-bot-reply") {
+      const body = parseJsonBody<BotAlertFormatRequest>(rawBody);
+      const data: BotAlertFormatResponse = formatBotAlert(body);
+      sendJson<BotAlertFormatResponse>(200, {
+        success: true,
+        data,
         meta: {
           requestId: crypto.randomUUID(),
           service: "anti-scam",
