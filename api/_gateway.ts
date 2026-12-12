@@ -617,22 +617,10 @@ function rewriteHtmlForUnifiedHost(
     );
   }
 
-  // Khi nhúng liền mạch vào 1 Web App duy nhất (?embed=1): tinh gọn khoảng đệm & đồng bộ sáng/tối
+  // Khi nhúng liền mạch vào 1 Web App duy nhất (?embed=1): dùng file cùng nguồn /__embed-* để giữ 100% CSP strict (0 unsafe-inline)
   if (isEmbed && out.includes("</head>")) {
-    const embedHead = `<style id="trustshield-embed-style">
-html,body{scroll-behavior:smooth}
-body{margin:0!important;padding-bottom:24px!important}
-</style>
-<script>
-window.addEventListener("message",function(ev){
-  if(ev.origin!==window.location.origin)return;
-  if(ev.data&&ev.data.type==="trustshield-theme"){
-    var t=ev.data.theme==="dark"?"dark":"light";
-    document.documentElement.setAttribute("data-theme",t);
-    document.body&&document.body.classList&&document.body.classList.toggle("dark",t==="dark");
-  }
-});
-</script>`;
+    const embedHead = `<link rel="stylesheet" href="/__embed-style.css" />
+<script src="/__embed-sync.js" defer></script>`;
     out = out.replace("</head>", `${embedHead}\n</head>`);
   }
 
@@ -747,7 +735,29 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     const parsedUrl = new URL(req.url ?? "/", `http://${req.headers.host || "localhost"}`);
     const pathname = parsedUrl.pathname;
 
-    // 1. Unified Hub & Health endpoints
+    // 1. Unified Hub, Embed static helpers & Health endpoints
+    if (req.method === "GET" && pathname === "/__embed-style.css") {
+      res.writeHead(200, {
+        "content-type": "text/css; charset=utf-8",
+        "x-content-type-options": "nosniff",
+        "cache-control": "public, max-age=300",
+      });
+      res.end("html,body{scroll-behavior:smooth}body{margin:0!important;padding-bottom:24px!important}\n");
+      return;
+    }
+
+    if (req.method === "GET" && pathname === "/__embed-sync.js") {
+      res.writeHead(200, {
+        "content-type": "application/javascript; charset=utf-8",
+        "x-content-type-options": "nosniff",
+        "cache-control": "public, max-age=300",
+      });
+      res.end(
+        'window.addEventListener("message",function(ev){if(ev.origin!==window.location.origin)return;if(ev.data&&ev.data.type==="trustshield-theme"){var t=ev.data.theme==="dark"?"dark":"light";document.documentElement.setAttribute("data-theme",t);if(document.body&&document.body.classList)document.body.classList.toggle("dark",t==="dark");}});\n',
+      );
+      return;
+    }
+
     if (req.method === "GET" && pathname === "/hub") {
       res.writeHead(200, {
         "content-type": "text/html; charset=utf-8",
