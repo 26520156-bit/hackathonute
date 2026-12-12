@@ -1,0 +1,13 @@
+{
+  "name": "@hackathon/screen-guardian",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Live Screen Guardian with Explicit ALLOW/DENY Consent, CV/Vision PII Shield, Mobile Face Biometrics + Liveness & PC scrypt PIN + Recovery (Port 4012)",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "test": "tsx src/self-test.ts",
+    "agent": "tsx companion/host-guardian-agent.ts"
+  }
+}

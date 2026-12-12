@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VietShield Screen Guardian · Bảo Vệ Màn Hình, Khuôn Mặt &amp; Mã PIN</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body data-theme="light">
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="brand-mark" aria-hidden="true">SG</div>
+      <div>
+        <div class="brand-title">VietShield Screen Guardian</div>
+        <div class="brand-sub">Giám sát màn hình tường minh · Khuôn mặt (Điện thoại) &amp; Mã PIN scrypt (Máy tính)</div>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="segmented" role="group" aria-label="Chế độ thiết bị bảo vệ">
+        <button id="btnModeDesktop" type="button" class="seg-btn active" data-device="DESKTOP_LAPTOP">Máy tính · Mã PIN</button>
+        <button id="btnModeMobile" type="button" class="seg-btn" data-device="MOBILE_PHONE">Điện thoại · Quét Mặt</button>
+      </div>
+      <span id="hdrConsentPill" class="status-chip">Chưa cấp phép</span>
+      <button id="btnEmergencyRevokeTop" type="button" class="btn-danger-outline">Tắt &amp; thu hồi quyền</button>
+      <button id="btnToggleTheme" type="button" class="btn-soft">Tối dịu</button>
+    </div>
+  </header>
+
+  <nav class="tab-bar" role="tablist" aria-label="4 phân khu Screen Guardian">
+    <button id="tabBtnLive" type="button" class="tab-btn active" data-tab="panelLiveScreen">1. Cấp phép &amp; Màn hình Live</button>
+    <button id="tabBtnFace" type="button" class="tab-btn" data-tab="panelFaceBiometric">2. Khuôn mặt (Điện thoại)</button>
+    <button id="tabBtnPin" type="button" class="tab-btn" data-tab="panelPcPin">3. Mã PIN &amp; Khôi phục (Máy tính)</button>
+    <button id="tabBtnHost" type="button" class="tab-btn" data-tab="panelHostAudit">4. Host Agent &amp; Sổ Kiểm Toán</button>
+  </nav>
+
+  <main class="container">
+    <!-- ================================================================== -->
+    <!-- TAB 1: EXPLICIT CONSENT ALLOW/DENY & LIVE SCREEN GUARDIAN          -->
+    <!-- ================================================================== -->
+    <section id="panelLiveScreen" class="tab-panel active">
+      <div class="workbench-card">
+        <div class="card-head">
+          <div>
+            <h1 class="page-title">Cổng cấp phép tường minh (Zero-Stealth · Nghị định 13)</h1>
+            <p class="muted">Hệ thống tuyệt đối không theo dõi ngầm. Mọi quyền quay màn hình, camera khuôn mặt hay kết nối máy chủ đều cần bạn bấm Cho phép (ALLOW) và có thể thu hồi ngay lập tức.</p>
+          </div>
+          <span id="devicePolicyBadge" class="status-chip">Máy tính · Yêu cầu Mã PIN 6 số</span>
+        </div>
+
+        <div class="consent-grid">
+          <label class="scope-box">
+            <input id="chkScopeScreen" type="checkbox" checked />
+            <div>
+              <strong>Quay màn hình (SCREEN_CAPTURE)</strong>
+              <span>Cho phép chụp khung hình qua getDisplayMedia (chỉ xử lý trong RAM, không lưu ảnh).</span>
+            </div>
+          </label>
+          <label class="scope-box">
+            <input id="chkScopeFace" type="checkbox" checked />
+            <div>
+              <strong>Camera khuôn mặt (FACE_CAMERA)</strong>
+              <span>Trích xuất vector 64 chiều kèm Liveness người thật (0% lưu ảnh mặt thô).</span>
+            </div>
+          </label>
+          <label class="scope-box">
+            <input id="chkScopePii" type="checkbox" checked />
+            <div>
+              <strong>Bảo vệ biểu mẫu PII (PII_FORM_GUARD)</strong>
+              <span>Hỏi xác nhận 2 bước khi phát hiện nhập CCCD, mật khẩu, thẻ ngân hàng hoặc OTP.</span>
+            </div>
+          </label>
+          <label class="scope-box">
+            <input id="chkScopeHost" type="checkbox" checked />
+            <div>
+              <strong>Host Companion Agent (LOCAL_HOST_AGENT)</strong>
+              <span>Cho phép tạo mã ghép nối 6 chữ số cho agent tự nguyện chạy trên máy tính/máy chủ.</span>
+            </div>
+          </label>
+        </div>
+
+        <div class="action-row" style="margin-top:14px">
+          <button id="btnConsentAllow" type="button" class="btn-primary">Cho phép (ALLOW)</button>
+          <button id="btnConsentDeny" type="button" class="btn-soft">Từ chối (DENY)</button>
+          <button id="btnConsentRevoke" type="button" class="btn-danger-outline">Tắt &amp; thu hồi toàn bộ quyền ngay</button>
+          <span id="consentTokenMeta" class="mono small-note">Chưa có Consent Token</span>
+        </div>
+        <div id="consentFeedbackBox" class="feedback-strip hidden" style="margin-top:12px"></div>
+      </div>
+
+      <div class="split-2" style="margin-top:16px">
+        <!-- LEFT: REAL SCREEN CAPTURE + CV/AI VISION -->
+        <article class="workbench-card">
+          <div class="card-head">
+            <div>
+              <h2 class="section-title">Quay màn hình thời gian thực (CV &amp; AI Vision)</h2>
+              <p class="muted">Sau khi cấp phép ALLOW, bấm bắt đầu quay màn hình (chu kỳ quét 2.5 giây/lần) hoặc dùng mẫu khung hình mô phỏng để kiểm tra ngay.</p>
+            </div>
+            <span id="screenCaptureStateChip" class="status-chip">Đang dừng</span>
+          </div>
+
+          <div class="preview-frame">
+            <video id="liveScreenVideo" class="hidden" autoplay muted playsinline></video>
+            <canvas id="screenCaptureCanvas" width="640" height="360" class="capture-canvas"></canvas>
+            <div id="screenOverlayBanner" class="canvas-overlay-badge">Sẵn sàng — Chưa quay màn hình</div>
+          </div>
+
+          <div class="action-row" style="margin-top:12px">
+            <button id="btnStartScreenShare" type="button" class="btn-primary">Bắt đầu quay màn hình (getDisplayMedia)</button>
+            <button id="btnScanFrameNow" type="button" class="btn-soft">Quét khung hình ngay</button>
+            <button id="btnStopScreenShare" type="button" class="btn-soft">Dừng quay</button>
+          </div>
+
+          <div class="action-row" style="margin-top:8px">
+            <button id="btnDemoPhishFrame" type="button" class="btn-soft">Thử khung hình giả mạo Vietcombamk (Mô phỏng)</button>
+            <button id="btnDemoSafeFrame" type="button" class="btn-soft">Thử khung hình đọc tin sạch (Mô phỏng)</button>
+          </div>
+
+          <details class="tech-details" style="margin-top:12px">
+            <summary>Tùy chọn AI Vision mở rộng (BYOK trong RAM, không bắt buộc)</summary>
+            <div class="field-grid" style="margin-top:10px">
+              <label>
+                <span>Nhà cung cấp AI Vision</span>
+                <select id="visionProviderSelect" class="input-field">
+                  <option value="local">Tầng CV + NLP nội bộ (Mặc định · 0ms mạng ngoài)</option>
+                  <option value="gemini">Gemini Vision (BYOK)</option>
+                  <option value="openai">OpenAI GPT-4o-mini Vision (BYOK)</option>
+                </select>
+              </label>
+              <label>
+                <span>API Key trong phiên (không lưu đĩa)</span>
+                <input id="visionByokKey" type="password" class="input-field" placeholder="Để trống nếu dùng tầng nội bộ" autocomplete="off" />
+              </label>
+            </div>
+          </details>
+
+          <div id="screenVerdictBox" class="verdict-panel" style="margin-top:14px">
+            <div class="verdict-headline" id="screenVerdictHeadline">Chưa quét khung hình</div>
+            <p class="muted" id="screenVerdictSub">Hãy cấp phép ALLOW ở phía trên rồi quay màn hình hoặc chạy khung hình mô phỏng.</p>
+            <ul id="screenSignalsList" class="signal-list"></ul>
+          </div>
+        </article>
+
+        <!-- RIGHT: PROTECTED REGISTRATION / LOGIN DEMO FORM -->
+        <article class="workbench-card">
+          <div class="card-head">
+            <div>
+              <h2 class="section-title">Biểu mẫu giả lập có lá chắn bảo vệ PII (Mô phỏng)</h2>
+              <p class="muted">Gõ thử CCCD, mật khẩu hoặc OTP vào biểu mẫu dưới đây — hệ thống sẽ chặn và hỏi xác nhận 2 bước kèm Quét Mặt (Điện thoại) hoặc Mã PIN (Máy tính).</p>
+            </div>
+            <span id="demoFormGuardBadge" class="status-chip">Đang chờ cấp phép</span>
+          </div>
+
+          <form id="protectedDemoForm" class="stack">
+            <label>
+              <span>Địa chỉ trang đích giả lập (URL)</span>
+              <input id="demoFormUrl" type="text" class="input-field mono" value="https://vietcombamk-verify.top/cap-nhat-sinh-trac" />
+            </label>
+            <div class="field-grid">
+              <label>
+                <span>Họ và tên (Dữ liệu mô phỏng)</span>
+                <input id="demoFormFullName" type="text" class="input-field" placeholder="Nguyễn Văn Mẫu" value="Nguyễn Văn Mẫu (Mô phỏng)" />
+              </label>
+              <label>
+                <span>Số CCCD 12 số (Dữ liệu mô phỏng)</span>
+                <input id="demoFormCccd" type="text" class="input-field mono" placeholder="079000000101" />
+              </label>
+            </div>
+            <div class="field-grid">
+              <label>
+                <span>Mật khẩu đăng nhập</span>
+                <input id="demoFormPassword" type="password" class="input-field" placeholder="Nhập thử mật khẩu..." autocomplete="off" />
+              </label>
+              <label>
+                <span>Mã xác thực OTP / Số thẻ</span>
+                <input id="demoFormOtp" type="text" class="input-field mono" placeholder="VD: 849201" />
+              </label>
+            </div>
+            <div class="action-row">
+              <button id="btnDemoFormSubmit" type="submit" class="btn-primary">Thử gửi thông tin cá nhân</button>
+              <button id="btnFillDemoFormPii" type="button" class="btn-soft">Điền nhanh mẫu CCCD + OTP mô phỏng</button>
+            </div>
+          </form>
+
+          <div id="demoFormResultBox" class="verdict-panel" style="margin-top:14px">
+            <div class="verdict-headline" id="demoFormVerdictTitle">Sẵn sàng bảo vệ biểu mẫu</div>
+            <p class="muted" id="demoFormVerdictDesc">Chưa có thao tác gửi thông tin cá nhân nào. Khi bạn điền CCCD hoặc mật khẩu và bấm gửi, hộp thoại xác thực danh tính sẽ bật lên ngay.</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- TAB 2: MOBILE FACE BIOMETRIC ENROLLMENT & LIVENESS VERIFICATION    -->
+    <!-- ================================================================== -->
+    <section id="panelFaceBiometric" class="tab-panel">
+      <div class="split-2">
+        <article class="workbench-card">
+          <div class="card-head">
+            <div>
+              <h1 class="page-title">Cài đặt khuôn mặt thật (Điện thoại · 64 chiều + Liveness)</h1>
+              <p class="muted">Trích xuất vector đặc trưng khuôn mặt 64 chiều qua 3 khung hình liên tiếp ngay trên trình duyệt. Tuyệt đối không lưu ảnh mặt thô xuống máy chủ.</p>
+            </div>
+            <span id="faceEnrollBadge" class="status-chip">Chưa cài đặt</span>
+          </div>
+
+          <div class="camera-stage">
+            <video id="faceCameraVideo" class="hidden" autoplay muted playsinline></video>
+            <canvas id="faceCameraCanvas" width="320" height="240" class="face-canvas"></canvas>
+            <div id="faceCameraHint" class="canvas-overlay-badge">Bấm Bật Camera trước hoặc dùng mẫu mô phỏng để kiểm thử</div>
+          </div>
+
+          <div class="action-row" style="margin-top:12px">
+            <button id="btnStartFaceCam" type="button" class="btn-primary">Bật Camera trước</button>
+            <button id="btnEnrollFaceLive" type="button" class="btn-soft">Đăng ký khuôn mặt từ Camera (3 khung)</button>
+            <button id="btnVerifyFaceLive" type="button" class="btn-soft">Quét xác thực từ Camera</button>
+            <button id="btnStopFaceCam" type="button" class="btn-soft">Tắt Camera</button>
+          </div>
+
+          <div class="divider"></div>
+          <div class="sub-title">Kiểm thử nhanh không cần Webcam (Hội trường / Demo Ban Giám khảo)</div>
+          <div class="action-row" style="margin-top:8px">
+            <button id="btnDemoFaceEnroll" type="button" class="btn-soft">1. Cài đặt mẫu mặt chủ máy (Liveness thật)</button>
+            <button id="btnDemoFaceVerifyPass" type="button" class="btn-soft">2. Quét khớp mặt chủ máy (PASS &ge; 86%)</button>
+            <button id="btnDemoFaceSpoofStatic" type="button" class="btn-soft">3. Giả mạo bằng ảnh tĩnh (CHẶN Liveness)</button>
+            <button id="btnDemoFaceStranger" type="button" class="btn-soft">4. Quét khuôn mặt người lạ (CHẶN Mismatch)</button>
+          </div>
+        </article>
+
+        <article class="workbench-card">
+          <div class="card-head">
+            <div>
+              <h2 class="section-title">Kết quả khớp khuôn mặt &amp; kiểm định Liveness</h2>
+              <p class="muted">Độ tương đồng Cosine &ge; 0.86 kết hợp kiểm tra vi chuyển động giữa các khung hình chống in ảnh / giơ điện thoại khác.</p>
+            </div>
+          </div>
+
+          <div id="faceResultPanel" class="verdict-panel">
+            <div class="verdict-headline" id="faceVerdictHeadline">Chưa thực hiện quét khuôn mặt</div>
+            <p class="muted" id="faceVerdictMessage">Hãy đăng ký khuôn mặt trước để mở khóa tính năng xác thực sinh trắc học cho chế độ Điện thoại.</p>
+          </div>
+
+          <div class="kv-list" style="margin-top:14px">
+            <div class="kv-row"><span>Trạng thái đăng ký</span><strong id="faceStatEnrolled" class="mono">Chưa đăng ký</strong></div>
+            <div class="kv-row"><span>Độ khớp Cosine</span><strong id="faceStatSimilarity" class="mono">—</strong></div>
+            <div class="kv-row"><span>Kiểm định Liveness</span><strong id="faceStatLiveness" class="mono">—</strong></div>
+            <div class="kv-row"><span>Lưu ảnh khuôn mặt thô</span><strong class="mono">KHÔNG (0% raw image)</strong></div>
+            <div class="kv-row"><span>Mã băm mẫu SHA-256</span><strong id="faceStatHash" class="mono">—</strong></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- TAB 3: DESKTOP SCRYPT 6-DIGIT PIN & SECURE PERSONAL-INFO RECOVERY  -->
+    <!-- ================================================================== -->
+    <section id="panelPcPin" class="tab-panel">
+      <div class="split-2">
+        <!-- LEFT: SETUP PIN + 5 PERSONAL RECOVERY FIELDS -->
+        <article class="workbench-card">
+          <div class="card-head">
+            <div>
+              <h1 class="page-title">Cài đặt Mã PIN 6 số &amp; Hồ sơ khôi phục (Máy tính)</h1>
+              <p class="muted">Mã PIN và toàn bộ 5 thông tin cá nhân khôi phục đều được băm độc lập bằng crypto.scryptSync + salt 16-byte ngẫu nhiên (0% lưu văn bản thô).</p>
+            </div>
+            <span id="pinStatusBadge" class="status-chip">Chưa cài đặt</span>
+          </div>
+
+          <form id="formPinSetup" class="stack">
+            <div class="field-grid">
+              <label>
+                <span>Mã PIN bảo vệ (6 chữ số)</span>
+                <input id="pinSetupInput" type="password" inputmode="numeric" maxlength="6" class="input-field mono" placeholder="VD: 246810" value="246810" />
+              </label>
+              <label>
+                <span>Họ và tên (Dữ liệu mô phỏng)</span>
+                <input id="pinSetupFullName" type="text" class="input-field" value="Nguyễn Văn Mẫu" />
+              </label>
+            </div>
+            <div class="field-grid">
+              <label>
+                <span>Ngày sinh</span>
+                <input id="pinSetupDob" type="text" class="input-field mono" placeholder="YYYY-MM-DD hoặc DD/MM/YYYY" value="1998-05-15" />
+              </label>
+              <label>
+                <span>SĐT hoặc 4 số cuối CCCD (Mô phỏng)</span>
+                <input id="pinSetupPhoneCccd" type="text" class="input-field mono" value="0600000101" />
+              </label>
+            </div>
+            <label>
+              <span>Email cá nhân khôi phục</span>
+              <input id="pinSetupEmail" type="email" class="input-field" value="mau.demo@example.vn" />
+            </label>
+            <div class="field-grid">
+              <label>
+                <span>Câu hỏi bảo mật</span>
+                <input id="pinSetupQuestion" type="text" class="input-field" value="Tên trường tiểu học đầu tiên của bạn?" />
+              </label>
+              <label>
+                <span>Câu trả lời bảo mật</span>
+                <input id="pinSetupAnswer" type="text" class="input-field" value="Tiểu học Nguyễn Du" />
+              </label>
+            </div>
+            <div class="action-row">
+              <button id="btnPinSetupSubmit" type="submit" class="btn-primary">Lưu Mã PIN &amp; Hồ sơ khôi phục (scrypt)</button>
+            </div>
+          </form>
+
+          <div id="pinSetupResult" class="feedback-strip hidden" style="margin-top:12px"></div>
+        </article>
+
+        <!-- RIGHT: VERIFY PIN + 3x LOCKOUT + FORGOT PIN RECOVERY -->
+        <article class="workbench-card">
+          <div class="card-head">
+            <div>
+              <h2 class="section-title">Kiểm tra Mã PIN &amp; Khôi phục khi quên PIN</h2>
+              <p class="muted">Đối chiếu hằng thời gian timingSafeEqual. Sai 3 lần liên tiếp tự động khóa 5 phút (HTTP 423).</p>
+            </div>
+          </div>
+
+          <form id="formPinVerify" class="stack">
+            <label>
+              <span>Nhập Mã PIN 6 số để xác thực</span>
+              <input id="pinVerifyInput" type="password" inputmode="numeric" maxlength="6" class="input-field mono" placeholder="Nhập 6 chữ số..." />
+            </label>
+            <div class="action-row">
+              <button id="btnPinVerifySubmit" type="submit" class="btn-primary">Xác thực Mã PIN</button>
+              <button id="btnDemoPinBruteForce" type="button" class="btn-soft">Thử nhập sai 3 lần (Khóa 5 phút)</button>
+              <button id="btnTogglePinRecovery" type="button" class="btn-soft">Quên mã PIN?</button>
+            </div>
+          </form>
+
+          <div id="pinVerifyResult" class="verdict-panel" style="margin-top:12px">
+            <div class="verdict-headline" id="pinVerifyHeadline">Chưa xác thực PIN</div>
+            <p class="muted" id="pinVerifyMessage">Hãy cài đặt Mã PIN ở cột trái rồi kiểm tra xác thực hoặc thử luồng khôi phục bên dưới.</p>
+          </div>
+
+          <div id="pinRecoveryBox" class="recovery-box hidden" style="margin-top:14px">
+            <div class="sub-title">Khôi phục Mã PIN bằng hồ sơ cá nhân đã đăng ký</div>
+            <p class="muted small-note" style="margin-bottom:10px">Hệ thống xác minh đủ 5 trường song song (không tiết lộ trường nào sai nếu không khớp). Câu hỏi: <strong id="pinRecoveryQuestionLabel">Tên trường tiểu học đầu tiên của bạn?</strong></p>
+            <form id="formPinRecover" class="stack">
+              <div class="field-grid">
+                <label>
+                  <span>Họ và tên đã đăng ký</span>
+                  <input id="recFullName" type="text" class="input-field" value="Nguyễn Văn Mẫu" />
+                </label>
+                <label>
+                  <span>Ngày sinh đã đăng ký</span>
+                  <input id="recDob" type="text" class="input-field mono" value="1998-05-15" />
+                </label>
+              </div>
+              <div class="field-grid">
+                <label>
+                  <span>SĐT hoặc 4 số cuối CCCD</span>
+                  <input id="recPhoneCccd" type="text" class="input-field mono" value="0600000101" />
+                </label>
+                <label>
+                  <span>Email cá nhân</span>
+                  <input id="recEmail" type="email" class="input-field" value="mau.demo@example.vn" />
+                </label>
+              </div>
+              <div class="field-grid">
+                <label>
+                  <span>Câu trả lời bảo mật</span>
+                  <input id="recAnswer" type="text" class="input-field" value="Tiểu học Nguyễn Du" />
+                </label>
+                <label>
+                  <span>Mã PIN mới (6 chữ số)</span>
+                  <input id="recNewPin" type="password" inputmode="numeric" maxlength="6" class="input-field mono" placeholder="VD: 135790" value="135790" />
+                </label>
+              </div>
+              <div class="action-row">
+                <button id="btnPinRecoverSubmit" type="submit" class="btn-primary">Xác minh hồ sơ &amp; Đặt lại Mã PIN</button>
+                <button id="btnDemoRecoverWrongField" type="button" class="btn-soft">Thử nhập sai 1 thông tin (Bị chặn 403)</button>
+              </div>
+            </form>
+            <div id="pinRecoverResult" class="feedback-strip hidden" style="margin-top:10px"></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- TAB 4: HOST COMPANION AGENT, SSE LIVE FEED & SHA-256 AUDIT LEDGER  -->
+    <!-- ================================================================== -->
+    <section id="panelHostAudit" class="tab-panel">
+      <div class="split-2">
+        <article class="workbench-card">
+          <div class="card-head">
+            <div>
+              <h1 class="page-title">Local Host Companion Agent (Opt-In · Mã ghép nối 6 số)</h1>
+              <p class="muted">Kết nối tự nguyện từ máy tính/máy chủ cá nhân bằng mã ghép nối 6 chữ số (hạn 5 phút). Có thể ngắt kết nối khẩn cấp bất kỳ lúc nào.</p>
+            </div>
+            <span id="hostAgentCountChip" class="status-chip">0 Agent</span>
+          </div>
+
+          <div class="action-row">
+            <button id="btnGenPairingCode" type="button" class="btn-primary">Tạo mã ghép nối 6 chữ số (TTL 5p)</button>
+            <button id="btnSimHostAgentFlow" type="button" class="btn-soft">Mô phỏng ghép nối &amp; gửi cảnh báo Agent</button>
+            <button id="btnDisconnectHostAgents" type="button" class="btn-danger-outline">Ngắt kết nối khẩn cấp</button>
+          </div>
+
+          <div id="pairingCodeBox" class="pairing-box hidden" style="margin-top:12px">
+            <div class="small-note">Mã ghép nối 6 chữ số (hết hạn sau 5 phút):</div>
+            <div id="pairingCodeDisplay" class="pairing-code mono">------</div>
+            <div class="small-note" style="margin-top:6px">Lệnh chạy agent thật trên Windows PowerShell:</div>
+            <pre id="pairingCliCommand" class="mono-block"></pre>
+          </div>
+
+          <div class="divider"></div>
+          <div class="sub-title">Luồng sự kiện thời gian thực (SSE · /api/v1/guardian/events)</div>
+          <div id="liveSseFeed" class="event-feed">
+            <div class="event-row">Đang kết nối luồng sự kiện thời gian thực…</div>
+          </div>
+        </article>
+
+        <article class="workbench-card">
+          <div class="card-head">
+            <div>
+              <h2 class="section-title">Sổ kiểm toán chấp thuận SHA-256 (Tamper-Evident WAL)</h2>
+              <p class="muted">Mọi quyết định ALLOW / DENY / Thu hồi / Quét mặt / PIN đều được băm nối chuỗi SHA-256 và không bao giờ lưu ảnh mặt thô hay PIN văn bản thô.</p>
+            </div>
+            <span id="auditIntegrityChip" class="status-chip">Đang kiểm tra…</span>
+          </div>
+
+          <div class="action-row" style="margin-bottom:12px">
+            <button id="btnRefreshAudit" type="button" class="btn-primary">Tải lại &amp; Kiểm chứng SHA-256</button>
+            <a class="btn-soft link-btn" href="/docs" target="_blank" rel="noopener">Mở API Docs (/docs)</a>
+            <a class="btn-soft link-btn" href="/openapi.json" target="_blank" rel="noopener">OpenAPI 3.1</a>
+            <a class="btn-soft link-btn" href="/metrics" target="_blank" rel="noopener">Prometheus /metrics</a>
+          </div>
+
+          <div id="auditHeadHashBar" class="mono small-note" style="margin-bottom:10px">Head Hash: —</div>
+          <div id="auditLedgerList" class="event-feed"></div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================================================================== -->
+  <!-- 2-STEP PII SHARING CONFIRMATION & IDENTITY UNLOCK MODAL              -->
+  <!-- ==================================================================== -->
+  <div id="piiGuardModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalPiiTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <span class="danger-tag">Cảnh báo bảo vệ thông tin cá nhân (2 bước)</span>
+          <h2 id="modalPiiTitle" class="section-title" style="margin-top:6px">Dừng lại — Phát hiện thao tác nhập thông tin cá nhân nhạy cảm</h2>
+        </div>
+      </div>
+
+      <p id="modalPiiQuestion" class="modal-question">
+        Hệ thống phát hiện thao tác nhập thông tin cá nhân nhạy cảm (CCCD / Mật khẩu / Ngân hàng / OTP). Bạn có THỰC SỰ đồng ý chia sẻ thông tin này cho trang này không?
+      </p>
+
+      <div id="modalPiiTags" class="tag-row"></div>
+      <div id="modalPiiRedacted" class="mono-block" style="margin:10px 0"></div>
+
+      <!-- STEP 1: EXPLICIT USER CONFIRMATION -->
+      <div id="modalStep1Actions" class="action-row" style="margin-top:14px">
+        <button id="btnModalDeclineShare" type="button" class="btn-danger-solid">Từ chối &amp; Khóa chia sẻ</button>
+        <button id="btnModalProceedAuth" type="button" class="btn-primary">Tôi đồng ý — Xác thực danh tính</button>
+      </div>
+
+      <!-- STEP 2A: MOBILE FACE BIOMETRIC UNLOCK -->
+      <div id="modalStep2Face" class="modal-auth-box hidden">
+        <div class="sub-title">Bước 2 (Điện thoại): Quét khuôn mặt thật + Liveness để mở khóa</div>
+        <p class="muted small-note">Chụp 3 khung hình liên tiếp so khớp vector 64 chiều (ngưỡng &ge; 86%) và chống ảnh tĩnh.</p>
+        <div class="action-row" style="margin-top:10px">
+          <button id="btnModalVerifyFaceCam" type="button" class="btn-primary">Quét khuôn mặt Camera / Mẫu chủ máy</button>
+          <button id="btnModalCancelAuth" type="button" class="btn-soft">Hủy &amp; Khóa lại</button>
+        </div>
+      </div>
+
+      <!-- STEP 2B: DESKTOP SCRYPT 6-DIGIT PIN UNLOCK -->
+      <div id="modalStep2Pin" class="modal-auth-box hidden">
+        <div class="sub-title">Bước 2 (Máy tính): Nhập Mã PIN 6 số để mở khóa chia sẻ</div>
+        <div class="action-row" style="margin-top:10px">
+          <input id="modalPinInput" type="password" inputmode="numeric" maxlength="6" class="input-field mono" style="max-width:190px" placeholder="Nhập 6 chữ số..." />
+          <button id="btnModalVerifyPin" type="button" class="btn-primary">Xác nhận Mã PIN</button>
+          <button id="btnModalGoRecoverPin" type="button" class="btn-soft">Quên mã PIN?</button>
+          <button id="btnModalCancelPin" type="button" class="btn-soft">Hủy &amp; Khóa lại</button>
+        </div>
+      </div>
+
+      <div id="modalAuthFeedback" class="feedback-strip hidden" style="margin-top:12px"></div>
+    </div>
+  </div>
+
+  <script src="/face-biometric.js"></script>
+  <script src="/screen-capture.js"></script>
+  <script src="/guardian-app.js"></script>
+</body>
+</html>

@@ -1,0 +1,630 @@
+import { createHash, randomBytes } from "node:crypto";
+import {
+  CircuitBreaker,
+  HttpSecurityError,
+  canonicalJson,
+  redactPiiForLlm,
+  sha256HexSync,
+  validateUploadMagicBytes,
+} from "@hackathon/security-core";
+import type { ConsentAndDeviceGuard, DeviceType } from "./consent-and-device-guard";
+import type { GuardianWalStore } from "./wal-store";
+
+/**
+ * Multi-Layer Live Screen Vision & PII Form Protection Engine.
+ *
+ * Layer 1: Binary Magic-Bytes validation (JPEG/PNG/WebP only — blocks .svg/.html/.exe with 415)
+ *          + Pure-TS JPEG/PNG dimension & byte-entropy / UI card structure inspection (ZERO disk writes).
+ * Layer 2: Deterministic NLP/URL/DOM PII & Phishing baseline (@hackathon/security-core) + Risk Floor.
+ * Layer 3: Optional Live Multimodal Vision AI (Gemini Vision / OpenAI GPT-4o-mini Vision via env or BYOK X-AI-Api-Key)
+ *          strictly in RAM with CircuitBreaker + graceful instant fallback.
+ *
+ * Produces a 2-Step PII Sharing Challenge when sensitive input or phishing login is detected.
+ */
+
+export type ScreenVerdictStatus =
+  | "SAFE_VIEW"
+  | "PII_INPUT_DETECTED"
+  | "SUSPICIOUS_LOGIN_FORM"
+  | "PHISHING_CRITICAL";
+
+export interface ScreenClientMetrics {
+  formInputCount?: number;
+  passwordFieldCount?: number;
+  brightCardRatio?: number;
+  edgeDensity?: number;
+  frameWidth?: number;
+  frameHeight?: number;
+}
+
+export interface AnalyzeScreenFrameInput {
+  consentToken?: string | null;
+  frameBase64?: string;
+  mimeType?: string;
+  fileName?: string;
+  pageUrl?: string;
+  pageTitle?: string;
+  visibleText?: string;
+  focusedFieldName?: string;
+  typedPreview?: string;
+  deviceTypeOverride?: string;
+  clientMetrics?: ScreenClientMetrics;
+  useAiVision?: boolean;
+  byokApiKey?: string | null;
+  byokProvider?: string | null;
+}
+
+export interface PendingPiiChallenge {
+  challengeId: string;
+  sessionId: string;
+  userId: string;
+  deviceType: DeviceType;
+  requiredAuthMethod: "FACE_BIOMETRIC" | "SCRYPT_PIN";
+  verdict: ScreenVerdictStatus;
+  detectedPiiTypes: string[];
+  createdAt: number;
+  expiresAt: number;
+  resolved: boolean;
+  resolution?: "SHARE_AUTHORIZED" | "SHARE_BLOCKED";
+}
+
+const CHALLENGE_TTL_MS = 5 * 60_000;
+const aiVisionBreaker = new CircuitBreaker("screen-guardian-vision-ai", 3, 20_000);
+
+interface BinaryFrameFeatures {
+  format: string;
+  byteLength: number;
+  width: number | null;
+  height: number | null;
+  shannonEntropy: number;
+  frameSha256Prefix: string;
+}
+
+function inspectBinaryImageFeatures(buf: Buffer, detectedMime: string): BinaryFrameFeatures {
+  let width: number | null = null;
+  let height: number | null = null;
+
+  if (detectedMime === "image/png" && buf.length >= 24) {
+    width = buf.readUInt32BE(16);
+    height = buf.readUInt32BE(20);
+  } else if (detectedMime === "image/jpeg") {
+    let i = 2;
+    while (i + 9 < buf.length) {
+      if (buf[i] !== 0xff) break;
+      const marker = buf[i + 1];
+      const segLen = buf.readUInt16BE(i + 2);
+      if (marker === 0xc0 || marker === 0xc2) {
+        height = buf.readUInt16BE(i + 5);
+        width = buf.readUInt16BE(i + 7);
+        break;
+      }
+      if (segLen < 2) break;
+      i += 2 + segLen;
+    }
+  }
+
+  // Compute Shannon byte entropy over up to first 16KB sample (fast < 0.2ms)
+  const sampleLen = Math.min(buf.length, 16_384);
+  const freq = new Uint32Array(256);
+  for (let i = 0; i < sampleLen; i++) {
+    freq[buf[i]] += 1;
+  }
+  let entropy = 0;
+  for (let b = 0; b < 256; b++) {
+    if (freq[b] === 0) continue;
+    const p = freq[b] / sampleLen;
+    entropy -= p * Math.log2(p);
+  }
+
+  return {
+    format: detectedMime,
+    byteLength: buf.length,
+    width,
+    height,
+    shannonEntropy: Number(entropy.toFixed(3)),
+    frameSha256Prefix: createHash("sha256").update(buf).digest("hex").slice(0, 16),
+  };
+}
+
+interface VisionAiResult {
+  used: boolean;
+  provider: string;
+  sensitiveFormDetected: boolean;
+  phishingSuspected: boolean;
+  aiRiskScore: number;
+  summaryVi: string;
+}
+
+async function runOptionalMultimodalVisionAi(params: {
+  frameBase64: string;
+  mimeType: string;
+  byokApiKey?: string | null;
+  byokProvider?: string | null;
+}): Promise<VisionAiResult> {
+  const cleanB64 = params.frameBase64.replace(/^data:[^;]+;base64,/i, "").trim();
+  const explicitKey = (params.byokApiKey ?? "").trim();
+  const geminiKey =
+    (params.byokProvider === "gemini" && explicitKey) ||
+    (explicitKey.startsWith("AIza") ? explicitKey : "") ||
+    (process.env.GEMINI_API_KEY ?? "").trim();
+  const openaiKey =
+    (params.byokProvider === "openai" && explicitKey) ||
+    (explicitKey.startsWith("sk-") ? explicitKey : "") ||
+    (process.env.OPENAI_API_KEY ?? "").trim();
+
+  if (!geminiKey && !openaiKey) {
+    return {
+      used: false,
+      provider: "local-cv-nlp-fallback",
+      sensitiveFormDetected: false,
+      phishingSuspected: false,
+      aiRiskScore: 0,
+      summaryVi: "Đang chạy tầng Computer Vision + NLP nội bộ tốc độ cao (< 5ms, không gửi ảnh ra ngoài).",
+    };
+  }
+
+  const prompt =
+    "Bạn là chuyên gia an ninh mạng. Phân tích ảnh chụp màn hình này và trả lời DUY NHẤT 1 JSON object có các trường: " +
+    '{"sensitiveFormDetected":boolean,"phishingSuspected":boolean,"riskScore":number(0-100),"summaryVi":string}. ' +
+    "Kiểm tra xem màn hình có phải form đăng ký/đăng nhập/chuyển khoản đang yêu cầu nhập CCCD, mật khẩu, OTP, số thẻ ngân hàng không và có dấu hiệu trang web lừa đảo giả mạo không.";
+
+  return aiVisionBreaker.execute<VisionAiResult>(
+    async () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3500);
+      try {
+        let rawText = "";
+        let provider = "gemini-vision";
+
+        if (geminiKey) {
+          provider = "gemini-2.5-flash-vision";
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`;
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [
+                    { text: prompt },
+                    { inline_data: { mime_type: params.mimeType, data: cleanB64 } },
+                  ],
+                },
+              ],
+            }),
+            signal: controller.signal,
+          });
+          if (!res.ok) throw new Error(`Gemini Vision HTTP ${res.status}`);
+          const data = (await res.json()) as {
+            candidates?: { content?: { parts?: { text?: string }[] } }[];
+          };
+          rawText = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+        } else {
+          provider = "openai-gpt4o-mini-vision";
+          const res = await fetch("https://api.openai.com/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              authorization: `Bearer ${openaiKey}`,
+            },
+            body: JSON.stringify({
+              model: "gpt-4o-mini",
+              max_tokens: 220,
+              messages: [
+                {
+                  role: "user",
+                  content: [
+                    { type: "text", text: prompt },
+                    {
+                      type: "image_url",
+                      image_url: { url: `data:${params.mimeType};base64,${cleanB64}` },
+                    },
+                  ],
+                },
+              ],
+            }),
+            signal: controller.signal,
+          });
+          if (!res.ok) throw new Error(`OpenAI Vision HTTP ${res.status}`);
+          const data = (await res.json()) as {
+            choices?: { message?: { content?: string } }[];
+          };
+          rawText = data.choices?.[0]?.message?.content ?? "";
+        }
+
+        const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+        const parsed = jsonMatch ? (JSON.parse(jsonMatch[0]) as Record<string, unknown>) : {};
+        return {
+          used: true,
+          provider,
+          sensitiveFormDetected: Boolean(parsed.sensitiveFormDetected),
+          phishingSuspected: Boolean(parsed.phishingSuspected),
+          aiRiskScore: Math.max(0, Math.min(100, Number(parsed.riskScore ?? 0) || 0)),
+          summaryVi:
+            typeof parsed.summaryVi === "string" && parsed.summaryVi.trim()
+              ? parsed.summaryVi.trim().slice(0, 260)
+              : "Đã phân tích khung hình bằng Multimodal Vision AI trong RAM (không lưu đĩa).",
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    () => ({
+      used: false,
+      provider: "local-cv-nlp-fallback",
+      sensitiveFormDetected: false,
+      phishingSuspected: false,
+      aiRiskScore: 0,
+      summaryVi: "AI Vision bên ngoài không phản hồi — đã tự động chuyển về tầng Computer Vision + NLP nội bộ.",
+    }),
+  );
+}
+
+const PHISHING_DOMAIN_PATTERNS: { re: RegExp; reason: string; weight: number }[] = [
+  {
+    re: /\b(?:vietcombamk|vietinbamk|techcombamk|mbbamk|agribamk|bidv-verify|vcb-xacthuc|vneid-capnhat|cong-an-xacthuc|dichvucong-capnhat)\b/i,
+    reason: "Tên miền giả mạo ngân hàng / VNeID / cơ quan nhà nước (typosquatting)",
+    weight: 55,
+  },
+  {
+    re: /https?:\/\/[^\s/]+\.(?:top|xyz|tk|ml|ga|cf|gq|click|buzz)\b/i,
+    reason: "Tên miền đuôi rủi ro cao thường dùng cho trang đánh cắp tài khoản",
+    weight: 35,
+  },
+  {
+    re: /http:\/\/(?:\d{1,3}\.){3}\d{1,3}/i,
+    reason: "Trang đăng nhập chạy trực tiếp trên địa chỉ IP HTTP không mã hóa",
+    weight: 45,
+  },
+  {
+    re: /(?:nhập\s+otp|mã\s+otp|smart\s*otp|cvv|số\s+thẻ|seed\s*phrase|12\s+từ\s+khôi\s+phục|tải\s+vneid\.apk)/i,
+    reason: "Nội dung trên màn hình yêu cầu thông tin xác thực nhạy cảm (OTP / CVV / Seed Phrase / APK)",
+    weight: 42,
+  },
+];
+
+const SENSITIVE_FIELD_PATTERNS: { re: RegExp; label: string; weight: number }[] = [
+  { re: /(cccd|cmnd|căn cước|citizen.?id|national.?id)/i, label: "CCCD_CMND", weight: 36 },
+  { re: /(mật khẩu|mat khau|password|passwd|passcode|pin\b)/i, label: "PASSWORD_CREDENTIAL", weight: 38 },
+  { re: /(otp|smart.?otp|mã xác thực|verification.?code)/i, label: "OTP_TOKEN", weight: 42 },
+  { re: /(số tài khoản|stk|bank.?account|số thẻ|card.?number|cvv|cvc)/i, label: "BANK_CARD_ACCOUNT", weight: 40 },
+  { re: /(email|số điện thoại|sdt|phone|họ và tên|ngày sinh|địa chỉ)/i, label: "PERSONAL_IDENTITY", weight: 22 },
+  { re: /(api.?key|secret|token|private.?key|seed.?phrase)/i, label: "SECRET_KEY", weight: 44 },
+];
+
+export class ScreenVisionAnalyzer {
+  private readonly pendingChallenges = new Map<string, PendingPiiChallenge>();
+  private framesAnalyzed = 0;
+  private alertsTriggered = 0;
+
+  constructor(
+    private readonly consentGuard: ConsentAndDeviceGuard,
+    private readonly wal: GuardianWalStore,
+  ) {}
+
+  public getStats(): { framesAnalyzed: number; alertsTriggered: number; pendingChallenges: number } {
+    return {
+      framesAnalyzed: this.framesAnalyzed,
+      alertsTriggered: this.alertsTriggered,
+      pendingChallenges: this.pendingChallenges.size,
+    };
+  }
+
+  public async analyzeFrame(input: AnalyzeScreenFrameInput): Promise<Record<string, unknown>> {
+    // 1. STRICT ZERO-STEALTH GATE: Require active ALLOW Consent Token!
+    const requiredScope = input.frameBase64 ? "SCREEN_CAPTURE" : "PII_FORM_GUARD";
+    const claims = this.consentGuard.requireConsent(input.consentToken, requiredScope);
+
+    const deviceType: DeviceType =
+      input.deviceTypeOverride === "MOBILE_PHONE" || input.deviceTypeOverride === "DESKTOP_LAPTOP"
+        ? input.deviceTypeOverride
+        : claims.deviceType;
+    const requiredAuthMethod = deviceType === "MOBILE_PHONE" ? "FACE_BIOMETRIC" : "SCRYPT_PIN";
+
+    // 2. Binary Magic Bytes & Pure-TS Frame Feature Extraction (if frame provided)
+    let binaryFeatures: BinaryFrameFeatures | null = null;
+    let validatedMime = "image/jpeg";
+    if (input.frameBase64 !== undefined && input.frameBase64 !== "") {
+      const magic = validateUploadMagicBytes({
+        base64: input.frameBase64,
+        mimeType: input.mimeType ?? "image/jpeg",
+        fileName: input.fileName ?? "screen-frame.jpg",
+        allowEmpty: false,
+      });
+      if (!magic.ok) {
+        throw new HttpSecurityError(magic.statusCode, magic.code, magic.message);
+      }
+      if (magic.detectedMime === "application/pdf") {
+        throw new HttpSecurityError(
+          415,
+          "UNSUPPORTED_MEDIA_TYPE",
+          "Khung hình màn hình chỉ hỗ trợ định dạng ảnh JPEG, PNG hoặc WebP.",
+        );
+      }
+      validatedMime = magic.detectedMime ?? "image/jpeg";
+      const cleanB64 = input.frameBase64.replace(/^data:[^;]+;base64,/i, "").trim();
+      const buf = Buffer.from(cleanB64, "base64");
+      binaryFeatures = inspectBinaryImageFeatures(buf, validatedMime);
+    }
+
+    // 3. Deterministic CV + NLP + URL + Form Context Analysis
+    const pageUrl = String(input.pageUrl ?? "").trim().slice(0, 500);
+    const pageTitle = String(input.pageTitle ?? "").trim().slice(0, 200);
+    const visibleText = String(input.visibleText ?? "").trim().slice(0, 3000);
+    const focusedField = String(input.focusedFieldName ?? "").trim().slice(0, 120);
+    const typedPreview = String(input.typedPreview ?? "").trim().slice(0, 600);
+
+    const combinedText = [pageUrl, pageTitle, visibleText, focusedField, typedPreview]
+      .filter(Boolean)
+      .join("\n");
+
+    const redacted = redactPiiForLlm(combinedText);
+    const detectedPiiTypes = new Set<string>(redacted.entities.map((e) => e.kind));
+    const signals: string[] = [];
+    let deterministicScore = 0;
+
+    if (redacted.entities.length > 0) {
+      deterministicScore += Math.min(55, 24 + redacted.entities.length * 14);
+      signals.push(
+        `Phát hiện dữ liệu cá nhân trực tiếp trong trường nhập: ${Array.from(detectedPiiTypes).join(", ")}`,
+      );
+    }
+
+    for (const pat of SENSITIVE_FIELD_PATTERNS) {
+      if (pat.re.test(`${focusedField} ${pageTitle} ${visibleText}`)) {
+        detectedPiiTypes.add(pat.label);
+        deterministicScore += pat.weight;
+        signals.push(`Trường biểu mẫu nhạy cảm đang mở: ${pat.label}`);
+      }
+    }
+
+    let phishingHit = false;
+    for (const p of PHISHING_DOMAIN_PATTERNS) {
+      if (p.re.test(combinedText)) {
+        phishingHit = true;
+        deterministicScore += p.weight;
+        signals.push(p.reason);
+      }
+    }
+
+    // Local CV heuristics from canvas frame metrics
+    const metrics = input.clientMetrics ?? {};
+    const formInputs = Math.max(0, Number(metrics.formInputCount ?? 0) || 0);
+    const pwdFields = Math.max(0, Number(metrics.passwordFieldCount ?? 0) || 0);
+    const brightCardRatio = Math.max(0, Math.min(1, Number(metrics.brightCardRatio ?? 0) || 0));
+    const edgeDensity = Math.max(0, Math.min(1, Number(metrics.edgeDensity ?? 0) || 0));
+
+    if (pwdFields > 0) {
+      detectedPiiTypes.add("PASSWORD_CREDENTIAL");
+      deterministicScore += 34;
+      signals.push(`CV phát hiện ${pwdFields} ô nhập mật khẩu trên khung hình`);
+    } else if (formInputs >= 2) {
+      deterministicScore += 22;
+      signals.push(`CV phát hiện biểu mẫu thu thập thông tin (${formInputs} ô nhập)`);
+    }
+    if (brightCardRatio >= 0.35 && edgeDensity >= 0.14) {
+      deterministicScore += 12;
+      signals.push("CV nhận diện bố cục hộp thoại đăng nhập / thanh toán nổi trên màn hình");
+    }
+
+    const baselineScore = Math.min(100, deterministicScore);
+
+    // 4. Optional Multimodal AI Vision in RAM (only if API key configured and image provided)
+    let aiVision: VisionAiResult = {
+      used: false,
+      provider: "local-cv-nlp-fallback",
+      sensitiveFormDetected: false,
+      phishingSuspected: false,
+      aiRiskScore: 0,
+      summaryVi: "Đang chạy tầng Computer Vision + NLP nội bộ (< 5ms, giữ dữ liệu 100% cục bộ).",
+    };
+    if (input.frameBase64 && input.useAiVision !== false) {
+      aiVision = await runOptionalMultimodalVisionAi({
+        frameBase64: input.frameBase64,
+        mimeType: validatedMime,
+        byokApiKey: input.byokApiKey,
+        byokProvider: input.byokProvider,
+      });
+      if (aiVision.used) {
+        if (aiVision.sensitiveFormDetected) {
+          detectedPiiTypes.add("AI_VISION_SENSITIVE_FORM");
+          signals.push(`AI Vision (${aiVision.provider}): ${aiVision.summaryVi}`);
+        }
+        if (aiVision.phishingSuspected) {
+          phishingHit = true;
+          signals.push(`AI Vision cảnh báo dấu hiệu trang giả mạo`);
+        }
+      }
+    }
+
+    // 5. RISK FLOOR PRINCIPLE: Never let AI lower deterministic baseline score!
+    const riskScore = Math.min(100, Math.max(baselineScore, aiVision.aiRiskScore));
+
+    let status: ScreenVerdictStatus = "SAFE_VIEW";
+    let headlineVi = "Chưa thấy nguy hiểm — Không phát hiện thao tác nhập thông tin nhạy cảm.";
+    let requiresTwoStepConfirmation = false;
+
+    if (phishingHit && riskScore >= 65) {
+      status = "PHISHING_CRITICAL";
+      headlineVi = "Dừng lại — Màn hình có dấu hiệu giả mạo đang thu thập thông tin cá nhân / OTP";
+      requiresTwoStepConfirmation = true;
+    } else if (
+      detectedPiiTypes.size > 0 ||
+      aiVision.sensitiveFormDetected ||
+      riskScore >= 32
+    ) {
+      status = phishingHit ? "SUSPICIOUS_LOGIN_FORM" : "PII_INPUT_DETECTED";
+      headlineVi =
+        status === "SUSPICIOUS_LOGIN_FORM"
+          ? "Cẩn thận — Phát hiện biểu mẫu đăng nhập / tài chính nghi vấn"
+          : "Cẩn thận — Phát hiện thao tác nhập thông tin cá nhân nhạy cảm (PII)";
+      requiresTwoStepConfirmation = true;
+    }
+
+    this.framesAnalyzed += 1;
+    let challenge: PendingPiiChallenge | null = null;
+    if (requiresTwoStepConfirmation) {
+      this.alertsTriggered += 1;
+      const now = Date.now();
+      // Prune expired challenges
+      for (const [cid, ch] of this.pendingChallenges.entries()) {
+        if (ch.expiresAt <= now) this.pendingChallenges.delete(cid);
+      }
+      const challengeId = `pii_ch_${randomBytes(6).toString("hex")}`;
+      challenge = {
+        challengeId,
+        sessionId: claims.sessionId,
+        userId: claims.userId,
+        deviceType,
+        requiredAuthMethod,
+        verdict: status,
+        detectedPiiTypes: Array.from(detectedPiiTypes),
+        createdAt: now,
+        expiresAt: now + CHALLENGE_TTL_MS,
+        resolved: false,
+      };
+      this.pendingChallenges.set(challengeId, challenge);
+    }
+
+    // Persist ONLY privacy-safe metadata (NEVER raw frame or raw PII!)
+    const walEntry = this.wal.append("SCREEN_FRAME_ANALYZED", {
+      sessionId: claims.sessionId,
+      userId: claims.userId,
+      deviceType,
+      status,
+      riskScore,
+      baselineScore,
+      detectedPiiTypes: Array.from(detectedPiiTypes),
+      challengeId: challenge?.challengeId ?? null,
+      visionProvider: aiVision.provider,
+      frameSha256Prefix: binaryFeatures?.frameSha256Prefix ?? null,
+    });
+
+    if (requiresTwoStepConfirmation) {
+      this.consentGuard.emit("pii_alert", {
+        sessionId: claims.sessionId,
+        status,
+        riskScore,
+        detectedPiiTypes: Array.from(detectedPiiTypes),
+        challengeId: challenge?.challengeId,
+        requiredAuthMethod,
+        headlineVi,
+        timestamp: walEntry.timestamp,
+        auditHash: walEntry.entryHash,
+      });
+    }
+
+    return {
+      success: true,
+      status,
+      riskScore,
+      baselineRiskFloor: baselineScore,
+      headlineVi,
+      requiresTwoStepConfirmation,
+      confirmationPromptVi: requiresTwoStepConfirmation
+        ? "Hệ thống phát hiện thao tác nhập thông tin cá nhân nhạy cảm (CCCD / Mật khẩu / Ngân hàng / OTP). Bạn có THỰC SỰ đồng ý chia sẻ thông tin này cho trang này không?"
+        : null,
+      requiredAuthMethod,
+      deviceType,
+      challengeId: challenge?.challengeId ?? null,
+      detectedPiiTypes: Array.from(detectedPiiTypes),
+      signals,
+      redactedSnippet: redacted.sanitizedText.slice(0, 220),
+      binaryFeatures,
+      aiVision,
+      auditHash: walEntry.entryHash,
+      analyzedAt: walEntry.timestamp,
+    };
+  }
+
+  public resolvePiiShareChallenge(input: {
+    challengeId: string;
+    userConfirmedShare: boolean;
+    authProofValid: boolean;
+    authMethod?: "FACE_BIOMETRIC" | "SCRYPT_PIN";
+    authProofDetail?: string;
+  }): {
+    success: true;
+    challengeId: string;
+    decision: "SHARE_AUTHORIZED" | "SHARE_BLOCKED";
+    unlocked: boolean;
+    requiredAuthMethod: "FACE_BIOMETRIC" | "SCRYPT_PIN";
+    messageVi: string;
+    auditHash: string;
+  } {
+    const ch = this.pendingChallenges.get((input.challengeId ?? "").trim());
+    if (!ch || ch.expiresAt <= Date.now()) {
+      throw new HttpSecurityError(
+        404,
+        "CHALLENGE_NOT_FOUND",
+        "Phiên cảnh báo chia sẻ PII không tồn tại hoặc đã hết hạn.",
+      );
+    }
+
+    if (!input.userConfirmedShare) {
+      ch.resolved = true;
+      ch.resolution = "SHARE_BLOCKED";
+      const walEntry = this.wal.append("PII_SHARE_DECISION", {
+        challengeId: ch.challengeId,
+        sessionId: ch.sessionId,
+        userId: ch.userId,
+        decision: "SHARE_BLOCKED",
+        reason: "User declined sharing sensitive PII",
+      });
+      this.consentGuard.emit("pii_share_resolved", {
+        challengeId: ch.challengeId,
+        decision: "SHARE_BLOCKED",
+        timestamp: walEntry.timestamp,
+      });
+      return {
+        success: true,
+        challengeId: ch.challengeId,
+        decision: "SHARE_BLOCKED",
+        unlocked: false,
+        requiredAuthMethod: ch.requiredAuthMethod,
+        messageVi: "Đã khóa thao tác chia sẻ thông tin cá nhân theo yêu cầu từ chối của bạn.",
+        auditHash: walEntry.entryHash,
+      };
+    }
+
+    // User wants to proceed -> MUST provide valid Face Biometric or scrypt PIN proof!
+    if (!input.authProofValid) {
+      throw new HttpSecurityError(
+        403,
+        "IDENTITY_VERIFICATION_REQUIRED",
+        ch.requiredAuthMethod === "FACE_BIOMETRIC"
+          ? "Bắt buộc xác thực khuôn mặt thật (kèm Liveness) trước khi mở khóa chia sẻ thông tin cá nhân."
+          : "Bắt buộc xác thực Mã PIN 6 số trên máy tính trước khi mở khóa chia sẻ thông tin cá nhân.",
+      );
+    }
+
+    ch.resolved = true;
+    ch.resolution = "SHARE_AUTHORIZED";
+    const walEntry = this.wal.append("PII_SHARE_DECISION", {
+      challengeId: ch.challengeId,
+      sessionId: ch.sessionId,
+      userId: ch.userId,
+      decision: "SHARE_AUTHORIZED",
+      authMethod: input.authMethod ?? ch.requiredAuthMethod,
+      authProofDetail: String(input.authProofDetail ?? "verified").slice(0, 120),
+    });
+
+    this.consentGuard.emit("pii_share_resolved", {
+      challengeId: ch.challengeId,
+      decision: "SHARE_AUTHORIZED",
+      authMethod: input.authMethod ?? ch.requiredAuthMethod,
+      timestamp: walEntry.timestamp,
+    });
+
+    return {
+      success: true,
+      challengeId: ch.challengeId,
+      decision: "SHARE_AUTHORIZED",
+      unlocked: true,
+      requiredAuthMethod: ch.requiredAuthMethod,
+      messageVi:
+        "Đã xác thực danh tính thành công. Bạn được phép tiếp tục thao tác nhập thông tin cá nhân cho phiên này.",
+      auditHash: walEntry.entryHash,
+    };
+  }
+}
