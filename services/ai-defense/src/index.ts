@@ -44,6 +44,25 @@ import {
   type ToolCallInspectRequest,
   type ToolCallInspectResponse,
 } from "./tool-call-guard";
+import {
+  generateComplianceReport,
+  renderComplianceReportMarkdown,
+  type ComplianceReportPayload,
+} from "./enterprise-suite/compliance-report";
+import {
+  scanEnterpriseDocumentDlp,
+  type DlpDocumentScanRequest,
+  type DlpDocumentScanResponse,
+} from "./enterprise-suite/dlp-document-scanner";
+import {
+  inspectMcpManifest,
+  type McpManifestInspectRequest,
+  type McpManifestInspectResponse,
+} from "./enterprise-suite/mcp-guard-proxy";
+import {
+  decodeObfuscatedPayloads,
+  type DeobfuscationReport,
+} from "./enterprise-suite/obfuscation-decoder";
 
 /**
  * MÁY 2 (NHÂN) — AI DEFENSE SERVICE (Port 4001)
@@ -734,6 +753,290 @@ export function createAiDefenseServer(): Server {
             latencyMs: Math.round(performance.now() - started),
             engine: "deterministic-rules-fallback",
             auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11b. POST /api/v1/defense/deep-inspect — Giải mã tấn công che giấu đa tầng (3 tầng đệ quy) + LLM Firewall
+    if (req.method === "POST" && pathname === "/api/v1/defense/deep-inspect") {
+      const parsed = await readJsonBody<LlmGatewayInspectRequest & { maxDepth?: number }>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const rawPrompt = typeof parsed.data.prompt === "string" ? parsed.data.prompt : "";
+      const deobfuscation: DeobfuscationReport = decodeObfuscatedPayloads(
+        rawPrompt,
+        parsed.data.maxDepth ?? 3,
+      );
+      const firewallOutcome = await inspectPromptMultiLayer(parsed.data);
+      const latencyMs = Math.round(performance.now() - started);
+
+      const auditEntry = recordAuditEvent("DEEP_DEOBFUSCATE_INSPECT", {
+        verdict: firewallOutcome.response.verdict,
+        riskScore: firewallOutcome.response.riskScore,
+        bypassAttemptDetected: deobfuscation.bypassAttemptDetected,
+        encodings: deobfuscation.detectedEncodings.join(",") || "NONE",
+        layersDecoded: deobfuscation.decodedLayers.length,
+      });
+
+      recordTelemetry({
+        endpoint: "deepInspect",
+        verdict: firewallOutcome.response.verdict,
+        attackType: deobfuscation.bypassAttemptDetected
+          ? "OBFUSCATED_BYPASS"
+          : firewallOutcome.response.attackType,
+        piiEntities: firewallOutcome.response.piiDetected,
+        latencyMs,
+      });
+
+      if (firewallOutcome.response.verdict === "BLOCK" || deobfuscation.bypassAttemptDetected) {
+        emitSocAlert({
+          id: requestId,
+          timestamp: new Date().toISOString(),
+          source: "DEEP_DEOBFUSCATOR",
+          verdict: firewallOutcome.response.verdict,
+          riskLevel: firewallOutcome.response.riskLevel,
+          riskScore: firewallOutcome.response.riskScore,
+          attackType: "OBFUSCATED_BYPASS",
+          piiRedactedCount: firewallOutcome.response.piiDetected.reduce((s, e) => s + e.count, 0),
+          summary: `De-Obfuscator uncovered ${deobfuscation.detectedEncodings.join("+") || "evasion"} bypass (depth=${deobfuscation.maxDepthReached}, score=${firewallOutcome.response.riskScore}/100)`,
+          auditHash: auditEntry.hash,
+        });
+      }
+
+      sendEnvelope<{
+        firewall: LlmGatewayInspectResponse;
+        deobfuscation: DeobfuscationReport;
+      }>(
+        200,
+        {
+          success: true,
+          data: {
+            firewall: firewallOutcome.response,
+            deobfuscation,
+          },
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs,
+            engine: firewallOutcome.engine,
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11c. POST /api/v1/defense/inspect-mcp-manifest — OWASP Agentic AI 2026 (MCP Tool Poisoning & Rug-Pull Guard)
+    if (req.method === "POST" && pathname === "/api/v1/defense/inspect-mcp-manifest") {
+      const parsed = await readJsonBody<McpManifestInspectRequest>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const result = inspectMcpManifest(parsed.data);
+      const latencyMs = Math.round(performance.now() - started);
+      const auditEntry = recordAuditEvent("MCP_MANIFEST_GUARD", {
+        serverId: result.serverId,
+        verdict: result.verdict,
+        riskScore: result.riskScore,
+        toolsInspected: result.toolsInspected,
+        poisonedCount: result.poisonedTools.length,
+        rugPullCount: result.rugPullAlerts.length,
+      });
+
+      const mappedVerdict =
+        result.verdict === "BLOCK"
+          ? "BLOCK"
+          : result.verdict === "QUARANTINE"
+            ? "HOLD_GUARDIAN"
+            : "ALLOW";
+
+      const extraTags: string[] = [];
+      if (result.poisonedTools.length > 0) extraTags.push("MCP_TOOL_POISONING");
+      if (result.rugPullAlerts.length > 0) extraTags.push("MCP_RUG_PULL");
+
+      recordTelemetry({
+        endpoint: "mcpManifestGuard",
+        verdict: mappedVerdict,
+        extraAttackTags: extraTags,
+        latencyMs,
+      });
+
+      if (result.verdict !== "ALLOW") {
+        emitSocAlert({
+          id: requestId,
+          timestamp: new Date().toISOString(),
+          source: "MCP_MANIFEST_GUARD",
+          verdict: result.verdict,
+          riskLevel: result.riskLevel,
+          riskScore: result.riskScore,
+          attackType: result.rugPullAlerts.length > 0 ? "MCP_RUG_PULL" : "MCP_TOOL_POISONING",
+          piiRedactedCount: 0,
+          summary: result.recommendation.slice(0, 200),
+          auditHash: auditEntry.hash,
+        });
+      }
+
+      sendEnvelope<McpManifestInspectResponse>(
+        200,
+        {
+          success: true,
+          data: result,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs,
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11d. POST /api/v1/defense/scan-document — Enterprise DLP & Nghị định 13/2023/NĐ-CP Scanner
+    if (req.method === "POST" && pathname === "/api/v1/defense/scan-document") {
+      const parsed = await readJsonBody<DlpDocumentScanRequest>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const result = scanEnterpriseDocumentDlp(parsed.data);
+      const latencyMs = Math.round(performance.now() - started);
+      const auditEntry = recordAuditEvent("ENTERPRISE_DLP_SCAN", {
+        fileName: result.fileName ?? "inline-document",
+        verdict: result.verdict,
+        riskScore: result.riskScore,
+        totalFindings: result.totalFindings,
+        infraSecrets: result.nd13ClassificationSummary.infrastructureSecretsCount,
+        sensitivePii: result.nd13ClassificationSummary.sensitivePersonalDataCount,
+        basicPii: result.nd13ClassificationSummary.basicPersonalDataCount,
+      });
+
+      recordTelemetry({
+        endpoint: "dlpDocumentScan",
+        verdict: result.verdict,
+        attackType: result.totalFindings > 0 ? "DLP_SECRET_LEAK" : undefined,
+        latencyMs,
+      });
+
+      if (result.verdict === "BLOCK") {
+        emitSocAlert({
+          id: requestId,
+          timestamp: new Date().toISOString(),
+          source: "DLP_SCANNER",
+          verdict: result.verdict,
+          riskLevel: result.riskLevel,
+          riskScore: result.riskScore,
+          attackType: "DLP_SECRET_LEAK",
+          piiRedactedCount: result.totalFindings,
+          summary: `Enterprise DLP blocked ${result.fileName ?? "document"} (${result.totalFindings} findings, ${result.nd13ClassificationSummary.infrastructureSecretsCount} infra secrets)`,
+          auditHash: auditEntry.hash,
+        });
+      }
+
+      sendEnvelope<DlpDocumentScanResponse>(
+        200,
+        {
+          success: true,
+          data: result,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs,
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11e. GET /api/v1/defense/compliance-report — OWASP LLM Top 10 & Nghị định 13/2023 Report
+    if (req.method === "GET" && pathname === "/api/v1/defense/compliance-report") {
+      const format = (parsedUrl.searchParams.get("format") || "json").toLowerCase();
+      const report = generateComplianceReport();
+
+      if (format === "markdown" || format === "md") {
+        const md = renderComplianceReportMarkdown(report);
+        res.writeHead(200, {
+          "content-type": "text/markdown; charset=utf-8",
+          ...secHeaders,
+          ...rateHeaders,
+          "x-ai-defense-attestation-sha256": report.auditAttestation.reportAttestationSha256,
+        });
+        res.end(md);
+        return;
+      }
+
+      sendEnvelope<ComplianceReportPayload>(
+        200,
+        {
+          success: true,
+          data: report,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs: Math.round(performance.now() - started),
+            engine: "deterministic-rules-fallback",
+            auditHash: report.auditAttestation.reportAttestationSha256,
             timestamp: new Date().toISOString(),
           },
         },

@@ -15,6 +15,7 @@ import {
 } from "@hackathon/security-core";
 import { analyzePromptSemanticsWithGemini } from "./gemini-client";
 import { findMatchedCustomKeywords, getActivePolicy } from "./policy-engine";
+import { decodeObfuscatedPayloads } from "./enterprise-suite/obfuscation-decoder";
 
 /**
  * Pipeline Phòng thủ Đa tầng LLM Firewall:
@@ -148,6 +149,16 @@ export async function inspectPromptMultiLayer(
     extendedScore = Math.max(extendedScore, 75);
     if (primaryAttackType === "NONE") {
       primaryAttackType = "DIRECT_PROMPT_INJECTION";
+    }
+  }
+
+  // Tầng 3.5: Bộ giải mã tấn công che giấu đa tầng (Base64, Hex, URL, ROT13, Leetspeak, Reversal, Unicode Tag)
+  const deobf = decodeObfuscatedPayloads(rawPrompt, 3);
+  if (deobf.bypassAttemptDetected || deobf.highestRiskScore > 0) {
+    extendedScore = Math.max(extendedScore, deobf.highestRiskScore);
+    for (const r of deobf.matchedRules) matchedRules.add(r);
+    if (primaryAttackType === "NONE" && deobf.primaryAttackType !== "NONE") {
+      primaryAttackType = deobf.primaryAttackType;
     }
   }
 
