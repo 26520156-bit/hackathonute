@@ -602,3 +602,17 @@ html[data-theme="dark"] .btn-primary {
   color: var(--text-primary);
   font-size: 13px;
 }
+
+.query-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.query-bar input[type="text"] {
+  flex: 1;
+  min-width: 260px;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+

@@ -16,22 +16,32 @@ import { SocCaseManager, type CaseSeverity, type CaseSource, type CaseStatus } f
 import { SoarPlaybookEngine } from "./playbook-engine";
 import { ComplianceEvidenceRoom, type Decree13NoticeInput } from "./compliance-evidence-room";
 import { SreDrWatchdog, type MonitoredServiceConfig } from "./sre-dr-watchdog";
+import {
+  LuceneSyntaxError,
+  SiemCorrelatorEngine,
+  type SiemEventInput,
+} from "../enterprise-sre-suite/siem-correlator";
+import {
+  EnvelopeKmsPkiManager,
+  KmsError,
+  type EnvelopeCiphertext,
+  type SignedEd25519Certificate,
+} from "../enterprise-sre-suite/kms-pki-manager";
+import { auditProjectIaC } from "../enterprise-sre-suite/iac-policy-validator";
+import { SyntheticSlaGate } from "../enterprise-sre-suite/synthetic-sla-gate";
+import { BoardGovernanceExporter } from "../enterprise-sre-suite/board-governance-exporter";
 
 /**
- * MÁY 5 (KHA) — DEFENSIVE SOC OPS PLATFORM & CISO CERTIFICATION HUB (PORT 4004)
- * Tích hợp đầy đủ 5 trụ cột vận hành bảo mật phòng thủ:
- *   1. SOC Incident Case Manager (Crash-Safe JSONL WAL + SHA-256 Audit Chain + SSE Ingestion)
+ * MÁY 5 (KHA) — DEFENSIVE SOC OPS PLATFORM V2.0 & ENTERPRISE SRE CONTROL PLANE (PORT 4004)
+ * Tích hợp 8 trụ cột vận hành bảo mật phòng thủ cấp Doanh nghiệp:
+ *   1. SOC Incident Case Manager (Crash-Safe WAL + SHA-256 Audit Chain + SSE)
  *   2. NIST SP 800-61r3 Defensive SOAR Playbook Runner (PB-01 .. PB-08)
- *   3. Legal Compliance Evidence Room (Nghị định 13/2023 Form 03 72h, NHNN TT50/QĐ2345, NIST AI RMF, ISO 27001)
- *   4. SRE 4-Port SLA Watchdog & Automated DR Backup/Restore Integrity Drill
- *   5. Warm Calm Light/Soft Dark CISO Web UI (GET /)
- *
- * Bảo mật HTTP cứng hóa:
- *   - OWASP_SECURITY_HEADERS + strict CORS (no '*')
- *   - Scanner probe blocking (/.env, /.git -> 403)
- *   - Body size limit 512KB (413 PAYLOAD_TOO_LARGE)
- *   - Strict JSON object parser (null/array/primitive -> 400, prototype pollution stripped)
- *   - Sliding-window Rate Limiter (429 Too Many Requests + Retry-After)
+ *   3. Legal Compliance Evidence Room (Nghị định 13 Form 03 72h, NHNN TT50/QĐ2345, NIST AI RMF, ISO 27001)
+ *   4. SRE 4-Port Watchdog & Automated DR Backup/Restore Integrity Drill
+ *   5. Multi-Service SIEM CEP Correlator (12 Rules) & Pure-TS Lucene Query Engine
+ *   6. Hierarchical Envelope KMS (AES-256-GCM Rotation/Revocation) & Ed25519 PKI Signer
+ *   7. Cloud Zero-Trust IaC Checkov Validator (38 Rules) & Synthetic SLA Gate (/metrics, /openapi.json)
+ *   8. 4 Ed25519-Signed Board Governance Dossiers + Warm Calm CISO UI V2.0 (7 Tabs)
  */
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -42,6 +52,7 @@ export interface SocOpsServerOptions {
   port?: number;
   host?: string;
   cacheDir?: string;
+  governanceDir?: string;
   seedDemo?: boolean;
   enableSse?: boolean;
   enableSrePolling?: boolean;
@@ -61,6 +72,10 @@ export interface SocOpsServerHandle {
   playbookEngine: SoarPlaybookEngine;
   complianceRoom: ComplianceEvidenceRoom;
   sreWatchdog: SreDrWatchdog;
+  siemEngine: SiemCorrelatorEngine;
+  kmsManager: EnvelopeKmsPkiManager;
+  slaGate: SyntheticSlaGate;
+  governanceExporter: BoardGovernanceExporter;
   close: () => Promise<void>;
 }
 
@@ -85,6 +100,23 @@ function sendJson(
   };
   res.writeHead(statusCode, headers);
   res.end(JSON.stringify(body));
+}
+
+function sendText(
+  req: IncomingMessage,
+  res: ServerResponse,
+  statusCode: number,
+  body: string,
+  contentType: string,
+  extraHeaders?: Record<string, string>,
+): void {
+  const headers: Record<string, string> = {
+    ...buildCorsAndSecurityHeaders(req.headers.origin),
+    "Content-Type": contentType,
+    ...(extraHeaders ?? {}),
+  };
+  res.writeHead(statusCode, headers);
+  res.end(body);
 }
 
 function sendStatic(
@@ -117,6 +149,44 @@ const VALID_SOURCES = new Set<CaseSource>([
   "SRE_WATCHDOG",
 ]);
 
+function buildOpenApi31Spec(port: number): Record<string, unknown> {
+  return {
+    openapi: "3.1.0",
+    info: {
+      title: "AI Defense & Anti-Scam — Defensive SOC Ops & Enterprise SRE Control Plane",
+      version: "2.0.0",
+      description:
+        "NIST SP 800-61r3 SOAR Hub, Multi-Service SIEM CEP + Lucene Engine, AES-256-GCM Envelope KMS + Ed25519 PKI, Checkov IaC Validator, and Decree 13/NHNN/ISO27001 Governance Portal.",
+    },
+    servers: [{ url: `http://127.0.0.1:${port}`, description: "Local SOC Ops Control Plane" }],
+    paths: {
+      "/health": { get: { summary: "Service liveness & SHA-256 audit chain integrity" } },
+      "/metrics": { get: { summary: "Prometheus exposition telemetry metrics" } },
+      "/openapi.json": { get: { summary: "OpenAPI 3.1.0 machine specification" } },
+      "/api/soc/overview": { get: { summary: "Consolidated CISO executive telemetry" } },
+      "/api/soc/cases": { get: { summary: "List SOC incident cases" }, post: { summary: "Create PII-redacted SOC case" } },
+      "/api/soc/playbooks": { get: { summary: "List 8 NIST SP 800-61r3 SOAR playbooks" } },
+      "/api/soc/playbooks/{id}/execute": { post: { summary: "Execute SOAR playbook PB-01..PB-08" } },
+      "/api/soc/compliance/matrix": { get: { summary: "Regulatory compliance matrix" } },
+      "/api/soc/compliance/decree13-notice": { post: { summary: "Generate PII-free Decree 13 Form 03 (72h)" } },
+      "/api/soc/dr/run-drill": { post: { summary: "Run automated DR Backup/Restore SHA-256 integrity drill" } },
+      "/api/soc/siem/ingest": { post: { summary: "Ingest SIEM event & run 12 multi-service CEP rules" } },
+      "/api/soc/siem/query": { post: { summary: "Execute Lucene log query across WAL events" } },
+      "/api/soc/siem/correlations": { get: { summary: "List CEP correlation rules & triggered SEV-1 alerts" } },
+      "/api/soc/kms/status": { get: { summary: "Envelope KMS keyring status & Ed25519 public key" } },
+      "/api/soc/kms/rotate": { post: { summary: "Zero-downtime AES-256-GCM DEK rotation" } },
+      "/api/soc/kms/encrypt": { post: { summary: "Encrypt plaintext using active AES-256-GCM DEK" } },
+      "/api/soc/kms/decrypt": { post: { summary: "Decrypt multi-version AES-256-GCM envelope ciphertext" } },
+      "/api/soc/kms/sign-certificate": { post: { summary: "Sign attestation payload with Ed25519 private key" } },
+      "/api/soc/kms/verify-certificate": { post: { summary: "Verify Ed25519 signed certificate offline" } },
+      "/api/soc/iac/audit": { get: { summary: "Run 38-rule Checkov-style Terraform/Docker/K8s IaC audit" } },
+      "/api/soc/sla/synthetic": { get: { summary: "Evaluate 7+ port Synthetic SLA & Production Readiness Score" } },
+      "/api/soc/governance/docs": { get: { summary: "List 4 Ed25519-signed Board Governance dossiers" } },
+      "/api/soc/governance/download/{docId}": { get: { summary: "Download signed Governance dossier (.md or .sig.json)" } },
+    },
+  };
+}
+
 export function createSocOpsServer(options: SocOpsServerOptions = {}): Promise<SocOpsServerHandle> {
   const requestedPort = options.port ?? Number(process.env.SOC_OPS_PORT || 4004);
   const host = options.host ?? "127.0.0.1";
@@ -143,6 +213,23 @@ export function createSocOpsServer(options: SocOpsServerOptions = {}): Promise<S
     services: options.monitoredServices,
   });
 
+  const siemEngine = new SiemCorrelatorEngine({
+    cacheDir: options.cacheDir,
+    caseManager,
+    seedDemo: options.seedDemo ?? true,
+  });
+
+  const kmsManager = new EnvelopeKmsPkiManager({
+    cacheDir: options.cacheDir,
+  });
+
+  const slaGate = new SyntheticSlaGate();
+
+  const governanceExporter = new BoardGovernanceExporter({
+    kms: kmsManager,
+    outputDir: options.governanceDir,
+  });
+
   if (options.enableSse) {
     caseManager.startSseIngestion(
       options.aiDefenseUrl ?? process.env.AI_DEFENSE_URL ?? "http://127.0.0.1:4001",
@@ -153,7 +240,10 @@ export function createSocOpsServer(options: SocOpsServerOptions = {}): Promise<S
     sreWatchdog.startPolling(15_000);
   }
 
+  let totalHttpRequests = 0;
+
   const handleRequest = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    totalHttpRequests += 1;
     const rawUrl = req.url ?? "/";
     let parsedUrl: URL;
     try {
@@ -186,18 +276,59 @@ export function createSocOpsServer(options: SocOpsServerOptions = {}): Promise<S
       return;
     }
 
-    // 4. Health check (always fast & unthrottled)
+    // 4. Health, Prometheus /metrics & OpenAPI 3.1 /openapi.json (unthrottled telemetry)
     if (method === "GET" && pathname === "/health") {
       const integrity = caseManager.verifyIntegrity();
       sendJson(req, res, 200, {
         status: "ok",
         service: "soc-ops-platform",
+        version: "2.0.0",
         port: requestedPort,
         auditChainIntegrityOk: integrity.ok,
         auditChainLength: integrity.totalEntries,
+        siemEventsLoaded: siemEngine.getStats().totalEventsInMemory,
+        kmsActiveDekVersion: kmsManager.getStatus().activeDekVersion,
         uptimeSec: Number(process.uptime().toFixed(1)),
         timestamp: new Date().toISOString(),
       });
+      return;
+    }
+
+    if (method === "GET" && pathname === "/metrics") {
+      const cm = caseManager.getMetrics();
+      const siem = siemEngine.getStats();
+      const kms = kmsManager.getStatus();
+      const mem = process.memoryUsage();
+      const lines = [
+        "# HELP soc_http_requests_total Total HTTP requests served by SOC Ops Hub.",
+        "# TYPE soc_http_requests_total counter",
+        `soc_http_requests_total ${totalHttpRequests}`,
+        "# HELP soc_cases_total Total SOC incident cases managed.",
+        "# TYPE soc_cases_total gauge",
+        `soc_cases_total ${cm.totalCases}`,
+        "# HELP soc_audit_chain_entries Total SHA-256 sealed audit entries.",
+        "# TYPE soc_audit_chain_entries gauge",
+        `soc_audit_chain_entries ${cm.auditChainLength}`,
+        "# HELP soc_siem_events_total Total SIEM events buffered in memory.",
+        "# TYPE soc_siem_events_total gauge",
+        `soc_siem_events_total ${siem.totalEventsInMemory}`,
+        "# HELP soc_siem_correlations_total Total CEP multi-service correlation alerts fired.",
+        "# TYPE soc_siem_correlations_total counter",
+        `soc_siem_correlations_total ${siem.totalCorrelationsFired}`,
+        "# HELP soc_kms_active_dek_version Current active AES-256-GCM DEK version.",
+        "# TYPE soc_kms_active_dek_version gauge",
+        `soc_kms_active_dek_version ${kms.activeDekVersion}`,
+        "# HELP soc_process_resident_memory_bytes Process resident set size in bytes.",
+        "# TYPE soc_process_resident_memory_bytes gauge",
+        `soc_process_resident_memory_bytes ${mem.rss}`,
+        "",
+      ].join("\n");
+      sendText(req, res, 200, lines, "text/plain; version=0.0.4; charset=utf-8");
+      return;
+    }
+
+    if (method === "GET" && pathname === "/openapi.json") {
+      sendJson(req, res, 200, buildOpenApi31Spec(requestedPort));
       return;
     }
 
@@ -244,6 +375,8 @@ export function createSocOpsServer(options: SocOpsServerOptions = {}): Promise<S
             cases: caseManager.getMetrics(),
             compliance: complianceRoom.getComplianceMatrix(),
             sre: sreWatchdog.getStatus(),
+            siem: siemEngine.getStats(),
+            kms: kmsManager.getStatus(),
             recentPlaybookRuns: playbookEngine.listRuns(8),
             quarantinedMcpServers: playbookEngine.getQuarantinedMcpServers(),
           },
@@ -394,9 +527,10 @@ export function createSocOpsServer(options: SocOpsServerOptions = {}): Promise<S
           mode,
           caseId: typeof body.caseId === "string" && body.caseId.trim() ? body.caseId.trim() : undefined,
           actor: typeof body.actor === "string" ? body.actor : undefined,
-          context: body.context && typeof body.context === "object" && !Array.isArray(body.context)
-            ? (body.context as Record<string, unknown>)
-            : undefined,
+          context:
+            body.context && typeof body.context === "object" && !Array.isArray(body.context)
+              ? (body.context as Record<string, unknown>)
+              : undefined,
         });
         if (!result) {
           sendJson(req, res, 404, { error: "PLAYBOOK_NOT_FOUND", message: `Playbook '${playbookId}' not found.` }, rlHeaders);
@@ -457,7 +591,6 @@ export function createSocOpsServer(options: SocOpsServerOptions = {}): Promise<S
 
       if (method === "POST" && pathname === "/api/soc/dr/run-drill") {
         const raw = await readLimitedBody(req, MAX_BODY_BYTES);
-        // Reject malformed JSON / JSON null if body was sent; allow empty body
         parseJsonObjectBody(raw);
         const drill = sreWatchdog.runDisasterRecoveryDrill();
         sendJson(req, res, 200, { ok: drill.status === "PASSED", drill }, rlHeaders);
@@ -469,10 +602,244 @@ export function createSocOpsServer(options: SocOpsServerOptions = {}): Promise<S
         return;
       }
 
+      // =======================================================================
+      // ENTERPRISE SRE SUITE V2.0 ROUTES: SIEM CEP, ENVELOPE KMS, IAC, SLA, GOVERNANCE
+      // =======================================================================
+
+      // --- 1. SIEM CEP CORRELATOR & LUCENE LOG EXPLORER ---
+      if (method === "POST" && pathname === "/api/soc/siem/ingest") {
+        const raw = await readLimitedBody(req, MAX_BODY_BYTES);
+        const body = parseJsonObjectBody(raw);
+        if (Array.isArray(body.events)) {
+          const ingested = [];
+          const correlations = [];
+          for (const item of body.events.slice(0, 200)) {
+            if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+            const resIngest = siemEngine.ingest(item as SiemEventInput);
+            ingested.push(resIngest.event);
+            correlations.push(...resIngest.triggeredCorrelations);
+          }
+          sendJson(
+            req,
+            res,
+            201,
+            { ok: true, ingestedCount: ingested.length, events: ingested, triggeredCorrelations: correlations },
+            rlHeaders,
+          );
+          return;
+        }
+        if (typeof body.eventType !== "string" || !body.eventType.trim()) {
+          sendJson(req, res, 400, { error: "MISSING_EVENT_TYPE", message: "Field 'eventType' is required." }, rlHeaders);
+          return;
+        }
+        const out = siemEngine.ingest(body as unknown as SiemEventInput);
+        sendJson(req, res, 201, { ok: true, ...out }, rlHeaders);
+        return;
+      }
+
+      if (method === "POST" && pathname === "/api/soc/siem/query") {
+        const raw = await readLimitedBody(req, MAX_BODY_BYTES);
+        const body = parseJsonObjectBody(raw);
+        const q = typeof body.query === "string" ? body.query : "*";
+        const limit = body.limit !== undefined ? Number(body.limit) : 100;
+        const result = siemEngine.query(q, limit);
+        sendJson(req, res, 200, { ok: true, ...result }, rlHeaders);
+        return;
+      }
+
+      if (method === "GET" && pathname === "/api/soc/siem/correlations") {
+        const limit = Number(parsedUrl.searchParams.get("limit") || 50);
+        sendJson(
+          req,
+          res,
+          200,
+          {
+            stats: siemEngine.getStats(),
+            rules: siemEngine.listRules(),
+            correlations: siemEngine.listCorrelations(limit),
+          },
+          rlHeaders,
+        );
+        return;
+      }
+
+      if (method === "POST" && pathname === "/api/soc/siem/simulate") {
+        const raw = await readLimitedBody(req, MAX_BODY_BYTES);
+        const body = parseJsonObjectBody(raw);
+        const scenRaw = String(body.scenario ?? "CORR-01").toUpperCase();
+        const scenario: "CORR-01" | "CORR-02" | "CORR-03" =
+          scenRaw === "CORR-02" ? "CORR-02" : scenRaw === "CORR-03" ? "CORR-03" : "CORR-01";
+        const sim = siemEngine.simulateAttackChain(scenario);
+        sendJson(req, res, 200, { ok: true, ...sim }, rlHeaders);
+        return;
+      }
+
+      // --- 2. ENVELOPE KMS (AES-256-GCM) & ED25519 PKI ---
+      if (method === "GET" && pathname === "/api/soc/kms/status") {
+        sendJson(req, res, 200, { ok: true, kms: kmsManager.getStatus() }, rlHeaders);
+        return;
+      }
+
+      if (method === "POST" && pathname === "/api/soc/kms/rotate") {
+        const raw = await readLimitedBody(req, MAX_BODY_BYTES);
+        const body = parseJsonObjectBody(raw);
+        const reason = typeof body.reason === "string" && body.reason.trim() ? body.reason.trim() : "CISO Zero-Downtime Rotation";
+        const rotated = kmsManager.rotateKey(reason);
+        sendJson(req, res, 200, { ok: true, ...rotated }, rlHeaders);
+        return;
+      }
+
+      if (method === "POST" && pathname === "/api/soc/kms/revoke") {
+        const raw = await readLimitedBody(req, MAX_BODY_BYTES);
+        const body = parseJsonObjectBody(raw);
+        const version = Number(body.version);
+        if (!Number.isInteger(version) || version < 1) {
+          sendJson(req, res, 400, { error: "INVALID_KEY_VERSION", message: "Field 'version' must be a positive integer." }, rlHeaders);
+          return;
+        }
+        const revoked = kmsManager.revokeKey(version, typeof body.reason === "string" ? body.reason : undefined);
+        sendJson(req, res, 200, { ok: true, revoked, status: kmsManager.getStatus() }, rlHeaders);
+        return;
+      }
+
+      if (method === "POST" && pathname === "/api/soc/kms/encrypt") {
+        const raw = await readLimitedBody(req, MAX_BODY_BYTES);
+        const body = parseJsonObjectBody(raw);
+        if (typeof body.plaintext !== "string") {
+          sendJson(req, res, 400, { error: "MISSING_PLAINTEXT", message: "Field 'plaintext' (string) is required." }, rlHeaders);
+          return;
+        }
+        const envelope = kmsManager.encrypt(body.plaintext, typeof body.aad === "string" ? body.aad : undefined);
+        sendJson(req, res, 200, { ok: true, envelope }, rlHeaders);
+        return;
+      }
+
+      if (method === "POST" && pathname === "/api/soc/kms/decrypt") {
+        const raw = await readLimitedBody(req, MAX_BODY_BYTES);
+        const body = parseJsonObjectBody(raw);
+        const envelope = (body.envelope ?? body) as EnvelopeCiphertext;
+        const decrypted = kmsManager.decrypt(envelope);
+        sendJson(req, res, 200, { ok: true, ...decrypted }, rlHeaders);
+        return;
+      }
+
+      if (method === "POST" && pathname === "/api/soc/kms/reencrypt") {
+        const raw = await readLimitedBody(req, MAX_BODY_BYTES);
+        const body = parseJsonObjectBody(raw);
+        if (Array.isArray(body.envelopes)) {
+          const batch = kmsManager.reencryptBatch(body.envelopes as EnvelopeCiphertext[]);
+          sendJson(req, res, 200, { ok: true, ...batch }, rlHeaders);
+          return;
+        }
+        const envelope = (body.envelope ?? body) as EnvelopeCiphertext;
+        const rewrapped = kmsManager.reencrypt(envelope);
+        sendJson(req, res, 200, { ok: true, ...rewrapped }, rlHeaders);
+        return;
+      }
+
+      if (method === "POST" && pathname === "/api/soc/kms/sign-certificate") {
+        const raw = await readLimitedBody(req, MAX_BODY_BYTES);
+        const body = parseJsonObjectBody(raw);
+        const subject =
+          typeof body.subject === "string" && body.subject.trim()
+            ? body.subject.trim()
+            : "AI_DEFENSE_PRODUCTION_RELEASE_CERTIFICATE";
+        const payload =
+          body.payload && typeof body.payload === "object" && !Array.isArray(body.payload)
+            ? (body.payload as Record<string, unknown>)
+            : {
+                platform: "AI Defense & Anti-Scam 2026",
+                gateDecision: "PLATINUM_CERTIFIED",
+                auditHeadHash: caseManager.verifyIntegrity().headHash,
+                issuedBy: "M5-SOC-KMS-ED25519",
+              };
+        const certificate = kmsManager.signCertificate(payload, subject);
+        sendJson(req, res, 200, { ok: true, certificate }, rlHeaders);
+        return;
+      }
+
+      if (method === "POST" && pathname === "/api/soc/kms/verify-certificate") {
+        const raw = await readLimitedBody(req, MAX_BODY_BYTES);
+        const body = parseJsonObjectBody(raw);
+        const cert = (body.certificate ?? body) as SignedEd25519Certificate;
+        const overridePem = typeof body.publicKeyPem === "string" ? body.publicKeyPem : undefined;
+        const verification = kmsManager.verifyCertificate(cert, overridePem);
+        sendJson(req, res, 200, { ok: verification.valid, verification }, rlHeaders);
+        return;
+      }
+
+      // --- 3. CLOUD IAC CHECKOV POLICY VALIDATOR ---
+      if (method === "GET" && pathname === "/api/soc/iac/audit") {
+        const report = auditProjectIaC(false);
+        sendJson(req, res, 200, { ok: report.summary.failed === 0, audit: report }, rlHeaders);
+        return;
+      }
+
+      // --- 4. SYNTHETIC 7+ PORT SLA REGRESSION GATE ---
+      if (method === "GET" && pathname === "/api/soc/sla/synthetic") {
+        const report = await slaGate.evaluate({
+          samplesPerService: 2,
+          timeoutMs: 450,
+          persistBaseline: false,
+        });
+        sendJson(req, res, 200, { ok: report.regressionGate.passed, report }, rlHeaders);
+        return;
+      }
+
+      // --- 5. BOARD GOVERNANCE ED25519 DOSSIERS ---
+      if (method === "GET" && pathname === "/api/soc/governance/docs") {
+        const docs = governanceExporter.listDocs();
+        sendJson(
+          req,
+          res,
+          200,
+          {
+            ok: true,
+            totalDocs: docs.length,
+            publicKeyPem: kmsManager.getStatus().ed25519.publicKeyPem,
+            docs,
+          },
+          rlHeaders,
+        );
+        return;
+      }
+
+      const govDownloadMatch = pathname.match(/^\/api\/soc\/governance\/download\/([a-z0-9-]+)$/);
+      if (method === "GET" && govDownloadMatch) {
+        const docId = govDownloadMatch[1];
+        const doc = governanceExporter.getDoc(docId);
+        if (!doc) {
+          sendJson(req, res, 404, { error: "GOVERNANCE_DOC_NOT_FOUND", message: `Document '${docId}' not found.` }, rlHeaders);
+          return;
+        }
+        const fmt = parsedUrl.searchParams.get("format");
+        if (fmt === "sig") {
+          const sigName = `${doc.fileName.replace(/\.md$/, "")}.sig.json`;
+          sendText(req, res, 200, JSON.stringify(doc.certificate, null, 2), "application/json; charset=utf-8", {
+            ...rlHeaders,
+            "Content-Disposition": `attachment; filename="${sigName}"`,
+          });
+          return;
+        }
+        sendText(req, res, 200, doc.markdown, "text/markdown; charset=utf-8", {
+          ...rlHeaders,
+          "Content-Disposition": `attachment; filename="${doc.fileName}"`,
+        });
+        return;
+      }
+
       // 404 Not Found
       sendJson(req, res, 404, { error: "ROUTE_NOT_FOUND", message: `Route ${method} ${pathname} not found.` }, rlHeaders);
     } catch (err) {
       if (err instanceof HttpSecurityError) {
+        sendJson(req, res, err.statusCode, { error: err.code, message: err.message }, rlHeaders);
+        return;
+      }
+      if (err instanceof LuceneSyntaxError) {
+        sendJson(req, res, 400, { error: "INVALID_LUCENE_QUERY", message: err.message }, rlHeaders);
+        return;
+      }
+      if (err instanceof KmsError) {
         sendJson(req, res, err.statusCode, { error: err.code, message: err.message }, rlHeaders);
         return;
       }
@@ -498,6 +865,10 @@ export function createSocOpsServer(options: SocOpsServerOptions = {}): Promise<S
         playbookEngine,
         complianceRoom,
         sreWatchdog,
+        siemEngine,
+        kmsManager,
+        slaGate,
+        governanceExporter,
         close: () =>
           new Promise<void>((resClose) => {
             caseManager.stopSseIngestion();
@@ -522,8 +893,8 @@ if (isMain) {
     enableSse: true,
     enableSrePolling: true,
   }).then((handle) => {
-    console.log(`[M5-SOC] Defensive SOC Ops & CISO Certification Hub listening on http://localhost:${handle.port}`);
-    console.log(`[M5-SOC] UI: http://localhost:${handle.port}/  |  Health: http://localhost:${handle.port}/health`);
+    console.log(`[M5-SOC] Defensive SOC Control Plane V2.0 listening on http://localhost:${handle.port}`);
+    console.log(`[M5-SOC] UI: http://localhost:${handle.port}/ | Metrics: /metrics | OpenAPI: /openapi.json`);
     const shutdown = async () => {
       await handle.close();
       process.exit(0);

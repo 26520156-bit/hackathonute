@@ -1,0 +1,550 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "M5-IaC-Checkov-Policy-Validator",
+          "version": "2.0.0",
+          "informationUri": "https://github.com/26520156-bit/hackathonute",
+          "rules": [
+            {
+              "id": "IAC-TF-001",
+              "name": "IAC-TF-001",
+              "shortDescription": {
+                "text": "Security Group must not allow 0.0.0.0/0 ingress to SSH (22) or RDP (3389)"
+              },
+              "help": {
+                "text": "CIS AWS 5.2 / Checkov CKV_AWS_24 — Restrict SSH/RDP ingress to bastion/VPN CIDR or remove direct management ports."
+              },
+              "properties": {
+                "severity": "CRITICAL",
+                "kind": "TERRAFORM"
+              }
+            },
+            {
+              "id": "IAC-TF-002",
+              "name": "IAC-TF-002",
+              "shortDescription": {
+                "text": "Security Group must not expose Database (5432/3306/6379) or internal backend ports (4001-4007) to 0.0.0.0/0"
+              },
+              "help": {
+                "text": "CIS AWS 5.1 / Zero-Trust Network — Restrict DB & backend service ports to private VPC CIDR or referenced Security Group IDs."
+              },
+              "properties": {
+                "severity": "CRITICAL",
+                "kind": "TERRAFORM"
+              }
+            },
+            {
+              "id": "IAC-TF-003",
+              "name": "IAC-TF-003",
+              "shortDescription": {
+                "text": "AWS KMS Customer-Managed Key must enable automatic annual key rotation"
+              },
+              "help": {
+                "text": "CIS AWS 3.7 / Checkov CKV_AWS_7 — Set `enable_key_rotation = true` on every `aws_kms_key`."
+              },
+              "properties": {
+                "severity": "HIGH",
+                "kind": "TERRAFORM"
+              }
+            },
+            {
+              "id": "IAC-TF-004",
+              "name": "IAC-TF-004",
+              "shortDescription": {
+                "text": "RDS Database must enable storage encryption at rest with KMS"
+              },
+              "help": {
+                "text": "CIS AWS 2.3.1 / Checkov CKV_AWS_16 — Set `storage_encrypted = true` and `kms_key_id` on `aws_db_instance`."
+              },
+              "properties": {
+                "severity": "HIGH",
+                "kind": "TERRAFORM"
+              }
+            },
+            {
+              "id": "IAC-TF-005",
+              "name": "IAC-TF-005",
+              "shortDescription": {
+                "text": "RDS Database must not be publicly accessible"
+              },
+              "help": {
+                "text": "CIS AWS 2.3.2 / Checkov CKV_AWS_17 — Set `publicly_accessible = false` on `aws_db_instance`."
+              },
+              "properties": {
+                "severity": "CRITICAL",
+                "kind": "TERRAFORM"
+              }
+            },
+            {
+              "id": "IAC-TF-006",
+              "name": "IAC-TF-006",
+              "shortDescription": {
+                "text": "Production RDS Database must enable Multi-AZ, backup retention >= 7d & deletion protection"
+              },
+              "help": {
+                "text": "Checkov CKV_AWS_129 / DR Readiness — Set `multi_az = true`, `deletion_protection = true`, and `backup_retention_period >= 7`."
+              },
+              "properties": {
+                "severity": "HIGH",
+                "kind": "TERRAFORM"
+              }
+            },
+            {
+              "id": "IAC-TF-007",
+              "name": "IAC-TF-007",
+              "shortDescription": {
+                "text": "S3 Audit Bucket must enforce full Public Access Block & KMS Server-Side Encryption"
+              },
+              "help": {
+                "text": "CIS AWS 2.1.5 / Checkov CKV_AWS_20 — Attach `aws_s3_bucket_public_access_block` (all 4 true) and KMS `aws_s3_bucket_server_side_encryption_configuration`."
+              },
+              "properties": {
+                "severity": "HIGH",
+                "kind": "TERRAFORM"
+              }
+            },
+            {
+              "id": "IAC-TF-008",
+              "name": "IAC-TF-008",
+              "shortDescription": {
+                "text": "S3 Audit Evidence Bucket must enable object versioning"
+              },
+              "help": {
+                "text": "CIS AWS 2.1.3 / Checkov CKV_AWS_21 — Configure `aws_s3_bucket_versioning` with `status = \"Enabled\"`."
+              },
+              "properties": {
+                "severity": "MEDIUM",
+                "kind": "TERRAFORM"
+              }
+            },
+            {
+              "id": "IAC-TF-009",
+              "name": "IAC-TF-009",
+              "shortDescription": {
+                "text": "Private Subnets must disable automatic public IP assignment"
+              },
+              "help": {
+                "text": "Checkov CKV_AWS_131 / Zero-Trust VPC — Set `map_public_ip_on_launch = false` on workload subnets."
+              },
+              "properties": {
+                "severity": "HIGH",
+                "kind": "TERRAFORM"
+              }
+            },
+            {
+              "id": "IAC-TF-010",
+              "name": "IAC-TF-010",
+              "shortDescription": {
+                "text": "ALB Listener & Cloudflare Edge must enforce TLS >= 1.2 (preferably TLS 1.3)"
+              },
+              "help": {
+                "text": "OWASP ASVS V9 / Checkov CKV_AWS_103 — Use `TLS13` / `TLS-1-2` ssl_policy on ALB and `min_tls_version = \"1.3\"` on Cloudflare."
+              },
+              "properties": {
+                "severity": "HIGH",
+                "kind": "TERRAFORM"
+              }
+            },
+            {
+              "id": "IAC-TF-011",
+              "name": "IAC-TF-011",
+              "shortDescription": {
+                "text": "Application Load Balancer must drop invalid HTTP headers & enable access logs"
+              },
+              "help": {
+                "text": "Checkov CKV_AWS_131 / Request Smuggling Guard — Set `drop_invalid_header_fields = true` and `access_logs { enabled = true }` on `aws_lb`."
+              },
+              "properties": {
+                "severity": "MEDIUM",
+                "kind": "TERRAFORM"
+              }
+            },
+            {
+              "id": "IAC-TF-012",
+              "name": "IAC-TF-012",
+              "shortDescription": {
+                "text": "IAM Policies must not grant wildcard `*` Action on wildcard `*` Resource"
+              },
+              "help": {
+                "text": "CIS AWS 1.16 / Least Privilege IAM — Scope IAM actions and ARNs to exact target resources."
+              },
+              "properties": {
+                "severity": "CRITICAL",
+                "kind": "TERRAFORM"
+              }
+            },
+            {
+              "id": "IAC-TF-013",
+              "name": "IAC-TF-013",
+              "shortDescription": {
+                "text": "CloudWatch Audit Log Groups must enforce >= 365 days retention & KMS encryption"
+              },
+              "help": {
+                "text": "NHNN TT50/2024 & Checkov CKV_AWS_158 — Set `retention_in_days >= 365` and `kms_key_id` on `aws_cloudwatch_log_group`."
+              },
+              "properties": {
+                "severity": "HIGH",
+                "kind": "TERRAFORM"
+              }
+            },
+            {
+              "id": "IAC-TF-014",
+              "name": "IAC-TF-014",
+              "shortDescription": {
+                "text": "Cloudflare Edge configuration must enforce WAF ruleset, Rate Limiting & HSTS"
+              },
+              "help": {
+                "text": "Cloudflare Edge WAF & Rate Limit — Define `cloudflare_ruleset` for `http_request_firewall_custom` and `http_ratelimit`, plus HSTS `security_header`."
+              },
+              "properties": {
+                "severity": "HIGH",
+                "kind": "TERRAFORM"
+              }
+            },
+            {
+              "id": "IAC-TF-015",
+              "name": "IAC-TF-015",
+              "shortDescription": {
+                "text": "Terraform HCL must contain zero hardcoded API keys, AWS keys, or plaintext passwords"
+              },
+              "help": {
+                "text": "CWE-798 / Zero Hardcoded Secrets in IaC — Inject secrets via `sensitive = true` variables or Vault/AWS Secrets Manager."
+              },
+              "properties": {
+                "severity": "CRITICAL",
+                "kind": "TERRAFORM"
+              }
+            },
+            {
+              "id": "IAC-DF-001",
+              "name": "IAC-DF-001",
+              "shortDescription": {
+                "text": "Dockerfile must drop root privileges with non-root USER instruction"
+              },
+              "help": {
+                "text": "CIS Docker 4.1 — Add `USER node` (or non-root UID) before CMD/ENTRYPOINT."
+              },
+              "properties": {
+                "severity": "HIGH",
+                "kind": "DOCKERFILE"
+              }
+            },
+            {
+              "id": "IAC-DF-002",
+              "name": "IAC-DF-002",
+              "shortDescription": {
+                "text": "Dockerfile must define a native HEALTHCHECK probe"
+              },
+              "help": {
+                "text": "CIS Docker 4.6 — Add `HEALTHCHECK --interval=... CMD ...` verifying `/health`."
+              },
+              "properties": {
+                "severity": "MEDIUM",
+                "kind": "DOCKERFILE"
+              }
+            },
+            {
+              "id": "IAC-DF-003",
+              "name": "IAC-DF-003",
+              "shortDescription": {
+                "text": "Dockerfile FROM base image must use pinned version tag (no `:latest`)"
+              },
+              "help": {
+                "text": "CIS Docker 4.7 / Supply Chain — Pin base image tag (e.g. `node:20-alpine`)."
+              },
+              "properties": {
+                "severity": "MEDIUM",
+                "kind": "DOCKERFILE"
+              }
+            },
+            {
+              "id": "IAC-DF-004",
+              "name": "IAC-DF-004",
+              "shortDescription": {
+                "text": "Dockerfile must use COPY instead of ADD for local files"
+              },
+              "help": {
+                "text": "CIS Docker 4.9 — Replace `ADD` with `COPY` to avoid implicit archive extraction / remote fetch."
+              },
+              "properties": {
+                "severity": "MEDIUM",
+                "kind": "DOCKERFILE"
+              }
+            },
+            {
+              "id": "IAC-DF-005",
+              "name": "IAC-DF-005",
+              "shortDescription": {
+                "text": "Dockerfile must not bake secrets or .env files into image layers"
+              },
+              "help": {
+                "text": "CIS Docker 4.10 — Never COPY `.env` or hardcode API keys/passwords in ENV/ARG."
+              },
+              "properties": {
+                "severity": "CRITICAL",
+                "kind": "DOCKERFILE"
+              }
+            },
+            {
+              "id": "IAC-DF-006",
+              "name": "IAC-DF-006",
+              "shortDescription": {
+                "text": "Dockerfile must use multi-stage build or minimal Alpine/Distroless runtime"
+              },
+              "help": {
+                "text": "NIST SP 800-190 §4.2 — Use `alpine` or `distroless` base and multi-stage build to minimize attack surface."
+              },
+              "properties": {
+                "severity": "MEDIUM",
+                "kind": "DOCKERFILE"
+              }
+            },
+            {
+              "id": "IAC-DF-007",
+              "name": "IAC-DF-007",
+              "shortDescription": {
+                "text": "Dockerfile must not install setuid tools or run sudo/chmod 777"
+              },
+              "help": {
+                "text": "CIS Docker 4.8 — Remove `chmod 777` and `sudo` from container build steps."
+              },
+              "properties": {
+                "severity": "HIGH",
+                "kind": "DOCKERFILE"
+              }
+            },
+            {
+              "id": "IAC-DF-008",
+              "name": "IAC-DF-008",
+              "shortDescription": {
+                "text": "Node.js Dockerfile should run with NODE_ENV=production"
+              },
+              "help": {
+                "text": "Production Node Hardening — Set `ENV NODE_ENV=production` in runtime stage."
+              },
+              "properties": {
+                "severity": "LOW",
+                "kind": "DOCKERFILE"
+              }
+            },
+            {
+              "id": "IAC-DC-001",
+              "name": "IAC-DC-001",
+              "shortDescription": {
+                "text": "Compose services must never run with `privileged: true` or `network_mode: host`"
+              },
+              "help": {
+                "text": "CIS Docker 5.4 / NIST SP 800-190 — Remove `privileged: true` and `network_mode: host`."
+              },
+              "properties": {
+                "severity": "CRITICAL",
+                "kind": "DOCKER_COMPOSE"
+              }
+            },
+            {
+              "id": "IAC-DC-002",
+              "name": "IAC-DC-002",
+              "shortDescription": {
+                "text": "Compose services must mount root filesystem read-only (`read_only: true`)"
+              },
+              "help": {
+                "text": "CIS Docker 5.12 — Set `read_only: true` with bounded `tmpfs` for `/tmp`."
+              },
+              "properties": {
+                "severity": "HIGH",
+                "kind": "DOCKER_COMPOSE"
+              }
+            },
+            {
+              "id": "IAC-DC-003",
+              "name": "IAC-DC-003",
+              "shortDescription": {
+                "text": "Compose services must drop ALL Linux capabilities and set `no-new-privileges:true`"
+              },
+              "help": {
+                "text": "CIS Docker 5.3 & 5.25 — Add `cap_drop: [ALL]` and `security_opt: [no-new-privileges:true]`."
+              },
+              "properties": {
+                "severity": "HIGH",
+                "kind": "DOCKER_COMPOSE"
+              }
+            },
+            {
+              "id": "IAC-DC-004",
+              "name": "IAC-DC-004",
+              "shortDescription": {
+                "text": "Compose services must set explicit CPU & Memory resource limits"
+              },
+              "help": {
+                "text": "CIS Docker 5.10 & 5.11 — Define `deploy.resources.limits.cpus` and `memory` (or `mem_limit`)."
+              },
+              "properties": {
+                "severity": "HIGH",
+                "kind": "DOCKER_COMPOSE"
+              }
+            },
+            {
+              "id": "IAC-DC-005",
+              "name": "IAC-DC-005",
+              "shortDescription": {
+                "text": "Compose must isolate backend services on an `internal: true` network and avoid 0.0.0.0 port binds"
+              },
+              "help": {
+                "text": "Zero-Trust Network Segmentation — Bind ports explicitly to `127.0.0.1:` and place backends on an `internal: true` bridge."
+              },
+              "properties": {
+                "severity": "HIGH",
+                "kind": "DOCKER_COMPOSE"
+              }
+            },
+            {
+              "id": "IAC-DC-006",
+              "name": "IAC-DC-006",
+              "shortDescription": {
+                "text": "Compose services must define healthchecks and non-root `user:`"
+              },
+              "help": {
+                "text": "CIS Docker 5.26 — Add `user: \"node\"` and `healthcheck:` to every service."
+              },
+              "properties": {
+                "severity": "MEDIUM",
+                "kind": "DOCKER_COMPOSE"
+              }
+            },
+            {
+              "id": "IAC-DC-007",
+              "name": "IAC-DC-007",
+              "shortDescription": {
+                "text": "Compose must never mount `/var/run/docker.sock` into application containers"
+              },
+              "help": {
+                "text": "CIS Docker 5.15 / Container Escape Guard — Remove docker.sock bind mounts."
+              },
+              "properties": {
+                "severity": "CRITICAL",
+                "kind": "DOCKER_COMPOSE"
+              }
+            },
+            {
+              "id": "IAC-K8S-001",
+              "name": "IAC-K8S-001",
+              "shortDescription": {
+                "text": "Kubernetes Pod/Container must enforce `runAsNonRoot: true`"
+              },
+              "help": {
+                "text": "CIS K8s 5.2.6 / Checkov CKV_K8S_23 — Set `securityContext.runAsNonRoot: true` and non-zero `runAsUser`."
+              },
+              "properties": {
+                "severity": "HIGH",
+                "kind": "KUBERNETES"
+              }
+            },
+            {
+              "id": "IAC-K8S-002",
+              "name": "IAC-K8S-002",
+              "shortDescription": {
+                "text": "Kubernetes Container must enforce `readOnlyRootFilesystem: true`"
+              },
+              "help": {
+                "text": "CIS K8s 5.2.5 / Checkov CKV_K8S_22 — Set `securityContext.readOnlyRootFilesystem: true` and use `emptyDir` for writable scratch paths."
+              },
+              "properties": {
+                "severity": "HIGH",
+                "kind": "KUBERNETES"
+              }
+            },
+            {
+              "id": "IAC-K8S-003",
+              "name": "IAC-K8S-003",
+              "shortDescription": {
+                "text": "Kubernetes Container must forbid privilege escalation, drop ALL capabilities & never run privileged"
+              },
+              "help": {
+                "text": "CIS K8s 5.2.1 & 5.2.8 / Checkov CKV_K8S_20 — Set `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`, and never set `privileged: true`."
+              },
+              "properties": {
+                "severity": "CRITICAL",
+                "kind": "KUBERNETES"
+              }
+            },
+            {
+              "id": "IAC-K8S-004",
+              "name": "IAC-K8S-004",
+              "shortDescription": {
+                "text": "Kubernetes Pod must enforce `seccompProfile: RuntimeDefault` and `automountServiceAccountToken: false`"
+              },
+              "help": {
+                "text": "CIS K8s 5.7.2 / Checkov CKV_K8S_31 — Set `seccompProfile.type: RuntimeDefault` and `automountServiceAccountToken: false`."
+              },
+              "properties": {
+                "severity": "MEDIUM",
+                "kind": "KUBERNETES"
+              }
+            },
+            {
+              "id": "IAC-K8S-005",
+              "name": "IAC-K8S-005",
+              "shortDescription": {
+                "text": "Kubernetes Containers must define CPU & Memory requests/limits and liveness/readiness probes"
+              },
+              "help": {
+                "text": "Checkov CKV_K8S_10–13 — Set `resources.requests`, `resources.limits`, `readinessProbe`, and `livenessProbe`."
+              },
+              "properties": {
+                "severity": "MEDIUM",
+                "kind": "KUBERNETES"
+              }
+            },
+            {
+              "id": "IAC-K8S-006",
+              "name": "IAC-K8S-006",
+              "shortDescription": {
+                "text": "Kubernetes NetworkPolicy must explicitly enforce Ingress + Egress and block Cloud IMDS (169.254.169.254)"
+              },
+              "help": {
+                "text": "CIS K8s 5.3.2 / Cloud SSRF Protection — Set `policyTypes: [Ingress, Egress]` and exclude `169.254.169.254/32` & RFC1918 from 0.0.0.0/0 egress."
+              },
+              "properties": {
+                "severity": "HIGH",
+                "kind": "KUBERNETES"
+              }
+            },
+            {
+              "id": "IAC-K8S-007",
+              "name": "IAC-K8S-007",
+              "shortDescription": {
+                "text": "Kubernetes Namespace enforces Restricted PSS & HPA maintains HA minReplicas >= 2"
+              },
+              "help": {
+                "text": "Pod Security Admission / K8s Resilience — Set `pod-security.kubernetes.io/enforce: restricted` on Namespace and `minReplicas >= 2` on HPA."
+              },
+              "properties": {
+                "severity": "MEDIUM",
+                "kind": "KUBERNETES"
+              }
+            },
+            {
+              "id": "IAC-K8S-008",
+              "name": "IAC-K8S-008",
+              "shortDescription": {
+                "text": "Kubernetes manifests must reference secrets via secretKeyRef (zero hardcoded live secrets)"
+              },
+              "help": {
+                "text": "CIS K8s 5.4.1 / Checkov CKV_K8S_35 — Use `valueFrom.secretKeyRef` instead of literal `value:` for tokens/passwords."
+              },
+              "properties": {
+                "severity": "CRITICAL",
+                "kind": "KUBERNETES"
+              }
+            }
+          ]
+        }
+      },
+      "results": []
+    }
+  ]
+}
