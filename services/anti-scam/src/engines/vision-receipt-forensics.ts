@@ -17,6 +17,7 @@ import {
   riskLevelFromScore,
   scanReceiptMetadataForensics,
 } from "@hackathon/security-core";
+import { ANTHROPIC_DEFAULT_MODEL, askClaudeForJson } from "./anthropic-client.js";
 import { analyzePhishingUrl } from "./phishing-domain-intel.js";
 
 /**
@@ -361,7 +362,7 @@ export function getVisionAiStatus(): {
         provider: "anthropic",
         envVar: "ANTHROPIC_API_KEY",
         configured: Boolean(process.env.ANTHROPIC_API_KEY?.trim()),
-        model: process.env.ANTHROPIC_VISION_MODEL?.trim() || "claude-3-5-haiku-latest",
+        model: process.env.ANTHROPIC_VISION_MODEL?.trim() || ANTHROPIC_DEFAULT_MODEL,
       },
     ],
     avgLatencyMs:
@@ -497,42 +498,15 @@ async function callAnthropicVisionReceiptOcr(
   const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
   if (!apiKey || !cleanBase64) return null;
 
-  const model = process.env.ANTHROPIC_VISION_MODEL?.trim() || "claude-3-5-haiku-latest";
-  const safeMime = normalizeVisionMime(mimeType);
-
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-    },
-    signal: AbortSignal.timeout(VISION_TIMEOUT_MS),
-    body: JSON.stringify({
-      model,
-      max_tokens: 400,
-      temperature: 0.1,
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "image",
-              source: { type: "base64", media_type: safeMime, data: cleanBase64 },
-            },
-            { type: "text", text: buildVisionPrompt(redactedNote, claimedAmountVnd) },
-          ],
-        },
-      ],
-    }),
+  return askClaudeForJson<GeminiVisionOcrOutput>({
+    apiKey,
+    model: process.env.ANTHROPIC_VISION_MODEL?.trim() || ANTHROPIC_DEFAULT_MODEL,
+    content: [
+      { type: "image", source: { type: "base64", media_type: normalizeVisionMime(mimeType), data: cleanBase64 } },
+      { type: "text", text: buildVisionPrompt(redactedNote, claimedAmountVnd) },
+    ],
+    timeoutMs: VISION_TIMEOUT_MS,
   });
-
-  if (!res.ok) throw new Error(`Anthropic Vision HTTP ${res.status}`);
-  const payload = (await res.json()) as { content?: Array<{ type?: string; text?: string }> };
-  const text = payload.content?.find((c) => c.type === "text")?.text ?? "";
-  const jsonStr = extractFirstJsonObject(text);
-  if (!jsonStr) return null;
-  return JSON.parse(jsonStr) as GeminiVisionOcrOutput;
 }
 
 async function queryVisionOcrFailover(

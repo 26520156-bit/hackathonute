@@ -1818,6 +1818,61 @@ if (existsSync(phase6Url)) {
   console.log("SKIP  dashboard P6: chưa có apps/web-dashboard/src/phase6-client.ts trên nhánh này");
 }
 
+/** Giả API Claude đúng luật hiện hành: model đã ngừng trả 404, gửi temperature trả 400, khối suy nghĩ có thể đứng trước chữ. */
+async function withFakeClaude(reply: object, run: (calls: Array<Record<string, any>>) => Promise<void>): Promise<void> {
+  const realFetch = globalThis.fetch;
+  const names = ["GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_SCAM_MODEL", "ANTHROPIC_VISION_MODEL"];
+  const saved = names.map((n) => process.env[n]);
+  names.forEach((n) => delete process.env[n]);
+  process.env.ANTHROPIC_API_KEY = "sk-ant-test-khong-that";
+  const calls: Array<Record<string, any>> = [];
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    assert.equal(String(url), "https://api.anthropic.com/v1/messages");
+    const body = JSON.parse(String(init?.body));
+    calls.push({ ...body, version: new Headers(init?.headers).get("anthropic-version") });
+    if (/claude-(?:2|3|sonnet-4|opus-4-[01])/.test(body.model)) return new Response("{}", { status: 404 });
+    if (["temperature", "top_p", "top_k"].some((k) => k in body)) return new Response("{}", { status: 400 });
+    return Response.json({ content: [{ type: "thinking", thinking: "" }, { type: "text", text: `Kết quả: ${JSON.stringify(reply)}` }] });
+  }) as typeof fetch;
+  try {
+    await run(calls);
+  } finally {
+    globalThis.fetch = realFetch;
+    names.forEach((n, i) => (saved[i] === undefined ? delete process.env[n] : (process.env[n] = saved[i])));
+  }
+}
+
+tests.push(["Claude dự phòng: chấm tin nhắn bằng model còn phục vụ, không gửi tham số bị từ chối", async () => {
+  const { analyzeMessageAndVoice, getAntiScamAiStatus } = await import("./engines/message-voice-radar.js");
+  await withFakeClaude({ riskScore: 91, riskLevel: "CRITICAL", category: "BANK_OTP_THEFT", redFlags: ["Cờ từ Claude"], urgentAdvice: "Dừng lại" }, async (calls) => {
+    const out = await analyzeMessageAndVoice({ text: "Alo, số 0912345678 đây, tí nữa gặp nhé", channel: "SMS" });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]!.model, "claude-haiku-5-5");
+    assert.ok(!JSON.stringify(calls[0]).includes("0912345678"), "số điện thoại phải được che trước khi gửi");
+    assert.equal(out.engine, "llm+rules");
+    assert.equal(out.data.riskScore, 91);
+    assert.ok(out.data.redFlags.some((f) => f.includes("Cờ từ Claude")), JSON.stringify(out.data.redFlags));
+    assert.equal(getAntiScamAiStatus().providers.find((p) => p.provider === "anthropic")?.model, "claude-haiku-5-5");
+    process.env.ANTHROPIC_SCAM_MODEL = "claude-opus-5-5";
+    await analyzeMessageAndVoice({ text: "Alo, tí nữa gặp nhé bạn", channel: "SMS" });
+    assert.deepEqual([calls[1]!.model, "thinking" in calls[1]!], ["claude-opus-5-5", false], "model tự chọn không nhận tham số riêng của Haiku");
+  });
+}]);
+
+tests.push(["Claude dự phòng: đọc ảnh biên lai bằng model còn phục vụ", async () => {
+  const { analyzeReceiptForensics, getVisionAiStatus } = await import("./engines/vision-receipt-forensics.js");
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  await withFakeClaude({ bankName: "Vietcombank", amountVnd: 1234567, aiSuspicionScore: 88, aiRiskLevel: "CRITICAL", visualForgerySignals: ["Lệch phông chữ"] }, async (calls) => {
+    const out = await analyzeReceiptForensics({ fileName: "bien-lai.png", mimeType: "image/png", imageBase64: png });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]!.model, "claude-haiku-5-5");
+    assert.equal(calls[0]!.messages[0].content[0].source.media_type, "image/png");
+    assert.equal(out.engine, "llm+rules");
+    assert.equal(out.data.ocrExtracted.amountVnd, 1234567);
+    assert.equal(getVisionAiStatus().providers.find((p) => p.provider === "anthropic")?.model, "claude-haiku-5-5");
+  });
+}]);
+
 let failed = 0;
 for (const [name, run] of tests) {
   try {

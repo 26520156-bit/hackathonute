@@ -21,6 +21,7 @@ import {
 } from "@hackathon/security-core";
 import { classifyVietnameseScamNlp, getNlpCorpusMetrics } from "../../omega-lab/vn-nlp-deobfuscator.js";
 import type { OmegaScamLabel } from "../../omega-lab/vn-scam-corpus.js";
+import { ANTHROPIC_DEFAULT_MODEL, askClaudeForJson } from "./anthropic-client.js";
 import { analyzePhishingUrl } from "./phishing-domain-intel.js";
 
 /**
@@ -260,7 +261,7 @@ export function getAntiScamAiStatus(): AntiScamAiStatusReport {
         provider: "anthropic",
         envVar: "ANTHROPIC_API_KEY",
         configured: anthropicConfigured,
-        model: process.env.ANTHROPIC_SCAM_MODEL?.trim() || "claude-3-5-haiku-latest",
+        model: process.env.ANTHROPIC_SCAM_MODEL?.trim() || ANTHROPIC_DEFAULT_MODEL,
       },
     ],
     piiRedactionEnforced: true,
@@ -436,34 +437,13 @@ async function callAnthropicMessageAnalyzer(
   const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
   if (!apiKey) return null;
 
-  const model = process.env.ANTHROPIC_SCAM_MODEL?.trim() || "claude-3-5-haiku-latest";
-
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-    },
-    signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
-    body: JSON.stringify({
-      model,
-      max_tokens: 350,
-      temperature: 0.1,
-      messages: [{ role: "user", content: buildLlmScamPrompt(redactedText, channel) }],
-    }),
+  const out = await askClaudeForJson<LlmRadarOutput>({
+    apiKey,
+    model: process.env.ANTHROPIC_SCAM_MODEL?.trim() || ANTHROPIC_DEFAULT_MODEL,
+    content: buildLlmScamPrompt(redactedText, channel),
+    timeoutMs: LLM_TIMEOUT_MS,
   });
-
-  if (!res.ok) throw new Error(`Anthropic HTTP ${res.status}`);
-
-  const payload = (await res.json()) as {
-    content?: Array<{ type?: string; text?: string }>;
-  };
-  const rawText = payload.content?.find((c) => c.type === "text")?.text ?? "";
-  const jsonStr = extractFirstJsonObject(rawText);
-  if (!jsonStr) return null;
-
-  return { ...(JSON.parse(jsonStr) as LlmRadarOutput), provider: "Anthropic" };
+  return out && { ...out, provider: "Anthropic" };
 }
 
 async function queryConfiguredLlmAnalyzers(
