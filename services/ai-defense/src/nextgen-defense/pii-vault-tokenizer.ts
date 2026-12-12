@@ -4,7 +4,7 @@ import {
   randomBytes,
   randomUUID,
 } from "node:crypto";
-import { maskAccountNumber, maskCccd, maskEmail, maskPhone, serverKey, sharedMap } from "@hackathon/security-core";
+import { maskAccountNumber, maskCccd, maskEmail, maskPhone, replaceWrittenVnPhones, serverKey, sharedMap } from "@hackathon/security-core";
 import { isLikelyPaymentCard } from "../enterprise-suite/dlp-document-scanner";
 
 /**
@@ -130,7 +130,6 @@ const AMOUNT_UNIT_AFTER = /^\s*(?:đ|₫|vnđ|vnd|dong|đồng|k\b|nghìn|ngàn|
 const PHONE_CONTEXT_BEFORE = /(?:sđt|sdt|điện\s*thoại|dien\s*thoai|phone|mobile|tel|hotline)\s*[:=#-]?\s*$/i;
 const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const CARD_CANDIDATE_RE = /\b(?:\d[ -]*?){13,19}\b/g;
-const VN_PHONE_PLUS84_RE = /(?<!\d)\+84(?:3|5|7|8|9)\d{8}\b/g;
 const BANK_CONTEXT_RE =
   /(\b(?:stk|số tài khoản|so tai khoan|tài khoản(?:\s+ngân hàng)?|tai khoan(?:\s+ngan hang)?|account[_\s-]?(?:no|number)?|bank[_\s-]?acc(?:t|ount)?)\s*[:=#]?\s*(?:[A-Za-zÀ-ỹ]{2,20}\s+)?)(\d{8,19})\b/gi;
 
@@ -192,8 +191,8 @@ export function tokenizePiiWithAesVault(request: TokenizePiiRequest): TokenizePi
     return allocateAlias("CARD", match);
   });
 
-  // 4. SĐT VN đầu +84
-  working = working.replace(VN_PHONE_PLUS84_RE, (match) => allocateAlias("PHONE", match));
+  // 4. SĐT VN viết có dấu cách, chấm, gạch hoặc +84
+  working = replaceWrittenVnPhones(working, (original) => allocateAlias("PHONE", original));
 
   // 5. CCCD 12 số (mã tỉnh 001-096), SĐT VN 10 số, hoặc STK còn lại (không đụng số tiền giao dịch)
   working = working.replace(/\b\d{8,19}\b/g, (run: string, offset: number) => {

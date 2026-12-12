@@ -34,7 +34,8 @@ export function appendAuditEntry(
   return { ...base, hash };
 }
 
-export function verifyAuditChain(entries: readonly AuditChainEntry[]): {
+/** anchor: mã băm của dòng ngay trước dòng đầu tiên, khi chỉ còn giữ phần cuối của nhật ký. */
+export function verifyAuditChain(entries: readonly AuditChainEntry[], anchor: string = AUDIT_GENESIS_HASH): {
   ok: boolean;
   brokenAt: number | null;
 } {
@@ -50,7 +51,7 @@ export function verifyAuditChain(entries: readonly AuditChainEntry[]): {
       }),
     );
     if (expected !== e.hash) return { ok: false, brokenAt: e.index };
-    if (i === 0 && e.prevHash !== AUDIT_GENESIS_HASH) return { ok: false, brokenAt: 0 };
+    if (i === 0 && e.prevHash !== anchor) return { ok: false, brokenAt: e.index };
     if (i > 0 && e.prevHash !== entries[i - 1].hash) return { ok: false, brokenAt: e.index };
   }
   return { ok: true, brokenAt: null };

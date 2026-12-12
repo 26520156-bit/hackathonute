@@ -6,6 +6,7 @@ import {
   maskEmail,
   maskPhone,
   riskLevelFromScore,
+  replaceWrittenVnPhones,
 } from "@hackathon/security-core";
 
 /**
@@ -133,7 +134,6 @@ const GITHUB_TOKEN_RE = /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]
 const STRIPE_KEY_RE = /\bsk_(?:live|test)_[0-9A-Za-z]{16,}\b/g;
 const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const CREDIT_CARD_CANDIDATE_RE = /\b(?:\d[ -]*?){13,19}\b/g;
-const VN_PHONE_PLUS84_RE = /(?<!\d)\+84(?:3|5|7|8|9)\d{8}\b/g;
 const VN_TAX_HYPHEN_RE = /\b\d{10}-\d{3}\b/g;
 const VN_TAX_CONTEXT_RE = /(\b(?:mst|mã số thuế|ma so thue|tax[_\s-]?id)\s*[:=#]?\s*)(\d{10})\b/gi;
 const VN_PASSPORT_CONTEXT_RE = /(\b(?:hộ chiếu|ho chieu|passport)\s*[:=#]?\s*)([A-Z]{1,2}\d{7,8})\b/gi;
@@ -503,8 +503,8 @@ export function scanEnterpriseDocumentDlp(
     return masked;
   });
 
-  working = working.replace(VN_PHONE_PLUS84_RE, (match) => {
-    const masked = `+84${match.slice(3, 5)}*****${match.slice(-3)}`;
+  working = replaceWrittenVnPhones(working, (_original, local) => {
+    const masked = maskPhone(local);
     addFinding(
       "VN_PHONE",
       "ND13_BASIC_PII",

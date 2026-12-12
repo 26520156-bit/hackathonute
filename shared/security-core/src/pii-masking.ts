@@ -14,7 +14,7 @@ export function maskCccd(value: string): string {
 }
 
 export function maskPhone(value: string): string {
-  const digits = value.replace(/\D/g, "");
+  const digits = value.replace(/\D/g, "").replace(/^84(?=\d{9}$)/, "0");
   if (digits.length !== 10 || !digits.startsWith("0")) return value;
   return `${digits.slice(0, 3)}***${digits.slice(7)}`;
 }
@@ -38,6 +38,18 @@ const PHONE_CONTEXT_BEFORE = /(?:sđt|sdt|điện\s*thoại|dien\s*thoai|di\s*đ
 const CARD_CONTEXT_BEFORE = /(?:thẻ|the|card|visa|mastercard|napas)\s*[:=#-]?\s*$/i;
 const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const API_KEY_RE = /\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,})\b/g;
+
+/** Số di động viết có dấu cách, chấm, gạch hoặc +84. Không nhận "84.912.345.678" vì đó có thể là số tiền. */
+const VN_PHONE_WRITTEN_RE = /(?<![\dA-Za-z])(?:\+84[ .-]?|0)[35789]\d(?:[ .-]?\d){7}(?!\d)/g;
+
+/** replace nhận cách viết gốc và số 10 chữ số bắt đầu bằng 0. Số viết liền được bỏ qua để luật theo ngữ cảnh xử lý. */
+export function replaceWrittenVnPhones(text: string, replace: (original: string, local: string) => string): string {
+  return text.replace(VN_PHONE_WRITTEN_RE, (match) => {
+    if (/^\d+$/.test(match)) return match;
+    const digits = match.replace(/\D/g, "");
+    return replace(match, digits.startsWith("84") ? `0${digits.slice(2)}` : digits);
+  });
+}
 
 function isValidVnCccd(digits: string): boolean {
   if (digits.length !== 12 || !digits.startsWith("0")) return false;
@@ -78,6 +90,12 @@ export function redactPiiForLlm(input: string | null | undefined): RedactionOutp
   working = working.replace(EMAIL_RE, (match) => {
     const masked = maskEmail(match);
     record("EMAIL", masked);
+    return masked;
+  });
+
+  working = replaceWrittenVnPhones(working, (_original, local) => {
+    const masked = maskPhone(local);
+    record("PHONE", masked);
     return masked;
   });
 

@@ -696,6 +696,11 @@ async function runAllTests(): Promise<void> {
     const audit = await reqJson<{ success: boolean; data: { ok: boolean; length: number } }>("/api/audit/verify", "POST", {});
     assertTest("SHA-256 Tamper-Evident Audit Chain Verify", audit.json.success && audit.json.data.ok, `blocks=${audit.json.data.length}`);
 
+    const { auditStore } = await import("./audit-store");
+    for (let i = 0; i < 250; i += 1) auditStore.record("QA_FILL", { i });
+    const full = auditStore.verify();
+    assertTest("Nhật ký quá 200 dòng không tự báo đã bị sửa", full.ok && full.length === 200, JSON.stringify(full));
+
     const htmlRes = await fetch(`${BASE_URL}/`);
     assertTest("HTTP GET / (index.html) 200 OK", htmlRes.status === 200, `status=${htmlRes.status}`);
 

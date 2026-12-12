@@ -38,6 +38,8 @@ export interface TelemetrySnapshot {
 
 class AuditTelemetryStore {
   private entries: AuditChainEntry[] = [];
+  /** Mã băm của dòng cuối cùng đã bỏ bớt, để phần còn giữ vẫn kiểm được là nối đúng. */
+  private anchor: string | undefined;
   private recentAlerts: ThreatStreamEvent[] = [];
   private latencies: number[] = [];
   private totalRequests = 0;
@@ -68,6 +70,7 @@ class AuditTelemetryStore {
     this.entries.push(entry);
 
     if (this.entries.length > 200) {
+      this.anchor = this.entries.at(-201)!.hash;
       this.entries = this.entries.slice(-200);
     }
 
@@ -144,7 +147,7 @@ class AuditTelemetryStore {
   }
 
   verify(): { ok: boolean; brokenAt: number | null; length: number } {
-    const result = verifyAuditChain(this.entries);
+    const result = verifyAuditChain(this.entries, this.anchor);
     return {
       ...result,
       length: this.entries.length,
@@ -160,7 +163,7 @@ class AuditTelemetryStore {
     const p95Idx = sorted.length > 0 ? Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95)) : 0;
     const p95LatencyMs = sorted.length > 0 ? Math.round(sorted[p95Idx]) : 0;
 
-    const integrity = verifyAuditChain(this.entries);
+    const integrity = verifyAuditChain(this.entries, this.anchor);
     const head = this.entries[this.entries.length - 1];
 
     return {

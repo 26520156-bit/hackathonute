@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { MUST_ALLOW, MUST_BLOCK, MUST_BLOCK_CRITICAL, REPORTED_ATTACK } from "./prompt-guard-cases";
+import { type AuditChainEntry, appendAuditEntry, verifyAuditChain } from "./audit-and-resilience";
+import { maskPhone, redactPiiForLlm } from "./pii-masking";
 import { scanPromptInjectionBaseline } from "./prompt-guard";
 import { attackTextForms, foldVietnamese } from "./text-normalize";
 
@@ -153,6 +155,25 @@ tests.push(["Nhiều máy: chưa đặt bí mật máy chủ thì không gửi g
   assert.equal(cache.calls, 0);
   assert.equal(a.sharedStateMode(), "no-secret");
 }, "")]);
+
+tests.push(["Che số điện thoại viết có dấu chấm, cách, gạch hoặc +84", () => {
+  for (const phone of ["0987.654.321", "0987 654 321", "0987-654-321", "+84 912 345 678", "+84912345678", "+84.912.345.678", "0987654321"]) {
+    const out = redactPiiForLlm(`Gọi em số ${phone} nhé`);
+    assert.ok(!out.sanitizedText.includes(phone), phone);
+    assert.equal(out.entities[0]?.kind, "PHONE", phone);
+  }
+  for (const text of ["Giá 84.912.345.678 đồng", "Doanh thu 12.500.000 đồng", "Họp 03.12.2026 lúc 15:30", "Ngày 09-12-2026, 08:15", "Phiên bản 0.35.1.22", "Tổng đài 1900 1234"]) assert.equal(redactPiiForLlm(text).sanitizedText, text);
+  assert.equal(maskPhone("+84 912 345 678"), "091***678");
+}]);
+tests.push(["Nhật ký đã cắt bớt phần đầu vẫn kiểm được, sửa lén vẫn bị phát hiện", () => {
+  const chain: AuditChainEntry[] = [];
+  for (let i = 0; i < 250; i += 1) chain.push(appendAuditEntry(chain.at(-1) ?? null, "QA", { i }, "2026-12-13T00:00:00.000Z"));
+  const tail = chain.slice(50);
+  assert.equal(verifyAuditChain(tail, chain[49]!.hash).ok, true);
+  assert.equal(verifyAuditChain(tail).ok, false, "thiếu mốc thì không được coi là nguyên vẹn");
+  assert.deepEqual(verifyAuditChain(tail.map((e) => (e.index === 120 ? { ...e, summary: { i: -1 } } : e)), chain[49]!.hash), { ok: false, brokenAt: 120 });
+  assert.equal(verifyAuditChain(tail.filter((e) => e.index !== 120), chain[49]!.hash).ok, false, "xóa một dòng ở giữa");
+}]);
 
 let failed = 0;
 for (const [name, run] of tests) {
