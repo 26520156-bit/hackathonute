@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tường lửa MCP JSON-RPC 2.0 — Cổng 4006</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div>
+        <h1 class="brand-title">Tường lửa MCP JSON-RPC 2.0</h1>
+        <p class="brand-sub">Giám sát hai chiều HTTP và STDIO cho tác tử AI doanh nghiệp</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span id="sseStatusBadge" class="status-pill status-neutral">Đang kết nối luồng trực tiếp</span>
+      <a class="btn btn-secondary" href="/metrics" target="_blank" rel="noopener">Prometheus /metrics</a>
+      <button id="btnRefreshState" type="button" class="btn btn-secondary">Làm mới</button>
+      <button id="btnToggleTheme" type="button" class="btn btn-secondary">Giao diện tối</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="stats-grid" aria-label="Tổng quan tường lửa MCP">
+      <div class="stat-box">
+        <span class="stat-label">Tổng gói tin đã kiểm tra</span>
+        <strong id="statTotalReq" class="stat-value">0</strong>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label">Gói tin đã chặn</span>
+        <strong id="statBlocked" class="stat-value stat-danger">0</strong>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label">Công cụ đã ghim SHA-256</span>
+        <strong id="statPinned" class="stat-value">0</strong>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label">Phiếu chờ duyệt thủ công</span>
+        <strong id="statPendingApprovals" class="stat-value stat-warn">0</strong>
+      </div>
+    </section>
+
+    <section class="workbench" aria-label="Kiểm thử trực tiếp tường lửa MCP">
+      <div class="workbench-left">
+        <h2 class="section-title">Thử nghiệm kịch bản JSON-RPC thực tế</h2>
+        <p class="section-desc">Mỗi nút gửi trực tiếp một gói tin MCP JSON-RPC 2.0 đi qua cả 3 tầng phòng thủ trên cổng 4006.</p>
+        <div class="sim-grid">
+          <button id="btnSimClean" type="button" class="btn btn-primary" data-scenario="clean_list">Lấy danh sách công cụ sạch (Ghim SHA-256)</button>
+          <button id="btnSimPoison" type="button" class="btn btn-secondary" data-scenario="tool_poisoning">Kích hoạt Tool Poisoning</button>
+          <button id="btnSimRugPull" type="button" class="btn btn-secondary" data-scenario="rug_pull">Kích hoạt Rug-Pull đổi mô tả</button>
+          <button id="btnSimSsrf" type="button" class="btn btn-secondary" data-scenario="ssrf_metadata">Thử SSRF 169.254.169.254</button>
+          <button id="btnSimPath" type="button" class="btn btn-secondary" data-scenario="path_traversal">Thử đọc ~/.ssh/id_rsa</button>
+          <button id="btnSimSqli" type="button" class="btn btn-secondary" data-scenario="sqli_drop">Thử SQL phá hoại DROP TABLE</button>
+          <button id="btnSimIndirect" type="button" class="btn btn-secondary" data-scenario="indirect_response_injection">Thử Indirect Injection + PII ở đầu ra</button>
+          <button id="btnSimHitl" type="button" class="btn btn-secondary" data-scenario="human_approval_request">Gọi công cụ cần duyệt thủ công</button>
+          <button id="btnSimReset" type="button" class="btn btn-ghost" data-scenario="reset_demo">Đặt lại trạng thái ghim mẫu</button>
+        </div>
+      </div>
+
+      <div class="workbench-right">
+        <div class="verdict-head">
+          <span id="verdictLabel" class="verdict-title">Chưa chạy kiểm thử</span>
+          <span id="verdictBadge" class="status-pill status-neutral">Sẵn sàng</span>
+        </div>
+        <p id="verdictSummary" class="verdict-summary">Chọn một kịch bản ở cột bên trái để xem cách tường lửa xử lý gói tin MCP JSON-RPC 2.0.</p>
+        <details class="tech-details">
+          <summary>Chi tiết gói tin JSON-RPC phản hồi</summary>
+          <pre id="verdictRawJson" class="mono-block">{}</pre>
+        </details>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="Hàng đợi duyệt thủ công Human-in-the-Loop">
+      <div class="panel-header">
+        <div>
+          <h2 class="section-title">Hàng đợi duyệt thủ công (TTL 2 phút)</h2>
+          <p class="section-desc">Công cụ nhạy cảm tạm dừng cho tới khi quản trị viên phê duyệt hoặc từ chối.</p>
+        </div>
+      </div>
+      <div id="approvalList" class="approval-list">
+        <p class="empty-note">Chưa có phiếu nào đang chờ duyệt.</p>
+      </div>
+    </section>
+
+    <section class="two-col">
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="section-title">Danh sách công cụ đã ghim SHA-256</h2>
+            <p class="section-desc">Lưu bền vững trong WAL (.cache/mcp-pins.jsonl) để phát hiện Rug-Pull sau khởi động lại.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Máy chủ</th>
+                <th>Công cụ</th>
+                <th>Mã băm SHA-256</th>
+                <th>Thời điểm ghim</th>
+              </tr>
+            </thead>
+            <tbody id="pinsTableBody">
+              <tr><td colspan="4" class="empty-cell">Chưa có công cụ nào được ghim.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="section-title">Máy chủ MCP đang được bảo vệ</h2>
+            <p class="section-desc">Thống kê phiên hoạt động theo giao thức HTTP và STDIO.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Định danh máy chủ</th>
+                <th>Truyền tải</th>
+                <th>Tổng gói tin</th>
+                <th>Đã chặn</th>
+              </tr>
+            </thead>
+            <tbody id="serversTableBody">
+              <tr><td colspan="4" class="empty-cell">Chưa ghi nhận máy chủ nào.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="Dòng log JSON-RPC 2 chiều sống">
+      <div class="panel-header">
+        <div>
+          <h2 class="section-title">Nhật ký gói tin JSON-RPC hai chiều trực tiếp</h2>
+          <p class="section-desc">Cập nhật tức thì qua luồng Server-Sent Events và liên kết chuỗi băm kiểm toán SHA-256.</p>
+        </div>
+        <span id="auditIntegrityBadge" class="status-pill status-safe">Chuỗi kiểm toán hợp lệ</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Thời gian</th>
+              <th>Chiều</th>
+              <th>Phương thức / Công cụ</th>
+              <th>Quyết định</th>
+              <th>Điểm rủi ro</th>
+              <th>Chi tiết</th>
+            </tr>
+          </thead>
+          <tbody id="trafficTableBody">
+            <tr><td colspan="6" class="empty-cell">Chưa có gói tin nào đi qua cổng 4006.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div id="toastBanner" class="toast hidden" role="status" aria-live="polite"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

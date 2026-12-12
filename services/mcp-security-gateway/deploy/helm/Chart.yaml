@@ -1,0 +1,13 @@
+apiVersion: v2
+name: ai-defense-mcp-suite
+description: Multi-Zone High-Availability Helm Chart for AI Defense Gateway (:4001) and MCP JSON-RPC Security Firewall (:4006)
+type: application
+version: 2.0.0
+appVersion: "2.0.0"
+keywords:
+  - ai-security
+  - mcp-firewall
+  - owasp-llm
+  - decree-13-vn
+maintainers:
+  - name: M2 AI Defense Architecture Team
