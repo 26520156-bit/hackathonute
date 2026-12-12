@@ -211,7 +211,7 @@
     const head = line("verdict-answer", "");
     head.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#${ANSWER_ICON[tone]}" /></svg>`;
     head.append(answer || answers[persona][tone]);
-    el.className = `big-verdict-banner ${tone}`;
+    el.className = `big-verdict-banner ${tone} verdict-reveal`;
     // Màn hình hẹp xếp dọc, câu trả lời nằm dưới ô nhập nên phải đưa người dùng tới đó.
     if (narrow.matches) requestAnimationFrame(() => isVisible(el) && el.scrollIntoView({ block: "center" }));
     el.replaceChildren(head, line("verdict-reason", clean(reason)), ...(score ? [line("verdict-score", score)] : []));
@@ -295,5 +295,17 @@
   };
 
   setTheme(root.dataset.theme === "dark" ? "dark" : "light");
-  openTool(toolEl(toolFromHash()) ? toolFromHash() : "message");
+
+  // Hỗ trợ mở thẳng chế độ Doanh nghiệp / Người dân từ Trang Giới Thiệu (/landing -> /?mode=enterprise | /?mode=citizen)
+  const modeParam = new URLSearchParams(location.search).get("mode")?.toLowerCase();
+  const hashTool = toolFromHash();
+  if (hashTool && toolEl(hashTool)) {
+    openTool(hashTool);
+  } else if (modeParam === "enterprise") {
+    openPersona("ENTERPRISE_SOC");
+  } else if (modeParam === "citizen") {
+    openPersona("CITIZEN_SHIELD");
+  } else {
+    openTool("message");
+  }
 })();

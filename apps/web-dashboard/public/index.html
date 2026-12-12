@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#F6F7F9" />
+  <meta name="theme-color" content="#FAFAF8" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <title>AI Defense &amp; Anti-Scam 2026</title>
   <script>
@@ -44,6 +44,7 @@
     <symbol id="i-stop" viewBox="0 0 24 24"><path d="M8 3h8l5 5v8l-5 5H8l-5-5V8zM12 8v5M12 16v.01"/></symbol>
     <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l1.9 6.1L20 12l-6.1 2.9L12 21l-1.9-6.1L4 12l6.1-2.9z"/></symbol>
   </svg>
 
   <a class="skip-link" href="#workspace" data-i18n="common.skip">Tới nội dung chính</a>
@@ -67,6 +68,9 @@
     </nav>
 
     <div class="topbar-end">
+      <a id="linkLandingPage" href="/landing" class="quiet-btn landing-link" title="Mở trang giới thiệu">
+        <svg class="icon icon-s" aria-hidden="true"><use href="#i-sparkle" /></svg><span data-i18n="nav.landing">Trang giới thiệu</span>
+      </a>
       <details class="menu status-menu">
         <summary class="quiet-btn" title="Kết nối tới các dịch vụ">
           <span id="statusDot" class="dot"></span><span id="statusSummary">Đang kiểm tra</span>
@@ -1088,5 +1092,6 @@
   <script src="/crypto-visual-lab.js"></script>
   <script src="/omega-citizen-ui.js"></script>
   <script src="/i18n-engine.js"></script>
+  <script src="/motion-polish.js"></script>
 </body>
 </html>

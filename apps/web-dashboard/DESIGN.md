@@ -26,17 +26,20 @@ Tài liệu này chốt hệ màu, chữ, bố cục và cách viết. Sửa gia
 
 Nền, thẻ, viền và chữ luôn trung tính. Màu chỉ xuất hiện khi có nghĩa.
 
-| Vai trò | Sáng | Tối |
+| Vai trò | Sáng ấm (`#FAFAF8`) | Tối Obsidian (`#0A0B0E`) |
 | --- | --- | --- |
-| Nền trang `--canvas` | `#F6F7F9` | `#111318` |
-| Bề mặt `--surface` | `#FFFFFF` | `#181B22` |
-| Viền mảnh `--line` | `#E5E7EB` | `#262A34` |
-| Chữ chính `--ink` | `#111827` | `#E8EAEE` |
-| Chữ phụ `--ink-2` | `#4B5563` | `#A8AEBB` |
+| Nền trang `--canvas` | `#FAFAF8` | `#0A0B0E` |
+| Bề mặt `--surface` | `#FFFFFF` | `#12141A` |
+| Viền mảnh `--line` | `#E6E4DF` | `#242834` |
+| Chữ chính `--ink` | `#111827` | `#F0F2F5` |
+| Chữ phụ `--ink-2` | `#4B5563` | `#B0B7C6` |
 | Mực xanh `--accent` | `#1E4F8F` | `#8DB4E8` |
 | An toàn `--safe` | `#059669` | `#34C08E` |
 | Cẩn thận `--warn` | `#D97706` | `#E5A23D` |
 | Nguy hiểm `--danger` | `#DC2626` | `#EF6B62` |
+
+- Trang giới thiệu điện ảnh toàn màn hình đặt tách biệt tại `GET /landing` (`public/landing.html`, nền đen `#000000`, video nền CloudFront, chữ Inter + Instrument Serif italic, không chen video vào màn hình làm việc `/`).
+- Nút hành động chính và thanh chuyển chế độ dùng vi tương tác rút trích từ `Seokwoooo/lucian-uxui` (MIT): specular liquid-glass sheen khi hover, spring press `scale(0.985)` và sliding pill indicator mượt, tự tắt khi `prefers-reduced-motion: reduce`.
 
 - Màu nhấn chỉ dùng cho nút hành động chính, mục đang chọn và viền focus.
 - Đỏ chỉ xuất hiện khi có nguy cơ thật, kể cả trên nút. Nút giả lập tấn công là nút thường.

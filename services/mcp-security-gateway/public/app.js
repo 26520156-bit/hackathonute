@@ -284,16 +284,41 @@
   }
 
   if (btnToggleTheme) {
+    try {
+      if (localStorage.getItem("mcp_ui_theme") === "dark") {
+        document.documentElement.setAttribute("data-theme", "dark");
+        btnToggleTheme.textContent = "Giao diện sáng";
+      }
+    } catch {
+      // ignore storage restrictions
+    }
     btnToggleTheme.addEventListener("click", () => {
       const isDark = document.documentElement.getAttribute("data-theme") === "dark";
       if (isDark) {
         document.documentElement.removeAttribute("data-theme");
         btnToggleTheme.textContent = "Giao diện tối";
+        try { localStorage.setItem("mcp_ui_theme", "light"); } catch {}
       } else {
         document.documentElement.setAttribute("data-theme", "dark");
         btnToggleTheme.textContent = "Giao diện sáng";
+        try { localStorage.setItem("mcp_ui_theme", "dark"); } catch {}
       }
     });
+  }
+
+  // Lucian UX/UI #001 cursor-tracking highlight cho nút trên :4006
+  if (!window.matchMedia || !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    document.addEventListener(
+      "pointermove",
+      (e) => {
+        const btn = e.target instanceof Element ? e.target.closest(".btn") : null;
+        if (!btn) return;
+        const r = btn.getBoundingClientRect();
+        btn.style.setProperty("--mx", `${Math.round(e.clientX - r.left)}px`);
+        btn.style.setProperty("--my", `${Math.round(e.clientY - r.top)}px`);
+      },
+      { passive: true },
+    );
   }
 
   // Luồng SSE thời gian thực

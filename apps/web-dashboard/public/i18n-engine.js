@@ -5,6 +5,7 @@
   const DICT = {
     vi: {
       "common.skip": "Tới nội dung chính",
+      "nav.landing": "Trang giới thiệu",
       "mode.citizen": "Người dân",
       "mode.enterprise": "Doanh nghiệp",
       "status.fallback": "Dịch vụ đang tắt được thay bằng bộ luật tại chỗ, nên kết quả có thể kém chi tiết hơn.",
@@ -122,6 +123,7 @@
     },
     en: {
       "common.skip": "Skip to content",
+      "nav.landing": "Overview",
       "mode.citizen": "Citizens",
       "mode.enterprise": "Business",
       "status.fallback": "Services that are down are replaced by local rules, so answers may be less detailed.",
