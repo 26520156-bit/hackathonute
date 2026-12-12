@@ -587,18 +587,18 @@ async function runProductionMarathon(): Promise<void> {
   const extDir = resolve(here, "../chrome-extension");
   const pwaDir = resolve(here, "../mobile-pwa");
 
-  await check("CHROME-V3-01 Manifest V3 v3.0.0 Valid", () => {
+  await check("CHROME-V3-01 Manifest V3 v3.1.0 Valid", () => {
     const m = JSON.parse(readFileSync(resolve(extDir, "manifest.json"), "utf8")) as {
       manifest_version: number;
       version: string;
       permissions: string[];
     };
     assert.equal(m.manifest_version, 3);
-    assert.equal(m.version, "3.0.0");
+    assert.equal(m.version, "3.1.0");
     assert.ok(m.permissions.includes("contextMenus"));
   });
 
-  for (const jsFile of ["background.js", "content.js", "popup.js"]) {
+  for (const jsFile of ["background.js", "content.js", "pii-detector.js", "pii-form-guard.js", "popup.js"]) {
     await check(`CHROME-V3-SYNTAX ${jsFile} Passes Node JS Syntax Check`, () => {
       execFileSync(process.execPath, ["--check", resolve(extDir, jsFile)], { stdio: "pipe" });
     });

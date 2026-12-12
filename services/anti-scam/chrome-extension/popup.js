@@ -23,6 +23,27 @@ function setStatusPill(online) {
   engineStatusEl.className = `pill ${online ? "pill-safe" : "pill-warn"}`;
 }
 
+// 0. Công tắc canh ô nhập. Chưa từng chọn thì coi là DENY.
+const piiAllowEl = document.getElementById("btn-pii-allow");
+const piiDenyEl = document.getElementById("btn-pii-deny");
+const piiStateEl = document.getElementById("pii-consent-state");
+const piiTrustedEl = document.getElementById("btn-pii-clear-trusted");
+
+function renderPiiConsent() {
+  chrome.storage.local.get({ piiShield: "DENY", piiTrustedHosts: [] }, ({ piiShield, piiTrustedHosts }) => {
+    const on = piiShield === "ALLOW";
+    piiAllowEl.setAttribute("aria-pressed", String(on));
+    piiDenyEl.setAttribute("aria-pressed", String(!on));
+    piiStateEl.textContent = on ? "Đang canh trên mọi trang, trừ trang ngân hàng và cơ quan nhà nước đã xác thực." : "Đang tắt. Tiện ích không xem ô nhập nào.";
+    piiTrustedEl.hidden = piiTrustedHosts.length === 0;
+    piiTrustedEl.textContent = `Hỏi lại ở ${piiTrustedHosts.length} trang đã bỏ qua`;
+  });
+}
+piiAllowEl.addEventListener("click", () => chrome.storage.local.set({ piiShield: "ALLOW" }, renderPiiConsent));
+piiDenyEl.addEventListener("click", () => chrome.storage.local.set({ piiShield: "DENY" }, renderPiiConsent));
+piiTrustedEl.addEventListener("click", () => chrome.storage.local.set({ piiTrustedHosts: [] }, renderPiiConsent));
+renderPiiConsent();
+
 // 1. Quét URL tab hiện tại khi mở popup
 chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
   const url = tabs?.[0]?.url || "";

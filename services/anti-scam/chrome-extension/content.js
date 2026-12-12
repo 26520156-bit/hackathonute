@@ -3,7 +3,7 @@
  * 1. Tự động kiểm tra URL hiện tại -> Bật thanh cảnh báo ĐỎ toàn màn hình nếu phát hiện Phishing/Giả mạo VNeID/Ngân hàng.
  * 2. Nhận kết quả quét tin nhắn chuột phải -> Bật thẻ nổi góc phải màn hình.
  * 3. v2.0 AI Paste PII Guard: Tự động bắt sự kiện Paste (Ctrl+V) trên chatgpt.com, claude.ai, gemini.google.com
- *    -> Nếu sắp dán CCCD 12 số, SĐT VN, API Key (sk-*, AIza*, AKIA*), bật thẻ nổi nút "1-Click Dán Bản Đã Che PII (Nghị định 13)".
+ *    -> Nếu sắp dán CCCD 12 số, SĐT VN, API Key (sk-*, AIza*, AKIA*), bật thẻ nổi nút "1-Click Dán bản đã che".
  */
 
 (() => {
@@ -186,7 +186,7 @@
     const desc = document.createElement("p");
     desc.className = "vn-ai-shield-paste-desc";
     desc.textContent =
-      "Phát hiện CCCD/SĐT/API Key trong clipboard. Theo Nghị định 13/2023/NĐ-CP, không nên dán trực tiếp vào LLM công cộng.";
+      "Phát hiện CCCD/SĐT/API Key trong clipboard. Theo Luật 91/2025/QH15, không nên dán trực tiếp vào LLM công cộng.";
 
     const preview = document.createElement("pre");
     preview.className = "vn-ai-shield-paste-preview";
@@ -197,7 +197,7 @@
 
     const safePasteBtn = document.createElement("button");
     safePasteBtn.className = "vn-ai-shield-btn-redact-paste";
-    safePasteBtn.textContent = "🛡️ 1-Click Dán Bản Đã Che PII (Nghị định 13)";
+    safePasteBtn.textContent = "🛡️ Dán bản đã che";
     safePasteBtn.addEventListener("click", () => {
       insertTextIntoTarget(targetEl, sanitizedText);
       card.remove();

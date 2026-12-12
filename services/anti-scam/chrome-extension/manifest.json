@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "VN AI Shield — Anti-Scam & PII Guard 2026",
-  "version": "3.0.0",
-  "description": "v3.0: Banner ĐỎ chống Phishing & Telegram Kit, chuột phải soi tin nhắn & ảnh biên lai/QR trên Zalo/Messenger, kiểm tra Shopee/COD + chứng chỉ TLS và chặn Paste lộ PII trên ChatGPT/Claude/Gemini.",
+  "version": "3.1.0",
+  "description": "v3.1: Canh ô nhập CCCD, hộ chiếu, thẻ, OTP trên mọi trang khi bạn cho phép. Banner ĐỎ chống Phishing & Telegram Kit, chuột phải soi tin nhắn & ảnh biên lai/QR trên Zalo/Messenger, kiểm tra Shopee/COD + chứng chỉ TLS và chặn Paste lộ PII trên ChatGPT/Claude/Gemini.",
   "permissions": [
     "activeTab",
     "tabs",
@@ -26,7 +26,7 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["content.js"],
+      "js": ["pii-detector.js", "pii-form-guard.js", "content.js"],
       "css": ["styles.css"],
       "run_at": "document_idle"
     }

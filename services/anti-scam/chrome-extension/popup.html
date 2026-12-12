@@ -3,17 +3,28 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>VN AI Shield v3.0</title>
-    <link rel="stylesheet" href="styles.css" />
+    <title>VN AI Shield v3.1</title>
+    <link rel="stylesheet" href="popup.css" />
   </head>
   <body class="popup-body">
     <header class="popup-header">
       <div>
-        <h1>🛡️ VN AI Shield v3.0</h1>
+        <h1>🛡️ VN AI Shield v3.1</h1>
         <p class="subtitle">Anti-Scam (:4002) &amp; AI PII Guard (:4001)</p>
       </div>
       <span id="engine-status" class="pill pill-neutral">Đang kiểm tra...</span>
     </header>
+
+    <section class="card">
+      <h2>Canh ô nhập thông tin cá nhân</h2>
+      <p class="hint-text">Khi bật, tiện ích xem các ô bạn gõ và dán trên mọi trang web. Thấy CCCD, hộ chiếu, số điện thoại, thẻ ngân hàng, OTP hoặc mật khẩu ở trang chưa xác thực thì hỏi lại bạn trước khi gửi. Nội dung không rời khỏi trình duyệt.</p>
+      <div class="consent-row" role="group" aria-label="Cho phép canh ô nhập">
+        <button id="btn-pii-allow" type="button" aria-pressed="false">Cho phép (ALLOW)</button>
+        <button id="btn-pii-deny" type="button" aria-pressed="true">Từ chối (DENY)</button>
+      </div>
+      <p id="pii-consent-state" class="hint-text" role="status">Đang tắt.</p>
+      <button id="btn-pii-clear-trusted" type="button" class="btn-secondary" hidden></button>
+    </section>
 
     <section class="card">
       <h2>1. Trạng thái trang &amp; Chứng chỉ TLS/DNS</h2>
@@ -40,7 +51,7 @@
       <textarea
         id="pii-input"
         rows="3"
-        placeholder="Dán văn bản chứa CCCD, SĐT, STK, API Key để tự động che mờ chuẩn NĐ 13..."
+        placeholder="Dán văn bản chứa CCCD, SĐT, STK, API Key để tự động che mờ..."
       ></textarea>
       <div class="btn-row">
         <button id="btn-redact-pii" class="btn-primary">Quét &amp; Che PII (:4001)</button>

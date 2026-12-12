@@ -1942,6 +1942,21 @@ tests.push(["Claude dự phòng: đọc ảnh biên lai bằng model còn phục
   });
 }]);
 
+tests.push(["Tiện ích trình duyệt: canh ô nhập mặc định tắt, không gửi dữ liệu, danh sách tên miền khớp lõi", async () => {
+  const { OFFICIAL_VN_DOMAINS } = await import("@hackathon/security-core");
+  const read = (file: string) => readFileSync(new URL(`../chrome-extension/${file}`, import.meta.url), "utf8");
+  const manifest = JSON.parse(read("manifest.json")) as { permissions: string[]; content_scripts: { js: string[] }[] };
+  assert.deepEqual(manifest.content_scripts[0]!.js, ["pii-detector.js", "pii-form-guard.js", "content.js"], "bộ nhận diện phải nạp trước lớp canh");
+  assert.ok(manifest.permissions.includes("storage"));
+  const guard = read("pii-form-guard.js");
+  const listed = [...guard.slice(guard.indexOf("VERIFIED_DOMAINS = ["), guard.indexOf("];", guard.indexOf("VERIFIED_DOMAINS = ["))).matchAll(/"([a-z0-9.-]+)"/g)].map((m) => m[1]!);
+  assert.deepEqual([...new Set(listed)].sort(), [...new Set(OFFICIAL_VN_DOMAINS.flatMap((d) => d.domains))].sort());
+  assert.ok(!/fetch\(|XMLHttpRequest|sendMessage|sendBeacon/.test(guard), "lớp canh không được gửi gì ra khỏi trang");
+  const injected = read("styles.css").replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{/g);
+  for (const [, selector] of injected) assert.ok(selector!.split(",").every((s) => /vn-ai-shield|^\s*(?:@|from|to|\d)/.test(s)), `styles.css chèn vào mọi trang nên không được có "${selector!.trim()}"`);
+  for (const file of ["pii-form-guard.js", "popup.js"]) assert.match(read(file), /piiShield: "DENY"/, `${file}: chưa chọn thì là DENY`);
+}]);
+
 let failed = 0;
 for (const [name, run] of tests) {
   try {
