@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TrustShield.ai — Hồ Sơ Thuyết Trình & Cổng Trình Chiếu Hackathon 2026</title>
+  <style>
+    :root {
+      --bg: #fafaf8;
+      --surface: #ffffff;
+      --ink: #14171f;
+      --muted: #525b6c;
+      --border: #e5e7eb;
+      --accent: #0f62fe;
+      --accent-soft: #eef4ff;
+      --ok: #0f766e;
+      --ok-soft: #ecfdf5;
+      --warn: #b45309;
+      --warn-soft: #fffbeb;
+      --dark-bg: #0b0d12;
+      --dark-border: rgba(255, 255, 255, 0.12);
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .hero {
+      background: radial-gradient(1100px 420px at 80% -10%, rgba(15, 98, 254, 0.22), transparent 65%),
+                  linear-gradient(180deg, #07090d 0%, var(--dark-bg) 100%);
+      color: #f8fafc;
+      border-bottom: 1px solid var(--dark-border);
+      padding: 44px 24px 40px;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.06);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #bfdbfe;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #10b981;
+      display: inline-block;
+    }
+
+    h1 {
+      margin: 16px 0 10px;
+      font-size: clamp(28px, 4vw, 44px);
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+      font-weight: 800;
+    }
+
+    h1 em {
+      font-family: Georgia, "Times New Roman", serif;
+      font-style: italic;
+      font-weight: 500;
+      color: #93c5fd;
+    }
+
+    .lead {
+      margin: 0;
+      max-width: 780px;
+      color: #cbd5e1;
+      font-size: 17px;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 24px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 650;
+      text-decoration: none;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+    }
+    .btn:hover { transform: translateY(-1px); }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: #0353e9; }
+
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.2);
+      color: #f8fafc;
+    }
+    .btn-ghost:hover { background: rgba(255, 255, 255, 0.14); }
+
+    .btn-soft {
+      background: var(--surface);
+      border-color: var(--border);
+      color: var(--ink);
+    }
+    .btn-soft:hover { border-color: #cbd5e1; background: #f8fafc; }
+
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 12px;
+      margin-top: 28px;
+    }
+
+    .kpi {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .kpi strong {
+      display: block;
+      font-size: 22px;
+      font-weight: 800;
+      color: #ffffff;
+      letter-spacing: -0.02em;
+    }
+    .kpi span {
+      display: block;
+      font-size: 12px;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+
+    main {
+      padding: 36px 24px 64px;
+    }
+
+    .section-title {
+      margin: 0 0 16px;
+      font-size: 20px;
+      font-weight: 750;
+      letter-spacing: -0.015em;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 18px;
+      margin-bottom: 36px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 650;
+      background: var(--accent-soft);
+      color: var(--accent);
+      width: fit-content;
+    }
+    .badge.ok { background: var(--ok-soft); color: var(--ok); }
+    .badge.warn { background: var(--warn-soft); color: var(--warn); }
+
+    .card h2 {
+      margin: 10px 0 6px;
+      font-size: 19px;
+      line-height: 1.3;
+    }
+
+    .card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14.5px;
+    }
+
+    .meta-list {
+      margin: 12px 0 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+    .meta-list li { margin-bottom: 4px; }
+
+    .card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding-top: 8px;
+      border-top: 1px solid #f1f5f9;
+    }
+
+    .demo-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      margin-bottom: 28px;
+    }
+
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+
+    .step {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      background: #fcfcfb;
+    }
+    .step-num {
+      font-size: 12px;
+      font-weight: 750;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .step h3 {
+      margin: 6px 0 4px;
+      font-size: 15px;
+    }
+    .step p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .pin-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px;
+      border-radius: 12px;
+      background: #f1f5f9;
+      border: 1px solid var(--border);
+      font-size: 14px;
+    }
+
+    code {
+      font-family: "Cascadia Code", Consolas, monospace;
+      background: #e2e8f0;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 13px;
+      color: #0f172a;
+    }
+
+    .video-preview {
+      margin-top: 14px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #0b0d12;
+    }
+    .video-preview video {
+      display: block;
+      width: 100%;
+      max-height: 240px;
+      background: #0b0d12;
+    }
+
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      padding: 24px 16px 40px;
+      border-top: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="container">
+      <div class="eyebrow"><span class="dot"></span> Hackathon 2026 · Grand Finale Pitch Kit</div>
+      <h1>TrustShield.ai — <em>AI Defense &amp; Anti-Scam 2026</em></h1>
+      <p class="lead">
+        Cổng trình chiếu tổng hợp dành cho Ban Giám Khảo &amp; Diễn giả: Slide 18 trang 16:9, bản PowerPoint (.pptx),
+        Video hướng dẫn sử dụng web thực chiến (.mp4 + Trình phát tương tác), Sổ tay tiếng Việt &amp; Cẩm nang 12 câu Q&amp;A.
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="./slides/index.html">Mở Slide 18 Trang (16:9)</a>
+        <a class="btn btn-ghost" href="./slides/TrustShield_2026_Pitch_Deck.pptx" download>Tải PowerPoint (.pptx)</a>
+        <a class="btn btn-ghost" href="./video/walkthrough-player.html">Mở Trình Phát Video + Ghi .webm</a>
+        <a class="btn btn-ghost" href="./video/TrustShield_User_Guide_Demo.mp4">Xem Video MP4 (3:30)</a>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="kpi"><strong>11-in-1</strong><span>Hợp thể 1 URL duy nhất (0 runtime deps)</span></div>
+        <div class="kpi"><strong>575 / 575</strong><span>M5 Executive Audit (PLATINUM · 0% FPR)</span></div>
+        <div class="kpi"><strong>20 / 20</strong><span>Pre-Deploy Security · 0 CVE (CycloneDX 1.5)</span></div>
+        <div class="kpi"><strong>3,651 TPS</strong><span>Hiệu năng đỉnh :4010 · 0.00% HTTP 5xx</span></div>
+        <div class="kpi"><strong>144 Điều Luật</strong><span>Chuẩn mhfed/vn-law-check (21/11/2026)</span></div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <h2 class="section-title">1. Bộ Tài Liệu Trình Chiếu &amp; Video Hướng Dẫn</h2>
+    <div class="grid">
+      <article class="card">
+        <div>
+          <span class="badge">Slide Deck 16:9</span>
+          <h2>Bộ Slide Thuyết Trình 18 Trang</h2>
+          <p>
+            Thiết kế Vesper Obsidian Dark kết hợp Warm Calm Light dễ đọc từ cuối hội trường, kèm 4 sơ đồ kiến trúc SVG sắc nét
+            và 100% số liệu thật đối chiếu từ codebase.
+          </p>
+          <ul class="meta-list">
+            <li>Phím tắt: <code>←</code> / <code>→</code> / <code>Space</code> chuyển slide, <code>F</code> toàn màn hình</li>
+            <li><code>G</code> lưới 18 trang · <code>S</code> ghi chú diễn giả + đồng hồ 5 phút</li>
+            <li><code>Ctrl+P</code> xuất PDF ngang 16:9 không vỡ bố cục</li>
+          </ul>
+        </div>
+        <div class="card-actions">
+          <a class="btn btn-primary" href="./slides/index.html">Trình chiếu HTML 16:9</a>
+          <a class="btn btn-soft" href="./slides/TrustShield_2026_Pitch_Deck.pptx" download>Tải bản .pptx</a>
+        </div>
+      </article>
+
+      <article class="card">
+        <div>
+          <span class="badge ok">Video Thực Chiến · 03:30</span>
+          <h2>Video Hướng Dẫn Sử Dụng Web (.mp4)</h2>
+          <p>
+            Quay tự động trực tiếp trên 11 dịch vụ thật chạy qua Unified Gateway (<code>api/index.ts</code>), 18 cảnh thao tác
+            thật với độ phân giải 1280×720 H.264 (4.92 MB) kèm phụ đề tiếng Việt chuẩn UTF-8.
+          </p>
+          <div class="video-preview">
+            <video controls preload="metadata" src="./video/TrustShield_User_Guide_Demo.mp4"></video>
+          </div>
+        </div>
+        <div class="card-actions">
+          <a class="btn btn-primary" href="./video/TrustShield_User_Guide_Demo.mp4" download>Tải Video .mp4 (4.92 MB)</a>
+          <a class="btn btn-soft" href="./video/subtitles_vi.srt" download>Tải Phụ Đề .srt</a>
+        </div>
+      </article>
+
+      <article class="card">
+        <div>
+          <span class="badge ok">Interactive 60fps + Voiceover</span>
+          <h2>Trình Phát Motion &amp; Xuất Video .webm</h2>
+          <p>
+            Khung hình 1280×720 tương tác 8 phân cảnh có con trỏ thao tác, thanh tua thời gian, giọng thuyết minh tiếng Việt
+            tự động (<code>speechSynthesis vi-VN</code>) và nút 1-click ghi hình tải về file <code>.webm</code>.
+          </p>
+          <ul class="meta-list">
+            <li>Chạy mượt ngay cả khi offline hoàn toàn</li>
+            <li>Kèm kịch bản phân cảnh chi tiết từng giây</li>
+          </ul>
+        </div>
+        <div class="card-actions">
+          <a class="btn btn-primary" href="./video/walkthrough-player.html">Mở Interactive Player</a>
+          <a class="btn btn-soft" href="./video/VIDEO_SCRIPT_AND_STORYBOARD.md">Xem Kịch Bản 8 Cảnh</a>
+        </div>
+      </article>
+
+      <article class="card">
+        <div>
+          <span class="badge warn">Dành Cho 4 Nhóm Đối Tượng</span>
+          <h2>Sổ Tay Hướng Dẫn Sử Dụng (Tiếng Việt)</h2>
+          <p>
+            Hướng dẫn từng bước dễ hiểu cho Người dân &amp; Người cao tuổi, Chủ quán SME, Kỹ sư AI và Đội SOC/Pháp chế — kèm
+            6 câu mẫu copy-paste cho buổi demo sân khấu.
+          </p>
+          <ul class="meta-list">
+            <li>Có sẵn mã PIN demo Guardian (<code>202699</code>) &amp; Owner POS (<code>202688</code>)</li>
+            <li>Hướng dẫn cài Chrome Extension v3.0 trong 15 giây</li>
+          </ul>
+        </div>
+        <div class="card-actions">
+          <a class="btn btn-primary" href="./USER_GUIDE_VI.md">Đọc Sổ Tay Hướng Dẫn</a>
+        </div>
+      </article>
+
+      <article class="card">
+        <div>
+          <span class="badge warn">Q&amp;A Ban Giám Khảo</span>
+          <h2>Cẩm Nang 12 Câu Hỏi Khó Nhất</h2>
+          <p>
+            Bộ câu trả lời ngắn gọn, sắc bén kèm đúng tên file &amp; số liệu kiểm định cho mọi câu hỏi về kiến trúc 11-trong-1,
+            bắt bill mất EXIF, FFT Deepfake, Luật 91/2025, MCP Rug-Pull, TAXII Quorum &amp; Mô hình kinh doanh.
+          </p>
+          <ul class="meta-list">
+            <li>Đối chiếu 100% số liệu M5 Security QA &amp; <code>mhfed/vn-law-check</code></li>
+            <li>Sẵn sàng cho phần phản biện kỹ thuật 3–5 phút</li>
+          </ul>
+        </div>
+        <div class="card-actions">
+          <a class="btn btn-primary" href="./JUDGE_QA_PLAYBOOK.md">Mở 12 Câu Q&amp;A</a>
+        </div>
+      </article>
+    </div>
+
+    <section class="demo-panel">
+      <h2 class="section-title" style="margin-bottom:6px">2. Kịch Bản Demo Sống 3 Phút Trên Sân Khấu (5 Bước 1-Click)</h2>
+      <p style="margin:0;color:var(--muted);font-size:14.5px">
+        Khởi chạy toàn bộ 11 sản phẩm bằng 1 lệnh <code>npx.cmd tsx api/index.ts</code> rồi thao tác lần lượt 5 điểm chạm ăn điểm nhất:
+      </p>
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">Bước 1 · 0:00–0:35</div>
+          <h3>AI Defense (:4001)</h3>
+          <p>Mở <code>/</code> (Doanh nghiệp) → Dán Prompt Injection + CCCD + <code>sk-proj-*</code> → Chặn đứng &lt; 5ms &amp; che PII AES-256-GCM.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">Bước 2 · 0:35–1:10</div>
+          <h3>Anti-Scam (:4002)</h3>
+          <p>Chuyển Chế độ Người dân → Dán tin nhắn giả Công an <code>VNeID.apk</code> → Hiện cảnh báo đỏ "Dừng lại" + 3 bước tự vệ.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">Bước 3 · 1:10–1:45</div>
+          <h3>VietShield POS (:4008)</h3>
+          <p>Mở <code>/pos/</code> → Tạo VietQR 500k → Bấm "Bill giả chưa vào tiền" (Đỏ) → Bấm "Đúng tiền IPN" (Xanh + Loa đọc tiền).</p>
+        </div>
+        <div class="step">
+          <div class="step-num">Bước 4 · 1:45–2:20</div>
+          <h3>Học Viện &amp; Cao Tuổi (:4009)</h3>
+          <p>Mở <code>/academy/</code> → Bật Chế độ Người Cao Tuổi (&ge; 20px + đọc <code>vi-VN</code>) → Mở Chứng chỉ số ký Ed25519.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">Bước 5 · 2:20–3:00</div>
+          <h3>Pháp Lý A05 (:4010) &amp; Hub</h3>
+          <p>Mở <code>/legal/</code> → Săn AI dẫn luật cũ (NĐ 13/2023) → Sinh Đơn Tố Giác A05/PA05 ký Ed25519 → Kết trên <code>/hub</code>.</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="pin-bar">
+      <div><strong>Khởi chạy cục bộ:</strong> <code>npx.cmd tsx api/index.ts</code> → <code>http://localhost:3000/hub</code></div>
+      <div><strong>PIN Demo:</strong> Guardian <code>202699</code> · Owner POS <code>202688</code></div>
+    </div>
+  </main>
+
+  <footer>
+    TrustShield.ai · Hackathon 2026 Grand Finale Pitch Kit · 100% số liệu đối chiếu từ Monorepo &amp; M5 Security QA
+  </footer>
+</body>
+</html>

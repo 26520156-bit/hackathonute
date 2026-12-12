@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TrustShield.ai — Trình Chiếu Video Hướng Dẫn Sử Dụng Tương Tác (16:9)</title>
+  <style>
+    :root { --bg:#0D1017; --surface:#161B26; --line:#273042; --ink:#F8FAFC; --muted:#9CA3AF; --accent:#60A5FA; --safe:#34D399; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font-family:"Be Vietnam Pro","Inter",system-ui,sans-serif; }
+    .wrap { max-width:1280px; margin:0 auto; padding:20px 20px 44px; }
+    .top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px; }
+    h1 { margin:0; font-size:20px; font-weight:600; }
+    .sub { font-size:13.5px; color:var(--muted); margin-top:2px; }
+    .stage-box { position:relative; width:100%; aspect-ratio:16/9; background:#000; border:1px solid var(--line); border-radius:12px; overflow:hidden; box-shadow:0 20px 56px rgba(0,0,0,0.5); }
+    canvas { width:100%; height:100%; display:block; }
+    .controls { margin-top:12px; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:14px 16px; display:flex; flex-direction:column; gap:10px; }
+    .row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .btn { padding:8px 13px; border-radius:8px; border:1px solid var(--line); background:#1E2535; color:var(--ink); font-size:13.5px; font-weight:500; cursor:pointer; text-decoration:none; }
+    .btn:hover { background:#273248; }
+    .btn-primary { background:#1E4F8F; border-color:#1E4F8F; color:#FFF; }
+    .btn-safe { background:#065F46; border-color:#059669; color:#ECFDF5; }
+    .scrubber { flex:1; min-width:200px; accent-color:#60A5FA; cursor:pointer; }
+    .mono { font-family:"JetBrains Mono",ui-monospace,Consolas,monospace; font-variant-numeric:tabular-nums; font-size:13px; color:#CBD5E1; }
+    .scene-pills { display:flex; gap:6px; flex-wrap:wrap; }
+    .scene-pill { padding:5px 9px; border-radius:6px; border:1px solid var(--line); background:#111622; color:var(--muted); font-size:12px; cursor:pointer; }
+    .scene-pill.active { border-color:var(--accent); color:var(--accent); background:#192438; font-weight:600; }
+    .rec-status { font-size:13px; color:var(--safe); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>TrustShield.ai — Video Hướng Dẫn Sử Dụng Web Tương Tác (8 Phân Cảnh · 03:30)</h1>
+        <div class="sub">Khung hình 1280×720 60fps · Con trỏ thao tác sống động · Giọng đọc tiếng Việt vi-VN · Xuất .webm 1-click</div>
+      </div>
+      <div class="row">
+        <a class="btn" href="./TrustShield_User_Guide_Demo.mp4" download>Tải bản quay thật (.mp4)</a>
+        <a class="btn" href="../slides/index.html">Mở Slide 18 trang</a>
+        <a class="btn" href="../index.html">← Pitch Hub</a>
+      </div>
+    </div>
+
+    <div class="stage-box">
+      <canvas id="videoCanvas" width="1280" height="720"></canvas>
+    </div>
+
+    <div class="controls">
+      <div class="row">
+        <button class="btn btn-primary" id="btnPlayPause" type="button">Tạm dừng</button>
+        <button class="btn" id="btnRestart" type="button">Phát lại</button>
+        <button class="btn" id="btnVoiceToggle" type="button">Bật giọng đọc tiếng Việt (vi-VN)</button>
+        <button class="btn btn-safe" id="btnRecordWebm" type="button">Ghi &amp; Tải Video (.webm)</button>
+        <input class="scrubber" id="timelineScrubber" type="range" min="0" max="210" step="0.1" value="0" aria-label="Thanh tua video" />
+        <span class="mono" id="timeReadout">00:00 / 03:30</span>
+      </div>
+      <div class="scene-pills" id="scenePills"></div>
+      <div class="rec-status" id="recStatusText">Mẹo: Bấm "Ghi &amp; Tải Video (.webm)" để quay trực tiếp thành tệp video ngay trong trình duyệt mà không cần cài phần mềm.</div>
+    </div>
+  </div>
+  <script src="./walkthrough-player.js" defer></script>
+</body>
+</html>

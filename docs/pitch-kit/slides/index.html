@@ -1,0 +1,864 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TrustShield.ai — Pitch Deck 18 Trang 16:9 (Hackathon 2026)</title>
+  <link rel="stylesheet" href="./slides.css" />
+</head>
+<body>
+  <div class="stage-shell">
+    <div class="deck-viewport" id="deckViewport">
+
+      <!-- SLIDE 1: COVER (VESPER OBSIDIAN DARK) -->
+      <section class="slide theme-dark active" data-title="Bìa: TrustShield.ai 2026" data-note="Chào Ban Giám khảo! Em đại diện nhóm trình bày TrustShield.ai — Hệ sinh thái Lá chắn kép 11-trong-1 bảo vệ đồng thời Doanh nghiệp dùng AI và Công dân Việt Nam trước làn sóng lừa đảo 2026. Toàn bộ 11 sản phẩm chạy thật trên 1 tên miền duy nhất và đạt chứng nhận kiểm định 575/575 PLATINUM.">
+        <div class="cover-center">
+          <div class="cover-badge">HACKATHON 2026 · AI DEFENSE &amp; ANTI-SCAM ECOSYSTEM</div>
+          <h1 class="cover-title">TrustShield.ai <span class="serif-italic" style="color:var(--obs-accent);font-weight:400;">2026</span></h1>
+          <p class="cover-lead">Lá chắn kép bảo vệ <strong>Doanh nghiệp AI</strong> &amp; <strong>Công dân Việt Nam</strong> — Hợp thể 11 sản phẩm chạy thật trên 1 tên miền duy nhất, 0 dependency runtime ngoài, tuân thủ pháp luật Việt Nam 2026.</p>
+          <div class="stat-strip">
+            <div class="stat-tile"><div class="stat-big accent mono">11-in-1</div><div class="stat-lbl">Sản phẩm hợp thể trên 1 URL</div></div>
+            <div class="stat-tile"><div class="stat-big safe mono">575/575</div><div class="stat-lbl">Chứng nhận PLATINUM (0% FPR)</div></div>
+            <div class="stat-tile"><div class="stat-big accent mono">3,651</div><div class="stat-lbl">TPS tối đa · 0.00% HTTP 5xx</div></div>
+            <div class="stat-tile"><div class="stat-big safe mono">0 CVE</div><div class="stat-lbl">SBOM CycloneDX 1.5 · 0 Secrets</div></div>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span>TrustShield.ai · Đội ngũ Kỹ sư AI Defense &amp; Cyber-Forensics</span>
+          <span class="mono">← / → chuyển slide · F toàn màn hình · G lưới 18 trang · S ghi chú · Ctrl+P xuất PDF</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 2: PAIN POINTS 2026 (VESPER OBSIDIAN DARK) -->
+      <section class="slide theme-dark" data-title="Nỗi đau thực tế 2026 tại Việt Nam" data-note="Tại Việt Nam năm 2026, chúng ta đối mặt khủng hoảng hai mặt trận: mặt trận dân sinh với bill giả giờ cao điểm, Deepfake Công an, VNeID .apk; và mặt trận doanh nghiệp khi nhân viên dán CCCD/API key vào Shadow AI hoặc AI Agents bị MCP Tool Poisoning.">
+        <div class="slide-header">
+          <div>
+            <div class="kicker">Bối cảnh cấp bách 2026</div>
+            <h2 class="slide-title">Hai mặt trận tấn công đang <span class="serif-italic" style="color:var(--obs-danger);">bỏ ngỏ</span> tại Việt Nam</h2>
+          </div>
+          <span class="slide-num-pill mono">02 / 18</span>
+        </div>
+        <div class="slide-body">
+          <div class="grid-2">
+            <div class="card">
+              <div class="kicker" style="color:var(--obs-danger);">Mặt trận 1 · Người dân &amp; Hộ kinh doanh SME</div>
+              <h3>Lừa đảo đa phương thức tinh vi hơn mắt thường</h3>
+              <ul class="clean-list" style="margin-top:12px;">
+                <li><strong>Bill giả &amp; dán đè mica VietQR:</strong> Nhân viên quán ăn giờ cao điểm mất tiền thật chỉ vì ảnh Photoshop/Canva hoặc QR dán đè.</li>
+                <li><strong>Giả Công an, PDF lệnh bắt &amp; VNeID.apk:</strong> Cài mã độc Accessibility RAT đọc trộm OTP, chia nhỏ lệnh 9.8tr né sinh trắc học QĐ 2345.</li>
+                <li><strong>Deepfake Video/Voice Call:</strong> Giả giọng người thân gọi khẩn cấp, nạn nhân lớn tuổi không kịp kiểm chứng.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <div class="kicker" style="color:var(--obs-accent);">Mặt trận 2 · Doanh nghiệp &amp; Ngân hàng dùng AI</div>
+              <h3>Rủi ro OWASP LLM Top 10 &amp; Pháp lý 2026</h3>
+              <ul class="clean-list" style="margin-top:12px;">
+                <li><strong>Shadow AI &amp; Rò rỉ PII:</strong> Nhân viên dán CCCD, STK, khóa API vào ChatGPT/Claude nước ngoài vi phạm Luật BVDLCN 91/2025 (phạt tới 5% doanh thu).</li>
+                <li><strong>Prompt Injection &amp; MCP Rug-Pull:</strong> AI Agents bị thao túng gọi công cụ trái phép, tuồn dữ liệu qua Markdown hoặc lộ System Prompt.</li>
+                <li><strong>AI dẫn luật cũ / luật ảo:</strong> Chatbot tư vấn sai ngưỡng QĐ 2345 (5tr vs 10tr) hoặc viện dẫn văn bản đã hết hiệu lực.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span>TrustShield.ai · Giải quyết đồng thời cả hai mặt trận trong cùng một kiến trúc</span>
+          <span class="mono">02 / 18</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 3: BREAKTHROUGH 11-IN-1 SOLUTION (WARM CALM LIGHT) -->
+      <section class="slide" data-title="Giải pháp Hợp Thể 11-trong-1" data-note="Điểm đột phá kỹ thuật của TrustShield.ai là hợp nhất toàn bộ 11 ứng dụng và dịch vụ chuyên sâu vào 1 tên miền duy nhất qua Zero-Socket In-Process Bridge — không tốn chi phí 11 server, không có dependency runtime nặng, khởi chạy và demo tức thì.">
+        <div class="slide-header">
+          <div>
+            <div class="kicker">Giải pháp đột phá</div>
+            <h2 class="slide-title">Hệ sinh thái Hợp Thể 11-trong-1 trên 1 Tên Miền Duy Nhất</h2>
+            <p class="slide-sub">Một đường dẫn duy nhất phục vụ trọn vẹn Người dân, Chủ quán SME, Kỹ sư AI, Ngân hàng &amp; Đội SOC.</p>
+          </div>
+          <span class="slide-num-pill mono">03 / 18</span>
+        </div>
+        <div class="slide-body">
+          <div class="grid-3">
+            <div class="card">
+              <span class="pill">Doanh nghiệp AI</span>
+              <h3 style="margin-top:10px;">AI Defense &amp; MCP Guard</h3>
+              <p>Tường lửa LLM (`:4001`), MCP Firewall (`:4006`) và Live Sandbox (`:4005`) chặn Prompt Injection, rò rỉ PII &amp; Tool Poisoning dưới 5ms.</p>
+            </div>
+            <div class="card">
+              <span class="pill safe">Người dân &amp; Hộ KD</span>
+              <h3 style="margin-top:10px;">Anti-Scam, POS &amp; Bot</h3>
+              <p>Pháp y Bill/PDF/WAV (`:4002`), Bot đa kênh &amp; Vòng tay Gia đình (`:4003`), VietShield POS + Loa IPN (`:4008`), Học viện 60 tình huống (`:4009`).</p>
+            </div>
+            <div class="card">
+              <span class="pill warn">Liên Ngân hàng &amp; Pháp lý</span>
+              <h3 style="margin-top:10px;">TAXII 2.1, SOC &amp; VN Legal</h3>
+              <p>Sàn tình báo Byzantine Quorum (`:4007`), SOC SIEM/KMS/SOAR (`:4004`) và Cổng Pháp lý VN + Đơn A05 ký số Ed25519 (`:4010`).</p>
+            </div>
+          </div>
+          <div class="stat-strip">
+            <div class="stat-tile light"><div class="stat-big accent mono">1 URL</div><div class="stat-lbl">Vercel Serverless Gateway duy nhất</div></div>
+            <div class="stat-tile light"><div class="stat-big safe mono">0 deps</div><div class="stat-lbl">0 thư viện npm runtime ngoài</div></div>
+            <div class="stat-tile light"><div class="stat-big accent mono">100% TS</div><div class="stat-lbl">Thuần TypeScript + Node 20+</div></div>
+            <div class="stat-tile light"><div class="stat-big safe mono">0ms</div><div class="stat-lbl">Downtime khi ngắt backend failover</div></div>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span>TrustShield.ai · api/index.ts Unified Gateway</span>
+          <span class="mono">03 / 18</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 4: ARCHITECTURE SVG DIAGRAM -->
+      <section class="slide" data-title="Kiến trúc Kỹ thuật Hợp Thể 11-trong-1" data-note="Đây là sơ đồ kiến trúc thật trích xuất trực tiếp từ api/index.ts. Mọi yêu cầu đi qua Unified Serverless Gateway, tự động điều phối nội bộ qua Zero-Socket In-Process Bridge (dispatchInProcess) tới đúng 11 thực thể dịch vụ :3000 và :4001..:4010 mà không cần mở 11 cổng TCP.">
+        <div class="slide-header">
+          <div>
+            <div class="kicker">Kiến trúc hệ thống</div>
+            <h2 class="slide-title">Unified Serverless Gateway &amp; Zero-Socket In-Process Bridge</h2>
+          </div>
+          <span class="slide-num-pill mono">04 / 18</span>
+        </div>
+        <div class="slide-body">
+          <div class="svg-box">
+            <svg viewBox="0 0 1140 430" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sơ đồ kiến trúc Hợp thể 11-trong-1">
+              <rect x="20" y="16" width="1100" height="68" rx="10" fill="#1E4F8F" />
+              <text x="570" y="45" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="700">Unified 11-in-1 Gateway (api/index.ts) — 1 Tên Miền Vercel Duy Nhất</text>
+              <text x="570" y="69" text-anchor="middle" fill="#DBEAFE" font-size="14">/ · /landing · /hub · OWASP Headers · CORS Whitelist · Rate Limit · Zero-Socket dispatchInProcess()</text>
+
+              <line x1="210" y1="84" x2="210" y2="122" stroke="#1E4F8F" stroke-width="2.5" />
+              <line x1="570" y1="84" x2="570" y2="122" stroke="#1E4F8F" stroke-width="2.5" />
+              <line x1="930" y1="84" x2="930" y2="122" stroke="#1E4F8F" stroke-width="2.5" />
+
+              <!-- Column 1: Enterprise AI -->
+              <rect x="20" y="122" width="350" height="222" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+              <text x="40" y="150" fill="#1E4F8F" font-size="16" font-weight="700">KHỐI DOANH NGHIỆP AI (3 DỊCH VỤ)</text>
+              <rect x="38" y="166" width="314" height="48" rx="7" fill="#FFFFFF" stroke="#E2E8F0" />
+              <text x="52" y="187" fill="#111827" font-size="15" font-weight="700">:4001 /ai-defense/ · AI Defense Gateway</text>
+              <text x="52" y="205" fill="#4B5563" font-size="13">ML Prompt Firewall · SSE Canary · RAG · DLP · Vault</text>
+              <rect x="38" y="224" width="314" height="48" rx="7" fill="#FFFFFF" stroke="#E2E8F0" />
+              <text x="52" y="245" fill="#111827" font-size="15" font-weight="700">:4006 /mcp-ui/ · MCP Security Gateway</text>
+              <text x="52" y="263" fill="#4B5563" font-size="13">Tool Poisoning · Rug-Pull SHA-256 · HITL</text>
+              <rect x="38" y="282" width="314" height="48" rx="7" fill="#FFFFFF" stroke="#E2E8F0" />
+              <text x="52" y="303" fill="#111827" font-size="15" font-weight="700">:4005 /sandbox/ · Enterprise Sandbox</text>
+              <text x="52" y="321" fill="#4B5563" font-size="13">VietSafe Bank · X-Ray Copilot · 10-Port Tower</text>
+
+              <!-- Column 2: Citizen & SME -->
+              <rect x="395" y="122" width="350" height="222" rx="10" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1.5" />
+              <text x="415" y="150" fill="#166534" font-size="16" font-weight="700">KHỐI DÂN SINH &amp; SME (5 DỊCH VỤ)</text>
+              <rect x="413" y="166" width="314" height="36" rx="7" fill="#FFFFFF" stroke="#D1FAE5" />
+              <text x="425" y="189" fill="#111827" font-size="14" font-weight="700">:3000 / &amp; /landing · Dashboard &amp; Vesper UI</text>
+              <rect x="413" y="208" width="314" height="36" rx="7" fill="#FFFFFF" stroke="#D1FAE5" />
+              <text x="425" y="231" fill="#111827" font-size="14" font-weight="700">:4002 /anti-scam/ · Multimodal Forensics</text>
+              <rect x="413" y="250" width="314" height="36" rx="7" fill="#FFFFFF" stroke="#D1FAE5" />
+              <text x="425" y="273" fill="#111827" font-size="14" font-weight="700">:4003 /bot/ · Telegram/Zalo &amp; Family Shield</text>
+              <rect x="413" y="292" width="314" height="38" rx="7" fill="#FFFFFF" stroke="#D1FAE5" />
+              <text x="425" y="316" fill="#111827" font-size="14" font-weight="700">:4008 /pos/ · POS Shield &amp; :4009 /academy/</text>
+
+              <!-- Column 3: Legal, TAXII & SOC -->
+              <rect x="770" y="122" width="350" height="222" rx="10" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1.5" />
+              <text x="790" y="150" fill="#92400E" font-size="16" font-weight="700">KHỐI LIÊN NGÂN HÀNG &amp; PHÁP LÝ (3)</text>
+              <rect x="788" y="166" width="314" height="48" rx="7" fill="#FFFFFF" stroke="#FEF3C7" />
+              <text x="802" y="187" fill="#111827" font-size="15" font-weight="700">:4010 /legal/ · VN Legal Engine</text>
+              <text x="802" y="205" fill="#4B5563" font-size="13">144 Điều Luật · Săn Luật Ảo · Đơn A05 Ed25519</text>
+              <rect x="788" y="224" width="314" height="48" rx="7" fill="#FFFFFF" stroke="#FEF3C7" />
+              <text x="802" y="245" fill="#111827" font-size="15" font-weight="700">:4007 /taxii-ui/ · OASIS TAXII 2.1</text>
+              <text x="802" y="263" fill="#4B5563" font-size="13">Byzantine Quorum · Whitelist · 5-Format Export</text>
+              <rect x="788" y="282" width="314" height="48" rx="7" fill="#FFFFFF" stroke="#FEF3C7" />
+              <text x="802" y="303" fill="#111827" font-size="15" font-weight="700">:4004 /soc/ · Defensive SOC Ops</text>
+              <text x="802" y="321" fill="#4B5563" font-size="13">SIEM CEP/Lucene · Envelope KMS · 8 SOAR</text>
+
+              <!-- Shared Core -->
+              <rect x="20" y="362" width="1100" height="54" rx="10" fill="#111827" />
+              <text x="570" y="394" text-anchor="middle" fill="#F8FAFC" font-size="16" font-weight="600">@hackathon/security-core &amp; @hackathon/contracts · PII Redaction First · Risk Floor · scryptSync · Ed25519 · Crash-Safe WAL</text>
+            </svg>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span>Kiến trúc hợp nhất không xung đột · 100% tương thích local &amp; Vercel Serverless</span>
+          <span class="mono">04 / 18</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 5: PILLAR ENTERPRISE 1 - AI DEFENSE (:4001) -->
+      <section class="slide" data-title="AI Defense Gateway (:4001)" data-note="Trụ cột doanh nghiệp đầu tiên là AI Defense Gateway (:4001) đóng vai trò OpenAI-compatible proxy chặn tấn công Prompt Injection bằng bộ phân loại ML thuần TypeScript 240 mẫu, che PII bằng AES-256-GCM PII Vault và ngắt luồng SSE ngay lập tức nếu phát hiện rò rỉ Canary token.">
+        <div class="slide-header">
+          <div>
+            <div class="kicker">Trụ cột Doanh nghiệp 1 · :4001 /ai-defense/</div>
+            <h2 class="slide-title">AI Defense Gateway — Phòng thủ LLM 3 Tầng</h2>
+          </div>
+          <span class="slide-num-pill mono">05 / 18</span>
+        </div>
+        <div class="slide-body">
+          <div class="svg-box">
+            <svg viewBox="0 0 1120 150" width="100%" height="145" xmlns="http://www.w3.org/2000/svg">
+              <rect x="14" y="24" width="235" height="96" rx="10" fill="#EEF4FC" stroke="#1E4F8F" stroke-width="1.5" />
+              <text x="131" y="56" text-anchor="middle" fill="#1E4F8F" font-size="15" font-weight="700">Tầng 1 · Ingress Firewall</text>
+              <text x="131" y="80" text-anchor="middle" fill="#111827" font-size="13.5">ML Prompt Classifier (240 mẫu)</text>
+              <text x="131" y="100" text-anchor="middle" fill="#4B5563" font-size="13">NFKC · Base64 · Crescendo Lock</text>
+              <polygon points="256,72 280,62 280,82" fill="#1E4F8F" />
+              <rect x="288" y="24" width="245" height="96" rx="10" fill="#ECFDF5" stroke="#166534" stroke-width="1.5" />
+              <text x="410" y="56" text-anchor="middle" fill="#166534" font-size="15" font-weight="700">Tầng 2 · PII Vault &amp; DLP</text>
+              <text x="410" y="80" text-anchor="middle" fill="#111827" font-size="13.5">AES-256-GCM Tokenization</text>
+              <text x="410" y="100" text-anchor="middle" fill="#4B5563" font-size="13">Quét binary .docx/.xlsx/.pdf</text>
+              <polygon points="540,72 564,62 564,82" fill="#166534" />
+              <rect x="572" y="24" width="245" height="96" rx="10" fill="#FFFBEB" stroke="#92400E" stroke-width="1.5" />
+              <text x="694" y="56" text-anchor="middle" fill="#92400E" font-size="15" font-weight="700">Tầng 3 · Egress &amp; RAG</text>
+              <text x="694" y="80" text-anchor="middle" fill="#111827" font-size="13.5">SSE Canary Kill-Switch</text>
+              <text x="694" y="100" text-anchor="middle" fill="#4B5563" font-size="13">Hybrid Vector-BM25 RAG (64 docs)</text>
+              <polygon points="824,72 848,62 848,82" fill="#92400E" />
+              <rect x="856" y="24" width="248" height="96" rx="10" fill="#111827" />
+              <text x="980" y="58" text-anchor="middle" fill="#34D399" font-size="16" font-weight="700">0% FPR · 66/66 Pentest</text>
+              <text x="980" y="82" text-anchor="middle" fill="#E5E7EB" font-size="13.5">OWASP LLM01–LLM10</text>
+              <text x="980" y="102" text-anchor="middle" fill="#9CA3AF" font-size="13">OpenAI Drop-in + VSCode + CLI</text>
+            </svg>
+          </div>
+          <div class="grid-2">
+            <div class="card">
+              <h3>Bảo vệ toàn diện OWASP LLM01–LLM10</h3>
+              <ul class="clean-list">
+                <li><strong>Chống Hallucination LLM09:</strong> Bắt lỗi AI bịa ngưỡng 5tr thay vì 10tr QĐ 2345.</li>
+                <li><strong>Chống Supply-Chain LLM03:</strong> Quét tệp Pickle RCE &amp; Slopsquatting thư viện giả.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>Chống rò rỉ dữ liệu &amp; Shadow AI</h3>
+              <ul class="clean-list">
+                <li><strong>AES-256-GCM PII Vault:</strong> Khóa sở hữu theo Owner ID chống IDOR (HTTP 403).</li>
+                <li><strong>Policy-as-Code DSL &amp; Honeypot:</strong> Bẫy kẻ tấn công AI, xuất báo cáo tuân thủ.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span>M2 AI Defense · 48/48 Self-Test · 66/66 Live Pentest PASS</span>
+          <span class="mono">05 / 18</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 6: PILLAR ENTERPRISE 2 - MCP GATEWAY (:4006) -->
+      <section class="slide" data-title="MCP Security Gateway (:4006)" data-note="Khi doanh nghiệp triển khai AI Agents kết nối Model Context Protocol (MCP), rủi ro lớn nhất là Tool Poisoning và Rug-Pull. MCP Security Gateway (:4006) ghim mã băm SHA-256 cho mọi định nghĩa tool, chặn gọi lệnh nguy hiểm OWASP LLM06 và yêu cầu người duyệt HITL.">
+        <div class="slide-header">
+          <div>
+            <div class="kicker">Trụ cột Doanh nghiệp 2 · :4006 /mcp-ui/</div>
+            <h2 class="slide-title">MCP Security Gateway — Tường lửa cho AI Agents</h2>
+          </div>
+          <span class="slide-num-pill mono">06 / 18</span>
+        </div>
+        <div class="slide-body">
+          <div class="split-60-40">
+            <div class="card">
+              <h3>Chặn đứng 4 vectơ tấn công AI Agent 2026</h3>
+              <ul class="clean-list" style="margin-top:12px;">
+                <li><strong>MCP Tool Poisoning:</strong> Quét prompt ẩn giấu trong mô tả schema JSON-RPC của tool trước khi nạp vào LLM.</li>
+                <li><strong>SHA-256 Rug-Pull Pinning:</strong> Ghim dấu vân tay mật mã định nghĩa tool xuống Crash-Safe WAL; đổi 1 ký tự schema bị khóa ngay.</li>
+                <li><strong>OWASP LLM06 Excessive Agency:</strong> Chặn SSRF nội bộ (`169.254.169.254`), SQLi, RCE, Path Traversal trên mọi lệnh `tools/call`.</li>
+                <li><strong>HITL Approval Queue:</strong> Hành động nhạy cảm (chuyển tiền, xóa DB) bắt buộc con người phê duyệt trực tiếp trên UI.</li>
+              </ul>
+            </div>
+            <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
+              <div>
+                <span class="pill safe">Đã kiểm định thật</span>
+                <h3 style="margin-top:12px;">Số liệu Benchmark :4006</h3>
+                <ul class="clean-list" style="margin-top:10px;font-size:18px;">
+                  <li><strong>181 / 181</strong> assertions PASS (100%).</li>
+                  <li><strong>2 Giao thức:</strong> Streamable HTTP (`POST /mcp`) &amp; Real STDIO Pipe CLI.</li>
+                  <li><strong>533.4 TPS</strong> trên 1.500 req soak (0% HTTP 5xx).</li>
+                  <li><strong>786 bản ghi</strong> SHA-256 Audit Chain toàn vẹn.</li>
+                </ul>
+              </div>
+              <div class="pill" style="text-align:center;padding:8px;">Mở trực tiếp tại /mcp-ui/</div>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span>@hackathon/mcp-security-gateway · MCP_GATEWAY_BENCHMARK.md</span>
+          <span class="mono">06 / 18</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 7: PILLAR CITIZEN 1 - ANTI-SCAM MULTIMODAL (:4002) -->
+      <section class="slide" data-title="Anti-Scam Multimodal &amp; Forensics (:4002)" data-note="Ở mặt trận dân sinh, Anti-Scam Multimodal (:4002) phân tích sâu 6 loại bằng chứng thực tế thuần TypeScript không cần thư viện C++: ảnh biên lai JPEG DQT/ELA/Copy-Move, ghi âm Deepfake .WAV bằng Radix-2 FFT, PDF lệnh bắt Công an giả, toán học CCCD 63 tỉnh và Ma trận 57 thương hiệu/cổng .gov.vn với 0% dương tính giả.">
+        <div class="slide-header">
+          <div>
+            <div class="kicker">Trụ cột Dân sinh 1 · :4002 /anti-scam/ &amp; /mobile</div>
+            <h2 class="slide-title">Anti-Scam Multimodal &amp; Pháp y Số Thuần TypeScript</h2>
+          </div>
+          <span class="slide-num-pill mono">07 / 18</span>
+        </div>
+        <div class="slide-body">
+          <div class="grid-3">
+            <div class="card">
+              <span class="pill danger">Ảnh biên lai &amp; VietQR</span>
+              <h3 style="margin-top:10px;">DQT · ELA · Copy-Move</h3>
+              <p>Bóc bảng lượng tử hóa JPEG 8×8, phát hiện dán lặp số "0" và đối chiếu khuôn mẫu 12 ngân hàng VN ngay cả khi Zalo xóa sạch EXIF.</p>
+            </div>
+            <div class="card">
+              <span class="pill warn">Giọng nói &amp; PDF giả</span>
+              <h3 style="margin-top:10px;">FFT .WAV &amp; PDF Lệnh bắt</h3>
+              <p>Radix-2 Cooley–Tukey FFT soi khoảng lặng nhân tạo Deepfake; bóc `%PDF-`, Canva/Photoshop, `%%EOF` tampering &amp; toán học CCCD 63 tỉnh.</p>
+            </div>
+            <div class="card">
+              <span class="pill">57 Thương hiệu &amp; V3</span>
+              <h3 style="margin-top:10px;">Homoglyph &amp; Kill-Chain</h3>
+              <p>Bảo vệ 57 ngân hàng, ví &amp; cổng `.gov.vn` (0.00% FPR); tương quan 5 giai đoạn lừa đảo → ánh xạ BLHS 174/290/291 + Chrome Ext v3 + PWA.</p>
+            </div>
+          </div>
+          <div class="stat-strip">
+            <div class="stat-tile light"><div class="stat-big accent mono">623/623</div><div class="stat-lbl">Forensics V2/V3 + Omega + Prod PASS</div></div>
+            <div class="stat-tile light"><div class="stat-big safe mono">0.00%</div><div class="stat-lbl">False Positive trên 57 miền chính thức</div></div>
+            <div class="stat-tile light"><div class="stat-big accent mono">2,095</div><div class="stat-lbl">TPS Soak Forensics V2/V3 (P95 27.8ms)</div></div>
+            <div class="stat-tile light"><div class="stat-big safe mono">Zero PII</div><div class="stat-lbl">Zero-Storage CCCD (chỉ trả 079******123)</div></div>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span>M3 Anti-Scam · Mobile Super-App /mobile · Banking SDK /sdk/demo-bank · Chrome Ext v3.0</span>
+          <span class="mono">07 / 18</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 8: PILLAR CITIZEN 2 - BOT & FAMILY SHIELD (:4003) -->
+      <section class="slide" data-title="Bot Đa Kênh &amp; Vòng Tay Gia Đình (:4003)" data-note="Người cao tuổi ít khi mở trang web bảo mật. Vì vậy chúng tôi đưa lá chắn vào ngay ứng dụng họ dùng hằng ngày: Telegram, Zalo OA, Messenger và Slack, đi kèm tính năng Vòng tay Gia đình ghép nối 2 điện thoại để con cái nhận cảnh báo ngay khi bố mẹ gặp kịch bản Công an giả và kích hoạt Panic-Lock 24 giờ.">
+        <div class="slide-header">
+          <div>
+            <div class="kicker">Trụ cột Dân sinh 2 · :4003 /bot/</div>
+            <h2 class="slide-title">Bot Đa Kênh, Chặn SMS BTS Giả &amp; Vòng Tay Gia Đình</h2>
+          </div>
+          <span class="slide-num-pill mono">08 / 18</span>
+        </div>
+        <div class="slide-body">
+          <div class="grid-2">
+            <div class="card">
+              <h3>Đưa lá chắn vào nơi người dân đang nhắn tin</h3>
+              <ul class="clean-list" style="margin-top:12px;">
+                <li><strong>4 Nền tảng thực tế:</strong> Telegram, Zalo OA, Facebook Messenger &amp; Slack doanh nghiệp (kèm lệnh `/guard` che PII trước AI).</li>
+                <li><strong>Chặn SMS Brandname giả từ trạm BTS lậu:</strong> Nhận diện SMS ngân hàng chứa link đăng nhập (vi phạm TT 50/2024/TT-NHNN).</li>
+                <li><strong>Thẻ cảnh báo 3 bước cho người lớn tuổi:</strong> Viết bằng tiếng Việt bình tĩnh, dễ đọc, kèm nút gọi 113/A05.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>Vòng Tay Gia Đình 2 Điện Thoại &amp; Panic-Lock</h3>
+              <ul class="clean-list" style="margin-top:12px;">
+                <li><strong>Ghép nối ẩn danh:</strong> Lưu SHA-256 trên đĩa (0 SĐT thô, 0 chatId thô tuân thủ Luật 91/2025).</li>
+                <li><strong>Cảnh báo kép thời gian thực:</strong> Khi điện thoại bố mẹ quét tin nhắn/lệnh chuyển tiền nguy hiểm, điện thoại con cái rung báo tức thì.</li>
+                <li><strong>Guardian Escrow &amp; Panic-Lock 24h:</strong> Tách riêng bộ đếm PIN chống DoS khóa khẩn cấp (PIN demo: <span class="mono">202699</span>).</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span>@hackathon/bot-gateway · Tích hợp mượt với /anti-scam/ &amp; /ai-defense/</span>
+          <span class="mono">08 / 18</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 9: PILLAR SME - VIETSHIELD POS SHIELD (:4008) -->
+      <section class="slide" data-title="VietShield POS Shield (:4008)" data-note="5 triệu hộ kinh doanh, quán phở, tiệm trà sữa tại Việt Nam đang mất tiền oan vì khách đưa ảnh bill giả lúc đông khách hoặc kẻ gian dán đè giấy QR lên mica để bàn. VietShield POS Shield (:4008) giải quyết trọn vẹn bằng 3 chốt chặn: kiểm định chữ ký VietQR gốc, soi 5 thủ đoạn bill giả và phát Loa xác nhận biến động số dư qua webhook IPN SePay/Casso ký HMAC-SHA256.">
+        <div class="slide-header">
+          <div>
+            <div class="kicker">Trụ cột Hộ Kinh Doanh SME · :4008 /pos/</div>
+            <h2 class="slide-title">VietShield POS Shield — Chống Bill Giả &amp; Dán Đè VietQR</h2>
+          </div>
+          <span class="slide-num-pill mono">09 / 18</span>
+        </div>
+        <div class="slide-body">
+          <div class="svg-box">
+            <svg viewBox="0 0 1120 155" width="100%" height="150" xmlns="http://www.w3.org/2000/svg">
+              <rect x="12" y="22" width="248" height="106" rx="10" fill="#EEF4FC" stroke="#1E4F8F" stroke-width="1.5" />
+              <text x="136" y="54" text-anchor="middle" fill="#1E4F8F" font-size="15" font-weight="700">1. VietQR Động 15 Ngân hàng</text>
+              <text x="136" y="78" text-anchor="middle" fill="#111827" font-size="13.5">EMVCo NAPAS A000000727</text>
+              <text x="136" y="99" text-anchor="middle" fill="#4B5563" font-size="13">Khóa Owner PIN scrypt (202688)</text>
+              <polygon points="268,75 292,65 292,85" fill="#1E4F8F" />
+              <rect x="300" y="22" width="248" height="106" rx="10" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.5" />
+              <text x="424" y="54" text-anchor="middle" fill="#991B1B" font-size="15" font-weight="700">2. Bắt 5 Thủ Đoạn Lừa Quán</text>
+              <text x="424" y="78" text-anchor="middle" fill="#111827" font-size="13.5">Bill Photoshop · Thiếu số 0</text>
+              <text x="424" y="99" text-anchor="middle" fill="#4B5563" font-size="13">Dán đè mica · Bill cũ · Bẫy hoàn tiền</text>
+              <polygon points="556,75 580,65 580,85" fill="#DC2626" />
+              <rect x="588" y="22" width="248" height="106" rx="10" fill="#ECFDF5" stroke="#166534" stroke-width="1.5" />
+              <text x="712" y="54" text-anchor="middle" fill="#166534" font-size="15" font-weight="700">3. Loa IPN Tiền Về Thật</text>
+              <text x="712" y="78" text-anchor="middle" fill="#111827" font-size="13.5">SePay / Casso HMAC-SHA256</text>
+              <text x="712" y="99" text-anchor="middle" fill="#4B5563" font-size="13">Chống replay 409 · Đọc to số tiền</text>
+              <polygon points="844,75 868,65 868,85" fill="#166534" />
+              <rect x="876" y="22" width="232" height="106" rx="10" fill="#111827" />
+              <text x="992" y="56" text-anchor="middle" fill="#34D399" font-size="16" font-weight="700">257/257 PASS</text>
+              <text x="992" y="80" text-anchor="middle" fill="#F8FAFC" font-size="14">1,721 TPS · P95 37.9ms</text>
+              <text x="992" y="102" text-anchor="middle" fill="#9CA3AF" font-size="13">Widget 1 dòng cho mọi SME</text>
+            </svg>
+          </div>
+          <div class="grid-2">
+            <div class="card">
+              <h3>Chống dán đè mã QR tại quầy (`STANDEE_STICKER_HIJACK`)</h3>
+              <p>Chủ quán quét đối chiếu mã QR in trên bàn với cấu hình gốc đã khóa PIN `scryptSync` (khóa 423 sau 3 lần thử sai) — phát hiện tức thì nếu bị kẻ gian dán đè STK lạ.</p>
+            </div>
+            <div class="card">
+              <h3>Nhúng 1 dòng cho mọi website bán hàng SME</h3>
+              <p>Shadow DOM Widget `/widget/vietshield-widget.js` cách ly CSS hoàn toàn, hoạt động ngay trên Haravan/Sapo/WordPress chỉ với 1 thẻ `<script>`.</p>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span>@hackathon/merchant-pos-shield · POS_SHIELD_BENCHMARK.md (2,500/2,500 OK, 0% 5xx)</span>
+          <span class="mono">09 / 18</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 10: PILLAR LEGAL & ACADEMY (:4010 & :4009) -->
+      <section class="slide" data-title="Pháp lý VN (:4010) &amp; Học viện (:4009)" data-note="Hai mảnh ghép tạo sự khác biệt bản địa không giải pháp ngoại nào có: Cổng Pháp lý VN (:4010) đối soát chuẩn kho Công báo vn-law-check (144 điều khoản, săn AI dẫn luật cũ như NĐ 13/2023 hay dự thảo 2 tỷ Luật AI, sinh Đơn tố giác A05 ký số Ed25519) và Học viện 60 kịch bản (:4009) có Chế độ Người Cao Tuổi cỡ chữ lớn và giọng đọc tiếng Việt.">
+        <div class="slide-header">
+          <div>
+            <div class="kicker">Trụ cột Pháp lý &amp; Cộng đồng · :4010 /legal/ &amp; :4009 /academy/</div>
+            <h2 class="slide-title">Chuẩn Pháp Luật Việt Nam 2026 &amp; Phổ Cập Phòng Thủ</h2>
+          </div>
+          <span class="slide-num-pill mono">10 / 18</span>
+        </div>
+        <div class="slide-body">
+          <div class="svg-box">
+            <svg viewBox="0 0 1120 120" width="100%" height="115" xmlns="http://www.w3.org/2000/svg">
+              <rect x="14" y="18" width="250" height="84" rx="10" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.5" />
+              <text x="139" y="50" text-anchor="middle" fill="#991B1B" font-size="14.5" font-weight="700">1. Pháp y Đa Phương Thức</text>
+              <text x="139" y="74" text-anchor="middle" fill="#4B5563" font-size="13">Bill · PDF · WAV · CCCD (:4002)</text>
+              <polygon points="272,60 296,51 296,69" fill="#991B1B" />
+              <rect x="304" y="18" width="250" height="84" rx="10" fill="#FFFBEB" stroke="#92400E" stroke-width="1.5" />
+              <text x="429" y="50" text-anchor="middle" fill="#92400E" font-size="14.5" font-weight="700">2. Evidence Bundle SHA-256</text>
+              <text x="429" y="74" text-anchor="middle" fill="#4B5563" font-size="13">Điều 99 BLTTHS &amp; Luật GDĐT 20/2023</text>
+              <polygon points="562,60 586,51 586,69" fill="#92400E" />
+              <rect x="594" y="18" width="250" height="84" rx="10" fill="#EEF4FC" stroke="#1E4F8F" stroke-width="1.5" />
+              <text x="719" y="50" text-anchor="middle" fill="#1E4F8F" font-size="14.5" font-weight="700">3. Đơn Tố Giác Ký Ed25519</text>
+              <text x="719" y="74" text-anchor="middle" fill="#4B5563" font-size="13">4 khung BLHS 174/290 + Đơn NH (:4010)</text>
+              <polygon points="852,60 876,51 876,69" fill="#1E4F8F" />
+              <rect x="884" y="18" width="222" height="84" rx="10" fill="#ECFDF5" stroke="#166534" stroke-width="1.5" />
+              <text x="995" y="50" text-anchor="middle" fill="#166534" font-size="14.5" font-weight="700">4. Nộp PA05 / Cục A05</text>
+              <text x="995" y="74" text-anchor="middle" fill="#4B5563" font-size="13">Bản in Quốc hiệu chuẩn NĐ 30</text>
+            </svg>
+          </div>
+          <div class="grid-2">
+            <div class="card">
+              <h3>VN Legal Engine (:4010) · 278/278 PASS · 3,651 TPS</h3>
+              <ul class="clean-list" style="font-size:17.5px;">
+                <li><strong>144 điều luật chuẩn `vn-law-check`:</strong> Cập nhật Luật BVDLCN 91/2025, NĐ 356/2025, NĐ 330/2026, Luật ANM 116/2025, Luật AI 134/2025.</li>
+                <li><strong>Bắt 14 văn bản hết hiệu lực &amp; luật ảo:</strong> Phát hiện ngay AI dẫn NĐ 13/2023, TT 35/2016, Luật GDĐT 2005 hoặc phạt 2 tỷ dự thảo AI.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>Security Academy (:4009) · 256/256 PASS · 3,145 TPS</h3>
+              <ul class="clean-list" style="font-size:17.5px;">
+                <li><strong>60 kịch bản 3 lượt rẽ nhánh:</strong> 20 Công dân, 15 Doanh nghiệp, 15 Dev, 10 Chủ quán SME.</li>
+                <li><strong>Chế độ Người Cao Tuổi (&ge; 20px + giọng đọc `vi-VN`):</strong> Cấp Chứng chỉ số Ed25519 xác minh chống sửa 1 byte &amp; báo cáo ISO 27001 A.6.3.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span>LEGAL_ENGINE_BENCHMARK.md &amp; ACADEMY_BENCHMARK.md · 0% FPR · 0% 5xx</span>
+          <span class="mono">10 / 18</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 11: INTER-BANK TAXII & SOC OPS (:4007 & :4004) -->
+      <section class="slide" data-title="Sàn TAXII 2.1 (:4007) &amp; SOC Ops (:4004)" data-note="Ở cấp hạ tầng liên ngân hàng và trung tâm điều hành an ninh mạng: Sàn Tình báo Quốc gia OASIS TAXII 2.1 (:4007) áp dụng Đồng thuận Byzantine Quorum ngăn 1 tổ chức bị hack đầu độc danh sách chặn, bảo vệ tuyệt đối whitelist ngân hàng/Chính phủ, kết hợp với SOC Ops (:4004) cung cấp SIEM CEP/Lucene, Envelope KMS AES-256 và 8 Playbook SOAR NIST SP 800-61r3.">
+        <div class="slide-header">
+          <div>
+            <div class="kicker">Trụ cột Liên Ngân hàng &amp; SOC · :4007 /taxii-ui/ &amp; :4004 /soc/</div>
+            <h2 class="slide-title">Chia sẻ Tình báo Chuẩn Quốc tế &amp; Điều hành SOC 24/7</h2>
+          </div>
+          <span class="slide-num-pill mono">11 / 18</span>
+        </div>
+        <div class="slide-body">
+          <div class="grid-2">
+            <div class="card">
+              <span class="pill">OASIS TAXII 2.1 / STIX 2.1 · :4007</span>
+              <h3 style="margin-top:10px;">Sàn Tình Báo Liên Ngân Hàng</h3>
+              <ul class="clean-list" style="margin-top:10px;font-size:18px;">
+                <li><strong>Byzantine Weighted Quorum:</strong> Cần &ge; 2 tổ chức độc lập &amp; tổng trọng số &ge; 0.85 mới kích hoạt chặn — chống đầu độc dữ liệu.</li>
+                <li><strong>Whitelist Immunity &amp; STIX PII Scrubber:</strong> Khóa cứng 39 miền ngân hàng/`.gov.vn` (HTTP 403), chặn PII thô (HTTP 422), nhãn `VN_LOCALIZATION_ND53`, SLA 72h.</li>
+                <li><strong>Xuất 1-Click 5 định dạng:</strong> STIX 2.1, NGINX Deny, BIND9 DNS RPZ, Cloudflare WAF, CSV + Webhook HMAC &amp; DLQ.</li>
+                <li><strong>Hiệu năng:</strong> 306/306 PASS · <strong>2,487.4 TPS</strong> (P95 34.65ms).</li>
+              </ul>
+            </div>
+            <div class="card">
+              <span class="pill warn">Defensive SOC V2 · :4004</span>
+              <h3 style="margin-top:10px;">SIEM · KMS · Terraform IaC · SOAR</h3>
+              <ul class="clean-list" style="margin-top:10px;font-size:18px;">
+                <li><strong>SIEM CEP Correlator &amp; Lucene Query:</strong> Tương quan chuỗi sự kiện đa dịch vụ thời gian thực.</li>
+                <li><strong>Envelope KMS AES-256 &amp; Ed25519 Signer:</strong> Quản trị vòng đời khóa, ký bằng chứng kiểm toán không chối bỏ.</li>
+                <li><strong>8 Playbook SOAR NIST SP 800-61r3:</strong> Tự động xoay Canary, kích hoạt đồng hồ 72h Mẫu 08, cách ly MCP Rug-Pull.</li>
+                <li><strong>Board Governance Pack:</strong> Tự xuất hồ sơ DPIA &amp; NHNN QĐ 2345/TT50 cho Ban Giám đốc.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span>EXCHANGE_BENCHMARK.md &amp; security-qa/soc-ops-platform · Chuẩn quốc tế OASIS &amp; NIST</span>
+          <span class="mono">11 / 18</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 12: UX/UI & LIVE SANDBOX (:3000 & :4005) -->
+      <section class="slide" data-title="Trải nghiệm Người dùng &amp; Sandbox (:3000 &amp; :4005)" data-note="Công nghệ mạnh đến đâu cũng vô nghĩa nếu người đang hoảng loạn không dùng được. Chúng tôi xây dựng triết lý thiết kế hai lớp rõ rệt: Trang giới thiệu điện ảnh /landing mang cảm hứng Vesper tạo ấn tượng ngay lập tức, còn Bảng điều khiển / tuân thủ tuyệt đối DESIGN.md (nền giấy ấm dịu mắt, câu trả lời rõ ràng 'Dừng lại / Cẩn thận / Chưa thấy nguy hiểm') cùng Sandbox ngân hàng &amp; Copilot X-Quang (:4005).">
+        <div class="slide-header">
+          <div>
+            <div class="kicker">Trải nghiệm &amp; Tương tác Sống · :3000 &amp; :4005 /sandbox/</div>
+            <h2 class="slide-title">Thiết kế Vị Nhân Sinh &amp; Phòng Lab Mô Phỏng Thật</h2>
+          </div>
+          <span class="slide-num-pill mono">12 / 18</span>
+        </div>
+        <div class="slide-body">
+          <div class="grid-3">
+            <div class="card">
+              <span class="pill">Trang Giới Thiệu · /landing</span>
+              <h3 style="margin-top:10px;">Trải nghiệm Điện Ảnh Vesper</h3>
+              <p>Nền tối Obsidian sâu, video nền tinh tế, chữ lớn sắc nét dẫn thẳng vào Bảng Điều Khiển `/` hoặc Trung tâm 11 Sản phẩm `/hub` chỉ sau 1 chạm.</p>
+            </div>
+            <div class="card">
+              <span class="pill safe">Bảng Điều Khiển · /</span>
+              <h3 style="margin-top:10px;">Bàn Kiểm Tra Hai Nửa</h3>
+              <p>Tuân thủ `DESIGN.md`: bên trái đưa nội dung đáng ngờ, bên phải trả lời lớn ngay lập tức ("Dừng lại / Cẩn thận"), hỗ trợ Sáng/Tối dịu mắt &amp; song ngữ VI/EN.</p>
+            </div>
+            <div class="card">
+              <span class="pill warn">Live Sandbox · /sandbox/</span>
+              <h3 style="margin-top:10px;">Ngân hàng &amp; Copilot X-Quang</h3>
+              <p>Giả lập App VietSafe Bank (7 yếu tố QĐ 2345 + Haversine GPS + nhịp gõ), Copilot X-Quang soi từng gói tin đi qua tường lửa &amp; Control Tower 10 cổng.</p>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span>apps/web-dashboard (79/79 PASS) &amp; apps/enterprise-sandbox · 0 nút chết HTML-ID</span>
+          <span class="mono">12 / 18</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 13: REAL VERIFIED BENCHMARKS (VESPER OBSIDIAN DARK) -->
+      <section class="slide theme-dark" data-title="Bằng chứng Kiểm định &amp; Hiệu năng Thật" data-note="Toàn bộ con số trên slide này đều được chạy thật và ghi lại tự động trong các báo cáo kiểm toán của kho mã nguồn — không hề ước lượng hay dùng mock. Chúng tôi đạt 575/575 PLATINUM từ Red-Team M5, 20/20 tiêu chuẩn Pre-Deploy, 0 CVE trên SBOM CycloneDX 1.5 và chịu tải 1,721 đến 3,651 TPS với 0% lỗi 5xx.">
+        <div class="slide-header">
+          <div>
+            <div class="kicker">Bằng chứng thực chứng 100% từ Codebase</div>
+            <h2 class="slide-title">Kiểm định Bảo mật <span class="serif-italic" style="color:var(--obs-safe);">Platinum</span> &amp; Hiệu năng Production</h2>
+          </div>
+          <span class="slide-num-pill mono">13 / 18</span>
+        </div>
+        <div class="slide-body">
+          <table class="slide-table">
+            <thead>
+              <tr>
+                <th>Hạng mục Kiểm định / Dịch vụ</th>
+                <th>Kết quả Assertions</th>
+                <th>Soak Throughput</th>
+                <th>Độ trễ P95</th>
+                <th>An toàn &amp; Lỗi 5xx</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>M5 Executive Security Audit (Red-Team + E2E + Chaos)</strong></td>
+                <td class="mono" style="color:var(--obs-safe);">575 / 575 (100%)</td>
+                <td class="mono">736.4 TPS (2k req)</td>
+                <td class="mono">14.86 ms</td>
+                <td style="color:var(--obs-safe);">0% FPR · 0 Crash · 0 5xx</td>
+              </tr>
+              <tr>
+                <td><strong>20-Point Pre-Deploy + SAST/ReDoS + SBOM CycloneDX 1.5</strong></td>
+                <td class="mono" style="color:var(--obs-safe);">20 / 20 · 747 RegEx</td>
+                <td class="mono">38 components</td>
+                <td class="mono">CIS 91.18%</td>
+                <td style="color:var(--obs-safe);">0 CVE · 0 ReDoS · 0 Secrets</td>
+              </tr>
+              <tr>
+                <td><strong>VN Legal Compliance Engine (:4010)</strong></td>
+                <td class="mono" style="color:var(--obs-safe);">278 / 278 (100%)</td>
+                <td class="mono" style="color:var(--obs-accent);">3,651.7 TPS (2.5k)</td>
+                <td class="mono">21.67 ms</td>
+                <td style="color:var(--obs-safe);">0% FPR · 0.00% 5xx</td>
+              </tr>
+              <tr>
+                <td><strong>TrustShield Security Academy (:4009)</strong></td>
+                <td class="mono" style="color:var(--obs-safe);">256 / 256 (100%)</td>
+                <td class="mono" style="color:var(--obs-accent);">3,145.0 TPS (2.5k)</td>
+                <td class="mono">44.27 ms</td>
+                <td style="color:var(--obs-safe);">60/60 Kịch bản · 0% 5xx</td>
+              </tr>
+              <tr>
+                <td><strong>National OASIS TAXII 2.1 Exchange (:4007)</strong></td>
+                <td class="mono" style="color:var(--obs-safe);">306 / 306 (100%)</td>
+                <td class="mono" style="color:var(--obs-accent);">2,487.4 TPS (1k)</td>
+                <td class="mono">34.65 ms</td>
+                <td style="color:var(--obs-safe);">0% Poisoning · 0% 5xx</td>
+              </tr>
+              <tr>
+                <td><strong>Anti-Scam Forensics V2/V3 (:4002) &amp; POS Shield (:4008)</strong></td>
+                <td class="mono" style="color:var(--obs-safe);">261 + 257 PASS</td>
+                <td class="mono" style="color:var(--obs-accent);">2,095 / 1,721 TPS</td>
+                <td class="mono">27.8 / 37.9 ms</td>
+                <td style="color:var(--obs-safe);">0% FPR · 0.00% 5xx</td>
+              </tr>
+              <tr>
+                <td><strong>MCP Security Gateway (:4006)</strong></td>
+                <td class="mono" style="color:var(--obs-safe);">181 / 181 (100%)</td>
+                <td class="mono">533.4 TPS (1.5k)</td>
+                <td class="mono">132.40 ms</td>
+                <td style="color:var(--obs-safe);">786 Audit Chain · 0% 5xx</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="slide-footer">
+          <span>Nguồn đối chứng: EXECUTIVE_AUDIT_SUMMARY.md · SECURITY_20POINT_AUDIT_REPORT.md · 6 file *_BENCHMARK.md</span>
+          <span class="mono">13 / 18</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 14: COMPETITIVE MATRIX -->
+      <section class="slide" data-title="So sánh Cạnh tranh" data-note="So với các giải pháp ngoại như Lakera hay PromptGuard vốn không hiểu tiếng Việt teencode, QĐ 2345 hay Luật 91/2025, và các app chống lừa đảo nội rời rạc chỉ tra SĐT thủ công, TrustShield.ai là nền tảng duy nhất kết hợp phòng thủ AI doanh nghiệp với pháp y chống lừa đảo dân sinh bản địa 100%.">
+        <div class="slide-header">
+          <div>
+            <div class="kicker">Lợi thế cạnh tranh khác biệt</div>
+            <h2 class="slide-title">Vì sao TrustShield.ai vượt trội giải pháp ngoại &amp; nội rời rạc?</h2>
+          </div>
+          <span class="slide-num-pill mono">14 / 18</span>
+        </div>
+        <div class="slide-body">
+          <table class="slide-table">
+            <thead>
+              <tr>
+                <th>Tiêu chí cốt lõi</th>
+                <th style="color:var(--light-accent);">TrustShield.ai (11-trong-1)</th>
+                <th>Giải pháp Ngoại (Lakera / PromptGuard)</th>
+                <th>App Chống Lừa Đảo Nội Rời Rạc</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Tiếng Việt Teencode &amp; Kịch bản VN</strong></td>
+                <td><span class="pill safe">10 tầng phá mã · 0% FPR</span></td>
+                <td>Yếu tiếng Việt, bỏ lọt lách luật</td>
+                <td>Chỉ tra danh sách SĐT thủ công</td>
+              </tr>
+              <tr>
+                <td><strong>Pháp lý VN 2026 (Luật 91, QĐ 2345, A05)</strong></td>
+                <td><span class="pill safe">144 điều luật + Đơn A05 Ed25519</span></td>
+                <td>Chỉ theo GDPR / EU AI Act</td>
+                <td>Không hỗ trợ pháp lý &amp; chứng cứ</td>
+              </tr>
+              <tr>
+                <td><strong>Pháp y Bill giả · FFT WAV · POS Loa IPN</strong></td>
+                <td><span class="pill safe">Đủ DQT/ELA + POS SME + IPN</span></td>
+                <td>Không có</td>
+                <td>Không soi được bill xóa EXIF</td>
+              </tr>
+              <tr>
+                <td><strong>Phòng thủ AI Doanh nghiệp &amp; MCP</strong></td>
+                <td><span class="pill safe">LLM Proxy + Vault + MCP Firewall</span></td>
+                <td>Chỉ có tầng Prompt Guard cơ bản</td>
+                <td>Không có</td>
+              </tr>
+              <tr>
+                <td><strong>Chi phí &amp; Triển khai thực tế</strong></td>
+                <td><span class="pill safe">0 runtime deps · 1 URL Vercel</span></td>
+                <td>Đắt đỏ, gửi dữ liệu ra nước ngoài</td>
+                <td>Phân mảnh, thiếu kết nối ngân hàng</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="slide-footer">
+          <span>Bản địa hóa sâu 100% + Kiến trúc tự chủ không phụ thuộc bên thứ ba</span>
+          <span class="mono">14 / 18</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 15: BUSINESS MODEL -->
+      <section class="slide" data-title="Mô hình Kinh doanh &amp; Thương mại hóa" data-note="Mô hình kinh doanh B2B2C ba tầng rõ ràng: miễn phí trọn đời tính năng cốt lõi cho Người dân để tạo độ phủ dữ liệu tình báo cộng đồng; gói VietShield POS 99.000đ/tháng đánh thẳng vào 5 triệu hộ kinh doanh SME; và gói Enterprise AI Defense + SOC + TAXII cho Ngân hàng &amp; Doanh nghiệp lớn.">
+        <div class="slide-header">
+          <div>
+            <div class="kicker">Khả năng thương mại hóa</div>
+            <h2 class="slide-title">Mô hình Kinh doanh B2B2C 3 Tầng Bền Vững</h2>
+          </div>
+          <span class="slide-num-pill mono">15 / 18</span>
+        </div>
+        <div class="slide-body">
+          <div class="grid-3">
+            <div class="card">
+              <span class="pill safe">Tầng 1 · Cộng đồng</span>
+              <h3 style="margin-top:10px;">Freemium Người Dân</h3>
+              <div class="stat-big safe mono" style="margin:8px 0;">0đ / tháng</div>
+              <ul class="clean-list" style="font-size:17px;">
+                <li>Soi tin nhắn, link, bill giả, PDF lệnh bắt trên Web, Mobile PWA, Telegram/Zalo &amp; Chrome Extension.</li>
+                <li>Học viện 60 kịch bản + Chế độ Người Cao Tuổi.</li>
+                <li>Gói Gia đình Plus (29k/tháng): Vòng tay bảo vệ 5 người thân.</li>
+              </ul>
+            </div>
+            <div class="card" style="border-color:var(--light-accent);border-width:2px;">
+              <span class="pill">Tầng 2 · Động cơ tăng trưởng SME</span>
+              <h3 style="margin-top:10px;">VietShield POS Pro</h3>
+              <div class="stat-big accent mono" style="margin:8px 0;">99.000đ / tháng</div>
+              <ul class="clean-list" style="font-size:17px;">
+                <li>Thị trường mục tiêu: 5+ triệu hộ kinh doanh, quán ăn, shop online VN.</li>
+                <li>Loa IPN SePay/Casso, chống dán đè QR mica, soi bill giả &amp; Widget 1 dòng.</li>
+                <li>Hoàn vốn ngay sau khi chặn <strong>1 đơn bill giả</strong> đầu tiên!</li>
+              </ul>
+            </div>
+            <div class="card">
+              <span class="pill warn">Tầng 3 · Doanh thu B2B/Ngân hàng</span>
+              <h3 style="margin-top:10px;">Enterprise AI &amp; SOC</h3>
+              <div class="stat-big mono" style="margin:8px 0;color:var(--light-warn-ink);">Từ 15tr / tháng</div>
+              <ul class="clean-list" style="font-size:17px;">
+                <li>AI Defense Gateway + PII Vault + MCP Firewall On-Premise tại Việt Nam.</li>
+                <li>Kết nối Sàn TAXII 2.1 liên ngân hàng, Banking SDK 3 dòng &amp; Kiểm toán Luật 91/2025.</li>
+                <li>Đào tạo chứng chỉ Ed25519 toàn công ty (ISO 27001 A.6.3).</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span>Chi phí hạ tầng gần bằng 0 nhờ kiến trúc Pure TypeScript 0 external runtime deps</span>
+          <span class="mono">15 / 18</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 16: ROADMAP & SOCIAL IMPACT -->
+      <section class="slide" data-title="Lộ trình 6–18 Tháng &amp; Tác động Xã hội" data-note="Trong 6 tháng đầu chúng tôi đưa VietShield POS và Bot Zalo/Telegram tới 10.000 hộ kinh doanh &amp; gia đình, đồng thời thí điểm AI Defense + SDK với 2 ngân hàng/fintech; 18 tháng hướng tới chuẩn liên thông tình báo TAXII 2.1 cùng mạng lưới đối tác trong nước.">
+        <div class="slide-header">
+          <div>
+            <div class="kicker">Tầm nhìn &amp; Tác động xã hội</div>
+            <h2 class="slide-title">Lộ trình Triển khai 6–18 Tháng</h2>
+          </div>
+          <span class="slide-num-pill mono">16 / 18</span>
+        </div>
+        <div class="slide-body">
+          <div class="grid-3">
+            <div class="card">
+              <span class="pill">Tháng 1 – 6 · Pilot Thực Chiến</span>
+              <h3 style="margin-top:10px;">Phổ cập SME &amp; Gia đình</h3>
+              <ul class="clean-list" style="font-size:17.5px;">
+                <li>Triển khai VietShield POS &amp; Loa IPN tại 1.000+ quán ăn/cửa hàng khu vực TP.HCM &amp; Hà Nội.</li>
+                <li>Phát hành Chrome Extension v3 &amp; Bot Zalo OA/Telegram công khai.</li>
+                <li>Thí điểm Security Academy tại các trường Đại học &amp; Hội Người Cao Tuổi.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <span class="pill safe">Tháng 6 – 12 · Mở rộng B2B</span>
+              <h3 style="margin-top:10px;">Tích hợp Ngân hàng &amp; Doanh nghiệp</h3>
+              <ul class="clean-list" style="font-size:17.5px;">
+                <li>Nhúng TrustGuard Banking SDK 3 dòng vào Ví điện tử &amp; Ngân hàng số (QĐ 2345).</li>
+                <li>Triển khai AI Defense + MCP Firewall On-Premise cho doanh nghiệp tài chính/y tế.</li>
+                <li>Tự động hóa gói tuân thủ Luật 91/2025 &amp; Luật AI 134/2025.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <span class="pill warn">Tháng 12 – 18 · Hạ tầng Quốc gia</span>
+              <h3 style="margin-top:10px;">Liên thông TAXII 2.1 &amp; A05</h3>
+              <ul class="clean-list" style="font-size:17.5px;">
+                <li>Mở rộng mạng lưới Đồng thuận Byzantine Quorum kết nối Ngân hàng, Nhà mạng &amp; SOC.</li>
+                <li>Mục tiêu bảo vệ <strong>1+ triệu công dân</strong> &amp; <strong>50.000 hộ kinh doanh</strong> trước lừa đảo số.</li>
+                <li>Giảm thiểu thiệt hại tài sản và thời gian lập hồ sơ chứng cứ số.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span>Kiến trúc sẵn sàng mở rộng từ Hackathon lên Production không cần viết lại từ đầu</span>
+          <span class="mono">16 / 18</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 17: 3-MINUTE LIVE DEMO SCRIPT -->
+      <section class="slide" data-title="Kịch bản Demo Sống 3 Phút" data-note="Ngay sau slide này, em xin mời Ban Giám khảo xem màn trình diễn sống đúng 3 phút qua 5 bước bấm trực tiếp trên 1 đường dẫn duy nhất: từ trang Landing, chặn Prompt Injection + MCP, bắt bill giả + Loa IPN trên POS, thử Chế độ Người Cao Tuổi trên Academy đến ký số Ed25519 Đơn Tố Giác A05.">
+        <div class="slide-header">
+          <div>
+            <div class="kicker">Trình diễn trực tiếp trên sân khấu</div>
+            <h2 class="slide-title">Kịch bản Demo Sống 3 Phút — 5 Bước 1-Click</h2>
+          </div>
+          <span class="slide-num-pill mono">17 / 18</span>
+        </div>
+        <div class="slide-body">
+          <div class="grid-2">
+            <div class="card">
+              <ul class="clean-list" style="font-size:18.5px;gap:14px;">
+                <li><strong>Bước 1 (0:00–0:35) · `/landing` → `/` Doanh nghiệp:</strong> Bấm mẫu Prompt Injection + CCCD → AI Defense chặn dưới 5ms &amp; che PII sạch; mở `/mcp-ui/` xem chặn MCP Rug-Pull.</li>
+                <li><strong>Bước 2 (0:35–1:10) · `/` Người dân:</strong> Quét tin nhắn giả Công an dụ cài `VNeID.apk` &amp; ảnh bill chuyển khoản giả → bật thẻ "Dừng lại" kèm 3 bước xử lý.</li>
+                <li><strong>Bước 3 (1:10–1:50) · `/pos/` VietShield POS:</strong> Bấm tạo VietQR động, test phát hiện dán đè mica &amp; bấm giả lập IPN SePay nghe Loa báo tiền thật!</li>
+              </ul>
+            </div>
+            <div class="card">
+              <ul class="clean-list" style="font-size:18.5px;gap:14px;">
+                <li><strong>Bước 4 (1:50–2:25) · `/academy/` Học viện:</strong> Bật <strong>Chế độ Người Cao Tuổi</strong> nghe đọc tình huống tiếng Việt &amp; nhận Chứng chỉ số Ed25519 chống sửa 1 byte.</li>
+                <li><strong>Bước 5 (2:25–3:00) · `/legal/` &amp; `/hub`:</strong> Săn lỗi AI dẫn NĐ 13/2023 + QĐ 2345 sai 5tr → xuất bản in Đơn Tố Giác A05 chuẩn Quốc hiệu Tiêu ngữ &amp; mở Hub 11 sản phẩm!</li>
+              </ul>
+              <div style="margin-top:16px;padding:12px 14px;border-radius:8px;background:var(--light-accent-soft);font-size:15.5px;">
+                <strong>Mã PIN Demo sẵn sàng:</strong> Guardian PIN <span class="mono">202699</span> · Owner POS PIN <span class="mono">202688</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span>Mở cổng chạy thật 1 lệnh: npx.cmd tsx api/index.ts (hoặc link Vercel 11-trong-1)</span>
+          <span class="mono">17 / 18</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 18: CLOSING & Q&A (VESPER OBSIDIAN DARK) -->
+      <section class="slide theme-dark" data-title="Tổng kết &amp; Q&amp;A" data-note="Xin chân thành cảm ơn Ban Giám khảo đã lắng nghe! TrustShield.ai đã hoàn thiện 11 sản phẩm hợp thể trên 1 đường dẫn, 575/575 PLATINUM, 0 CVE và sẵn sàng triển khai thực tế ngay hôm nay. Nhóm xin phép bước vào phần demo sống và trả lời câu hỏi của quý Thầy Cô và Ban Giám khảo ạ!">
+        <div class="cover-center" style="align-items:flex-start;">
+          <div class="cover-badge">CẢM ƠN BAN GIÁM KHẢO · SẴN SÀNG DEMO &amp; Q&amp;A</div>
+          <h1 class="cover-title">An toàn AI cho <span class="serif-italic" style="color:var(--obs-accent);">Doanh nghiệp</span>.<br />Bình yên số cho <span class="serif-italic" style="color:var(--obs-safe);">Mọi gia đình Việt</span>.</h1>
+          <p class="cover-lead">11 sản phẩm hợp thể · 1 tên miền duy nhất · 100% số liệu kiểm định thực chứng từ mã nguồn.</p>
+          <div class="grid-3" style="width:100%;margin-top:10px;">
+            <div class="card">
+              <div class="kicker">Trình diễn 1-Click</div>
+              <p class="mono" style="color:#F8FAFC;font-size:16px;">/landing · /hub · /pos/ · /academy/ · /legal/</p>
+            </div>
+            <div class="card">
+              <div class="kicker" style="color:var(--obs-safe);">Chứng nhận Bảo mật</div>
+              <p class="mono" style="color:#F8FAFC;font-size:16px;">575/575 PLATINUM · 20/20 Gate · 0 CVE</p>
+            </div>
+            <div class="card">
+              <div class="kicker">Bộ Hồ Sơ Kèm Theo</div>
+              <p class="mono" style="color:#F8FAFC;font-size:16px;">Video Walkthrough · User Guide · 12 Q&amp;A</p>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span>TrustShield.ai — AI Defense &amp; Anti-Scam 2026</span>
+          <span class="mono">18 / 18 · Q&amp;A</span>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <!-- Presenter HUD Controls -->
+  <div class="hud-bar" id="hudBar">
+    <button class="hud-btn" id="btnPrev" type="button" title="Slide trước (←)">← Trước</button>
+    <span class="mono" id="hudCounter" style="padding:0 6px;">1 / 18</span>
+    <button class="hud-btn" id="btnNext" type="button" title="Slide tiếp (→ / Space)">Tiếp →</button>
+    <button class="hud-btn" id="btnGrid" type="button" title="Lưới 18 trang (G)">Lưới (G)</button>
+    <button class="hud-btn" id="btnNotes" type="button" title="Ghi chú &amp; Đồng hồ 5 phút (S)">Diễn giả (S)</button>
+    <button class="hud-btn" id="btnFull" type="button" title="Toàn màn hình (F)">Toàn màn hình (F)</button>
+    <button class="hud-btn" id="btnPrint" type="button" title="Xuất PDF 16:9 (Ctrl+P)">Xuất PDF</button>
+    <a class="hud-btn" href="../index.html" style="text-decoration:none;">← Pitch Hub</a>
+  </div>
+
+  <!-- Speaker Notes & 5-Min Countdown Drawer -->
+  <aside class="notes-drawer" id="notesDrawer" aria-label="Ghi chú diễn giả và đồng hồ 5 phút">
+    <div class="timer-row">
+      <div>
+        <div style="font-size:12px;color:#9CA3AF;">Đồng hồ thuyết trình 5 phút</div>
+        <div class="timer-val mono" id="timerDisplay">05:00</div>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button class="hud-btn" id="btnTimerToggle" type="button">Bắt đầu</button>
+        <button class="hud-btn" id="btnTimerReset" type="button">Đặt lại</button>
+      </div>
+    </div>
+    <div style="font-size:12.5px;color:#7EB2FF;font-weight:600;margin-bottom:6px;" id="notesSlideTitle">Slide 1</div>
+    <div class="notes-text" id="notesContent"></div>
+  </aside>
+
+  <!-- 18-Slide Overview Grid -->
+  <div class="grid-modal" id="gridModal" aria-label="Lưới tổng quan 18 slide">
+    <div class="grid-modal-head">
+      <h2 style="margin:0;font-size:20px;">Tổng quan 18 Slide — TrustShield.ai Pitch Deck</h2>
+      <button class="hud-btn" id="btnCloseGrid" type="button">Đóng (Esc)</button>
+    </div>
+    <div class="thumb-grid" id="thumbGrid"></div>
+  </div>
+
+  <script src="./slides.js" defer></script>
+</body>
+</html>
