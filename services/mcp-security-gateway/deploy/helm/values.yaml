@@ -1,0 +1,73 @@
+global:
+  namespace: ai-defense-prod
+  imageRegistry: ghcr.io/ai-defense-vn
+  multiZoneSpread:
+    enabled: true
+    topologyKey: topology.kubernetes.io/zone
+    maxSkew: 1
+
+mcpSecurityGateway:
+  enabled: true
+  replicaCount: 3
+  image:
+    repository: mcp-security-gateway
+    tag: "2.0.0"
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 4006
+  podDisruptionBudget:
+    minAvailable: 2
+  autoscaling:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 15
+    targetCPUUtilizationPercentage: 65
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    readOnlyRootFilesystem: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+  env:
+    NODE_ENV: production
+    MCP_GATEWAY_PORT: "4006"
+    MCP_PIN_WAL_FILE: /tmp/mcp-security-gateway/mcp-pins.jsonl
+  resources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 512Mi
+
+aiDefenseGateway:
+  enabled: true
+  replicaCount: 3
+  image:
+    repository: ai-defense-gateway
+    tag: "2.0.0"
+  service:
+    type: ClusterIP
+    port: 4001
+  podDisruptionBudget:
+    minAvailable: 2
+  autoscaling:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 20
+    targetCPUUtilizationPercentage: 65
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+  tls:
+    - secretName: ai-defense-tls-cert
+      hosts:
+        - ai-defense.enterprise.vn
+        - mcp.enterprise.vn

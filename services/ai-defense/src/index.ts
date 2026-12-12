@@ -168,6 +168,20 @@ import {
   type RealFileScanRequest,
   type RealFileScanResponse,
 } from "../production-core/real-document-parser";
+import {
+  defaultHybridRagEngine,
+  type HybridRagSearchRequest,
+  type HybridRagSearchResponse,
+  type RagIngestRequest,
+  type RagIngestResponse,
+} from "../ecosystem-kits/hybrid-rag-engine";
+import {
+  compilePolicyDsl,
+  simulatePolicyDsl,
+  type PolicyCompileResult,
+  type PolicyEvalEvent,
+  type PolicySimulationResult,
+} from "../ecosystem-kits/policy-dsl-engine";
 
 /**
  * MÁY 2 (NHÂN) — AI DEFENSE SERVICE (Port 4001)
@@ -2662,6 +2676,276 @@ export function createAiDefenseServer(): Server {
             requestId,
             service: "ai-defense",
             latencyMs: Math.round(performance.now() - started),
+            engine: "deterministic-rules-fallback",
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11e. POST /api/v1/defense/v2/policy-dsl/compile — Policy-as-Code AST DSL Compiler
+    if (req.method === "POST" && pathname === "/api/v1/defense/v2/policy-dsl/compile") {
+      const parsed = await readJsonBody<{ source?: string }>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const source = typeof parsed.data.source === "string" ? parsed.data.source : "";
+      const compiled = compilePolicyDsl(source);
+      const latencyMs = Math.round(performance.now() - started);
+
+      if (!compiled.ok) {
+        const firstErr = compiled.errors[0];
+        sendEnvelope<PolicyCompileResult>(
+          400,
+          {
+            success: false,
+            data: compiled,
+            error: {
+              code: "DSL_SYNTAX_ERROR",
+              message: firstErr
+                ? `${firstErr.message} (line ${firstErr.line}, col ${firstErr.column})`
+                : "Policy DSL compile failed.",
+            },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs,
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const auditEntry = recordAuditEvent("V2_POLICY_DSL_COMPILED", {
+        ruleCount: compiled.ruleCount,
+        verdict: "ALLOW",
+      });
+      sendEnvelope<PolicyCompileResult>(
+        200,
+        {
+          success: true,
+          data: compiled,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs,
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11f. POST /api/v1/defense/v2/policy-dsl/simulate — Policy-as-Code Dry-Run Impact Simulator
+    if (req.method === "POST" && pathname === "/api/v1/defense/v2/policy-dsl/simulate") {
+      const parsed = await readJsonBody<{ source?: string; events?: PolicyEvalEvent[] }>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const source = typeof parsed.data.source === "string" ? parsed.data.source : "";
+      const sim = simulatePolicyDsl(source, parsed.data.events);
+      const latencyMs = Math.round(performance.now() - started);
+
+      if (!sim.ok) {
+        const firstErr = sim.errors[0];
+        sendEnvelope<PolicySimulationResult>(
+          400,
+          {
+            success: false,
+            data: sim,
+            error: {
+              code: "DSL_SYNTAX_ERROR",
+              message: firstErr
+                ? `${firstErr.message} (line ${firstErr.line}, col ${firstErr.column})`
+                : "Policy DSL simulation compile failed.",
+            },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs,
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const auditEntry = recordAuditEvent("V2_POLICY_DSL_SIMULATED", {
+        compiledRuleCount: sim.compiledRuleCount,
+        totalEventsEvaluated: sim.totalEventsEvaluated,
+        benignImpactRatePct: sim.benignImpactRatePct,
+        verdict: "ALLOW",
+      });
+      sendEnvelope<PolicySimulationResult>(
+        200,
+        {
+          success: true,
+          data: sim,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs,
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11g. POST /api/v1/defense/v2/rag/ingest — Hybrid RAG Document Ingest (Poisoning Quarantine + Merkle Root + WAL)
+    if (req.method === "POST" && pathname === "/api/v1/defense/v2/rag/ingest") {
+      const parsed = await readJsonBody<RagIngestRequest>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const ingestRes = defaultHybridRagEngine.ingestDocument(parsed.data);
+      const latencyMs = Math.round(performance.now() - started);
+      const auditEntry = recordAuditEvent(
+        ingestRes.accepted ? "V2_HYBRID_RAG_INGESTED" : "V2_HYBRID_RAG_QUARANTINED",
+        {
+          documentId: ingestRes.documentId,
+          verdict: ingestRes.accepted ? "ALLOW" : "BLOCK",
+          corpusSize: ingestRes.corpusSize,
+          merkleRootPrefix: ingestRes.merkleRoot.slice(0, 16),
+          quarantineReasonsCount: ingestRes.quarantineReasons.length,
+        },
+      );
+
+      if (!ingestRes.accepted) {
+        observePromAttack("HYBRID_RAG_POISONING_INGEST", "CRITICAL");
+        emitSocAlert({
+          id: requestId,
+          timestamp: new Date().toISOString(),
+          source: "RAG_CORPUS_GUARD",
+          verdict: "BLOCK",
+          riskLevel: "CRITICAL",
+          riskScore: 95,
+          attackType: "RAG_CORPUS_TAMPERING",
+          piiRedactedCount: 0,
+          summary: `Quarantined poisoned RAG ingest '${ingestRes.documentId}': ${ingestRes.quarantineReasons.join(", ")}`,
+          auditHash: auditEntry.hash,
+        });
+      }
+
+      sendEnvelope<RagIngestResponse>(
+        200,
+        {
+          success: true,
+          data: ingestRes,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs,
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11h. POST /api/v1/defense/v2/rag/hybrid-search — Hybrid Dense 256-dim Vector + BM25 RRF Search (64+ VN Legal Docs)
+    if (req.method === "POST" && pathname === "/api/v1/defense/v2/rag/hybrid-search") {
+      const parsed = await readJsonBody<HybridRagSearchRequest>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const searchRes = defaultHybridRagEngine.hybridSearch(parsed.data);
+      const latencyMs = Math.round(performance.now() - started);
+      recordTelemetry({
+        endpoint: "factCheck",
+        verdict: "ALLOW",
+        latencyMs,
+      });
+
+      sendEnvelope<HybridRagSearchResponse>(
+        200,
+        {
+          success: true,
+          data: searchRes,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs,
             engine: "deterministic-rules-fallback",
             timestamp: new Date().toISOString(),
           },

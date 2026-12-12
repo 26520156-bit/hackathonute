@@ -1,0 +1,49 @@
+{
+  "name": "ai-defense-security-shield",
+  "displayName": "AI Defense Real-Time Security Shield",
+  "description": "Real-time editor diagnostics & one-click Quick Fixes for hardcoded secrets/PII (Vietnam Decree 13), weak LLM System Prompts (XML Sandbox + Canary), and AI Slopsquatted imports.",
+  "version": "1.0.0",
+  "publisher": "ai-defense-vn",
+  "engines": {
+    "vscode": "^1.88.0"
+  },
+  "categories": ["Linters", "Other"],
+  "activationEvents": [
+    "onLanguage:typescript",
+    "onLanguage:javascript",
+    "onLanguage:python",
+    "onLanguage:json",
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "aiDefense.scanActiveFile",
+        "title": "AI Defense: Scan Active File for Secrets, Weak Prompts & Slopsquatting"
+      },
+      {
+        "command": "aiDefense.hardenSelectedPrompt",
+        "title": "AI Defense: Harden Selected System Prompt (XML Sandbox + Canary)"
+      }
+    ],
+    "configuration": {
+      "title": "AI Defense Security Shield",
+      "properties": {
+        "aiDefense.gatewayBaseUrl": {
+          "type": "string",
+          "default": "http://localhost:4001",
+          "description": "Optional remote AI Defense Gateway URL for deep compliance scanning."
+        },
+        "aiDefense.enableRealTimeScan": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically scan open files on edit and save."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./tsconfig.json"
+  }
+}

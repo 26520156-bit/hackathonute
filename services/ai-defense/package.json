@@ -9,6 +9,8 @@
     "test": "tsx src/self-test.ts",
     "test:prod": "tsx production-core/production-marathon-test.ts",
     "bench:prod": "tsx production-core/production-marathon-test.ts --bench-only",
+    "test:v2": "tsx ecosystem-kits/ecosystem-marathon-test.ts",
+    "bench:v2": "tsx ecosystem-kits/ecosystem-marathon-test.ts --bench-only",
     "benchmark": "tsx src/enterprise-suite/defense-benchmark.ts",
     "scan": "tsx cli/aid-scan.ts",
     "marathon": "tsx omega-enterprise/omega-defense-marathon.ts"
