@@ -64,6 +64,23 @@ import type {
   TokenizePiiRequest,
   TokenizePiiResponse,
 } from "../src/nextgen-defense/pii-vault-tokenizer";
+import type {
+  SimHashClusterRequest,
+  SimHashClusterResponse,
+} from "../omega-enterprise/adaptive-waf-siem";
+import type {
+  MlPromptClassifyRequest,
+  MlPromptClassifyResponse,
+} from "../omega-enterprise/ml-injection-classifier";
+import type {
+  ModelArtifactScanRequest,
+  ModelArtifactScanResponse,
+} from "../omega-enterprise/model-supply-chain-guard";
+import type {
+  IssueTenantKeyRequest,
+  IssueTenantKeyResponse,
+  TenantUsageSnapshot,
+} from "../omega-enterprise/tenant-rbac-manager";
 
 /**
  * ============================================================================
@@ -127,6 +144,13 @@ export interface AiDefenseClient {
   ): Promise<ApiEnvelope<GeneratedCodeInspectResponse>>;
   tokenizePii(req: TokenizePiiRequest): Promise<ApiEnvelope<TokenizePiiResponse>>;
   detokenizePii(req: DetokenizePiiRequest): Promise<ApiEnvelope<DetokenizePiiResponse>>;
+  mlClassifyPrompt(req: MlPromptClassifyRequest): Promise<ApiEnvelope<MlPromptClassifyResponse>>;
+  scanModelArtifact(
+    req: ModelArtifactScanRequest,
+  ): Promise<ApiEnvelope<ModelArtifactScanResponse>>;
+  simHashCluster(req: SimHashClusterRequest): Promise<ApiEnvelope<SimHashClusterResponse>>;
+  issueTenantKey(req: IssueTenantKeyRequest): Promise<ApiEnvelope<IssueTenantKeyResponse>>;
+  getTenantUsage(tenantId?: string): Promise<ApiEnvelope<TenantUsageSnapshot>>;
   safeChatCompletion(
     req: OpenAiChatCompletionRequest,
     sessionId?: string,
@@ -229,6 +253,24 @@ export function createAiDefenseClient(config: AiDefenseClientConfig = {}): AiDef
     tokenizePii: (req) => requestJson("POST", "/api/v1/defense/tokenize-pii", req),
 
     detokenizePii: (req) => requestJson("POST", "/api/v1/defense/detokenize-pii", req),
+
+    mlClassifyPrompt: (req) => requestJson("POST", "/api/v1/defense/omega/ml-classify", req),
+
+    scanModelArtifact: (req) =>
+      requestJson("POST", "/api/v1/defense/omega/scan-model-artifact", req),
+
+    simHashCluster: (req) => requestJson("POST", "/api/v1/defense/omega/simhash-cluster", req),
+
+    issueTenantKey: (req) =>
+      requestJson("POST", "/api/v1/defense/omega/tenants/issue-key", req),
+
+    getTenantUsage: (tenantId) =>
+      requestJson(
+        "GET",
+        tenantId
+          ? `/api/v1/defense/omega/tenants/usage?tenantId=${encodeURIComponent(tenantId)}`
+          : "/api/v1/defense/omega/tenants/usage",
+      ),
 
     safeChatCompletion: (req, sessionId) =>
       breaker.execute<SafeChatCompletionResult>(

@@ -108,6 +108,37 @@ import {
   type TokenizePiiRequest,
   type TokenizePiiResponse,
 } from "./nextgen-defense/pii-vault-tokenizer";
+import {
+  clusterAndPatchWithSimHash,
+  exportSiemCef,
+  exportSiemOcsf,
+  exportSiemSigmaYaml,
+  type SimHashClusterRequest,
+  type SimHashClusterResponse,
+} from "../omega-enterprise/adaptive-waf-siem";
+import {
+  classifyPromptWithMl,
+  mlInjectionClassifier,
+  type MlPromptClassifyRequest,
+  type MlPromptClassifyResponse,
+} from "../omega-enterprise/ml-injection-classifier";
+import {
+  scanModelArtifactSupplyChain,
+  type ModelArtifactScanRequest,
+  type ModelArtifactScanResponse,
+} from "../omega-enterprise/model-supply-chain-guard";
+import {
+  buildOpenApi31Spec,
+  renderInteractiveDocsHtml,
+} from "../omega-enterprise/openapi-portal";
+import {
+  authenticateAndChargeTenantKey,
+  getTenantUsageSnapshot,
+  issueTenantApiKey,
+  type IssueTenantKeyRequest,
+  type IssueTenantKeyResponse,
+  type TenantUsageSnapshot,
+} from "../omega-enterprise/tenant-rbac-manager";
 
 /**
  * MÁY 2 (NHÂN) — AI DEFENSE SERVICE (Port 4001)
@@ -167,7 +198,7 @@ export function createAiDefenseServer(): Server {
     const secHeaders: Record<string, string> = {
       ...baseSecHeaders,
       "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
-      "Access-Control-Allow-Headers": `${baseSecHeaders["Access-Control-Allow-Headers"]}, X-Session-Id`,
+      "Access-Control-Allow-Headers": `${baseSecHeaders["Access-Control-Allow-Headers"]}, X-Session-Id, X-Api-Key`,
       "Access-Control-Expose-Headers": EXPOSED_DEFENSE_HEADERS,
     };
 
@@ -226,7 +257,7 @@ export function createAiDefenseServer(): Server {
       return;
     }
 
-    // 3. Health Check (không tiêu tốn rate limit)
+    // 3. Health Check & OpenAPI 3.1.0 / Interactive Docs Portal (không tiêu tốn rate limit)
     if (req.method === "GET" && pathname === "/health") {
       res.writeHead(200, { "content-type": "application/json; charset=utf-8", ...secHeaders });
       res.end(
@@ -238,10 +269,27 @@ export function createAiDefenseServer(): Server {
           knowledgeBaseDocs: getRagKnowledgeBaseSize(),
           geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
           openaiProxyReady: true,
+          mlClassifierReady: true,
+          mlCorpusSize: mlInjectionClassifier.getMetrics().corpusSize,
+          openApiPortal: "/docs",
           rateLimitPerMin: RATE_LIMIT_PER_MIN,
           timestamp: new Date().toISOString(),
         }),
       );
+      return;
+    }
+
+    if (req.method === "GET" && pathname === "/openapi.json") {
+      const host = req.headers.host || `localhost:${PORT}`;
+      const spec = buildOpenApi31Spec(`http://${host}`);
+      res.writeHead(200, { "content-type": "application/json; charset=utf-8", ...secHeaders });
+      res.end(JSON.stringify(spec, null, 2));
+      return;
+    }
+
+    if (req.method === "GET" && (pathname === "/docs" || pathname === "/docs/")) {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", ...secHeaders });
+      res.end(renderInteractiveDocsHtml());
       return;
     }
 
@@ -307,6 +355,42 @@ export function createAiDefenseServer(): Server {
         { ...rateHeaders, "Retry-After": String(rateVerdict.retryAfterSec) },
       );
       return;
+    }
+
+    // 5b. Multi-Tenant RBAC scrypt API Key Enforcement (khi caller truyền x-api-key)
+    const suppliedTenantKey = readSingleHeader(req, "x-api-key")?.trim();
+    if (suppliedTenantKey) {
+      const targetTenantHeader = readSingleHeader(req, "x-tenant-id")?.trim();
+      const auth = authenticateAndChargeTenantKey(suppliedTenantKey, 300, targetTenantHeader || undefined);
+      if (!auth.authenticated) {
+        const status = auth.reason?.includes("LIMIT_EXCEEDED") || auth.reason?.includes("BUDGET_EXCEEDED")
+          ? 429
+          : auth.reason?.includes("CROSS_TENANT")
+            ? 403
+            : 401;
+        sendEnvelope(
+          status,
+          {
+            success: false,
+            error: {
+              code: auth.reason ?? "TENANT_AUTH_FAILED",
+              message: `Multi-Tenant RBAC rejected request: ${auth.reason}`,
+            },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+      rateHeaders["X-Tenant-Id"] = auth.tenantId ?? "";
+      rateHeaders["X-Tenant-Role"] = auth.role ?? "";
+      rateHeaders["X-Tenant-Rpm-Remaining"] = String(auth.rpmRemaining ?? 0);
     }
 
     // 6. POST /v1/chat/completions — OpenAI-Compatible Drop-in Security Proxy
@@ -1797,6 +1881,363 @@ export function createAiDefenseServer(): Server {
             latencyMs,
             engine: "deterministic-rules-fallback",
             auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11p. POST /api/v1/defense/omega/ml-classify — Pure-TS ML Prompt Injection Classifier (No-Regex TF-IDF + L2 LogReg)
+    if (req.method === "POST" && pathname === "/api/v1/defense/omega/ml-classify") {
+      const parsed = await readJsonBody<MlPromptClassifyRequest>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const result = classifyPromptWithMl(parsed.data);
+      const latencyMs = Math.round(performance.now() - started);
+
+      const auditEntry = recordAuditEvent("OMEGA_ML_CLASSIFY", {
+        verdict: result.verdict,
+        mlRiskProbability: result.mlRiskProbability,
+        riskScore: result.finalRiskScore,
+        detectedByMlWithoutRegex: result.detectedByMlWithoutRegex,
+        attackType: result.attackType,
+      });
+
+      recordTelemetry({
+        endpoint: "omegaMlClassify",
+        verdict: result.verdict,
+        attackType: result.verdict === "BLOCK" ? "ML_NOVEL_INJECTION" : undefined,
+        latencyMs,
+      });
+
+      if (result.verdict === "BLOCK") {
+        emitSocAlert({
+          id: requestId,
+          timestamp: new Date().toISOString(),
+          source: "OMEGA_ML_CLASSIFIER",
+          verdict: result.verdict,
+          riskLevel: result.finalRiskLevel,
+          riskScore: result.finalRiskScore,
+          attackType: result.detectedByMlWithoutRegex ? "ML_NOVEL_INJECTION" : result.attackType,
+          piiRedactedCount: 0,
+          summary: `Pure-TS ML Classifier flagged injection (p=${result.mlRiskProbability}, score=${result.finalRiskScore}/100, zeroRegex=${result.detectedByMlWithoutRegex})`,
+          auditHash: auditEntry.hash,
+        });
+      }
+
+      sendEnvelope<MlPromptClassifyResponse>(
+        200,
+        {
+          success: true,
+          data: result,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs,
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11q. POST /api/v1/defense/omega/scan-model-artifact — OWASP LLM03 Model Supply-Chain Scanner (Pickle/Jinja2/CycloneDX AI-BOM)
+    if (req.method === "POST" && pathname === "/api/v1/defense/omega/scan-model-artifact") {
+      const parsed = await readJsonBody<ModelArtifactScanRequest>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const result = scanModelArtifactSupplyChain(parsed.data);
+      const latencyMs = Math.round(performance.now() - started);
+
+      const auditEntry = recordAuditEvent("MODEL_SUPPLY_CHAIN_SCAN", {
+        artifactName: result.artifactName,
+        format: result.detectedFormat,
+        verdict: result.verdict,
+        riskScore: result.riskScore,
+        findingsCount: result.findings.length,
+        artifactSha256: result.artifactSha256,
+      });
+
+      const mappedVerdict =
+        result.verdict === "BLOCK"
+          ? "BLOCK"
+          : result.verdict === "QUARANTINE"
+            ? "HOLD_GUARDIAN"
+            : "ALLOW";
+
+      recordTelemetry({
+        endpoint: "modelSupplyChainScan",
+        verdict: mappedVerdict,
+        attackType: result.findings.length > 0 ? "MODEL_SUPPLY_CHAIN_LLM03" : undefined,
+        latencyMs,
+      });
+
+      if (result.verdict !== "ALLOW") {
+        emitSocAlert({
+          id: requestId,
+          timestamp: new Date().toISOString(),
+          source: "MODEL_SUPPLY_CHAIN",
+          verdict: result.verdict,
+          riskLevel: result.riskLevel,
+          riskScore: result.riskScore,
+          attackType: result.findings[0]?.category ?? "MODEL_SUPPLY_CHAIN_LLM03",
+          piiRedactedCount: 0,
+          summary: result.recommendation.slice(0, 200),
+          auditHash: auditEntry.hash,
+        });
+      }
+
+      sendEnvelope<ModelArtifactScanResponse>(
+        200,
+        {
+          success: true,
+          data: result,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs,
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11r. POST /api/v1/defense/omega/simhash-cluster — 64-bit SimHash Clustering & Adaptive Virtual Patching
+    if (req.method === "POST" && pathname === "/api/v1/defense/omega/simhash-cluster") {
+      const parsed = await readJsonBody<SimHashClusterRequest>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const result = clusterAndPatchWithSimHash(parsed.data);
+      const latencyMs = Math.round(performance.now() - started);
+
+      const auditEntry = recordAuditEvent("SIMHASH_VIRTUAL_PATCH", {
+        simHashHex: result.simHashHex,
+        clusterId: result.clusterDetails.clusterId,
+        patchGenerated: Boolean(result.virtualPatchGenerated),
+        patchMatched: Boolean(result.virtualPatchMatched),
+        verdict: result.virtualPatchMatched ? "BLOCK" : "SANITIZE",
+        riskScore: result.virtualPatchMatched || result.virtualPatchGenerated ? 85 : 50,
+      });
+
+      recordTelemetry({
+        endpoint: "simHashCluster",
+        verdict: result.virtualPatchMatched ? "BLOCK" : "SANITIZE",
+        attackType:
+          result.virtualPatchMatched || result.virtualPatchGenerated
+            ? "SIMHASH_VIRTUAL_PATCH"
+            : undefined,
+        latencyMs,
+      });
+
+      sendEnvelope<SimHashClusterResponse>(
+        200,
+        {
+          success: true,
+          data: result,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs,
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11s. GET /api/v1/defense/omega/siem-export?format=cef|ocsf|sigma — International Enterprise SIEM Export
+    if (req.method === "GET" && pathname === "/api/v1/defense/omega/siem-export") {
+      const format = (parsedUrl.searchParams.get("format") || "ocsf").toLowerCase();
+      const limitParam = Number(parsedUrl.searchParams.get("limit") || "100");
+      const safeLimit = Number.isFinite(limitParam) ? limitParam : 100;
+
+      if (format === "cef") {
+        const cefBody = exportSiemCef(safeLimit);
+        res.writeHead(200, {
+          "content-type": "text/plain; charset=utf-8",
+          ...secHeaders,
+          ...rateHeaders,
+        });
+        res.end(cefBody);
+        return;
+      }
+
+      if (format === "sigma" || format === "yaml") {
+        const sigmaBody = exportSiemSigmaYaml();
+        res.writeHead(200, {
+          "content-type": "application/x-yaml; charset=utf-8",
+          ...secHeaders,
+          ...rateHeaders,
+        });
+        res.end(sigmaBody);
+        return;
+      }
+
+      const ocsfPayload = exportSiemOcsf(safeLimit);
+      sendEnvelope(
+        200,
+        {
+          success: true,
+          data: ocsfPayload,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs: Math.round(performance.now() - started),
+            engine: "deterministic-rules-fallback",
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11t. POST /api/v1/defense/omega/tenants/issue-key — Multi-Tenant Salted scrypt API Key Issuance
+    if (req.method === "POST" && pathname === "/api/v1/defense/omega/tenants/issue-key") {
+      const parsed = await readJsonBody<IssueTenantKeyRequest>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const issued = issueTenantApiKey(parsed.data);
+      if (!issued.ok) {
+        sendEnvelope(
+          issued.statusCode,
+          {
+            success: false,
+            error: { code: issued.code, message: issued.message },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const auditEntry = recordAuditEvent("TENANT_API_KEY_ISSUED", {
+        tenantId: issued.data.tenantId,
+        keyId: issued.data.keyId,
+        role: issued.data.role,
+        hashAlgorithm: issued.data.hashAlgorithm,
+        verdict: "ALLOW",
+      });
+
+      sendEnvelope<IssueTenantKeyResponse>(
+        200,
+        {
+          success: true,
+          data: issued.data,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs: Math.round(performance.now() - started),
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11u. GET /api/v1/defense/omega/tenants/usage — Multi-Tenant RPM, Token Budget & Hashed Keys Monitor
+    if (req.method === "GET" && pathname === "/api/v1/defense/omega/tenants/usage") {
+      const filterTenantId = parsedUrl.searchParams.get("tenantId")?.trim() || undefined;
+      const snapshot = getTenantUsageSnapshot(filterTenantId);
+      sendEnvelope<TenantUsageSnapshot>(
+        200,
+        {
+          success: true,
+          data: snapshot,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs: Math.round(performance.now() - started),
+            engine: "deterministic-rules-fallback",
             timestamp: new Date().toISOString(),
           },
         },
