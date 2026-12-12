@@ -26,7 +26,7 @@
         </div>
         <div>
           <div class="brand-title">AI DEFENSE <span class="accent">&amp;</span> ANTI-SCAM <span class="year-tag">2026</span></div>
-          <div class="brand-sub">Unified Cybersecurity Portal · M4 Gateway (:3000)</div>
+          <div class="brand-sub" data-i18n="brand.sub">Cổng An Ninh Mạng Hợp Nhất · M4 Gateway (:3000)</div>
         </div>
       </div>
 
@@ -35,28 +35,37 @@
         <button id="btnPersonaEnterprise" class="persona-btn active" role="tab" aria-selected="true" data-persona="ENTERPRISE_SOC">
           <span class="persona-dot enterprise"></span>
           <span>
-            <strong>DOANH NGHIỆP</strong>
-            <small>Enterprise SOC</small>
+            <strong data-i18n="mode.enterprise.title">DOANH NGHIỆP</strong>
+            <small data-i18n="mode.enterprise.sub">Enterprise SOC</small>
           </span>
         </button>
         <button id="btnPersonaCitizen" class="persona-btn" role="tab" aria-selected="false" data-persona="CITIZEN_SHIELD">
           <span class="persona-dot citizen"></span>
           <span>
-            <strong>NGƯỜI DÂN</strong>
-            <small>Lá Chắn Chống Lừa Đảo</small>
+            <strong data-i18n="mode.citizen.title">NGƯỜI DÂN</strong>
+            <small data-i18n="mode.citizen.sub">Lá Chắn Chống Lừa Đảo</small>
           </span>
         </button>
       </nav>
 
-      <!-- LIVE SERVICE HEALTH, SDK LINK, THEME & PITCH TOUR TRIGGER -->
+      <!-- LIVE SERVICE HEALTH, WAR-ROOM, SDK, MOBILE, I18N, THEME & PITCH TOUR -->
       <div class="status-cluster">
+        <button id="btnOpenWarRoom" type="button" class="btn-warroom" data-i18n="nav.warroom" title="Mở Phòng Tác Chiến 60fps War-Room HUD (Phím tắt Alt+W)">
+          🛡️ War-Room HUD (Alt+W)
+        </button>
+        <button id="btnToggleLang" type="button" class="btn-outline-sm" title="Chuyển đổi song ngữ Tiếng Việt / English">
+          🇻🇳 VI | EN
+        </button>
         <button id="btnToggleProjector" type="button" class="btn-outline-sm" title="Đổi giao diện Dark Cyber SOC <-> Light Máy Chiếu Sáng (High-Contrast)">
           ☀️ Máy Chiếu Sáng
         </button>
-        <button id="btnTogglePitchTour" type="button" class="btn-pitch-tour" title="Mở chế độ trình diễn Ban Giám Khảo 5 phút (Phím tắt Alt+1..6)">
+        <button id="btnTogglePitchTour" type="button" class="btn-pitch-tour" data-i18n="nav.pitch" title="Mở chế độ trình diễn Ban Giám Khảo 5 phút (Phím tắt Alt+1..6)">
           🎬 Pitch Tour (Alt+1..6)
         </button>
-        <a href="http://localhost:4002/sdk/demo-bank" target="_blank" rel="noopener noreferrer" class="btn-sdk-bank" title="Mở App Ngân Hàng Giả Lập Tích Hợp Anti-Scam SDK (:4002)">
+        <a href="http://localhost:4002/mobile" target="_blank" rel="noopener noreferrer" class="btn-sdk-bank" data-i18n="nav.mobile" title="Mở Mobile Super-App PWA (:4002/mobile)">
+          📱 Mobile Super-App
+        </a>
+        <a href="http://localhost:4002/sdk/demo-bank" target="_blank" rel="noopener noreferrer" class="btn-sdk-bank" data-i18n="nav.sdk" title="Mở App Ngân Hàng Giả Lập Tích Hợp Anti-Scam SDK (:4002)">
           🏦 Demo Bank SDK
         </a>
         <div id="pillM2" class="status-pill offline" title="Máy 2 — AI Defense Service (:4001)">
@@ -88,7 +97,7 @@
         <button id="btnClosePitchTour" type="button" class="icon-close" aria-label="Đóng Pitch Tour">✕</button>
       </div>
       <div id="pitchTourSteps" class="pitch-steps-grid"></div>
-      <div id="pitchTalkingPoint" class="pitch-talking-point">
+      <div id="pitchTalkingPoint" class="pitch-talking-point" data-i18n="pitch.default">
         🎤 Bấm chọn 1 trong 6 chặng (hoặc nhấn phím tắt Alt+1 đến Alt+6) để trình diễn liền mạch trong 5 phút trước Ban Giám Khảo!
       </div>
     </div>
@@ -100,8 +109,8 @@
       <div class="demo-bar-header">
         <div class="demo-bar-title">
           <span class="pulse-badge">LIVE DEMO</span>
-          <strong>Kịch bản Demo 1-Click cho Ban Giám Khảo</strong>
-          <span class="demo-hint">— Bấm 1 chạm để tự động nạp ca tấn công &amp; phân tích ngay</span>
+          <strong data-i18n="demo.title">Kịch bản Demo 1-Click cho Ban Giám Khảo</strong>
+          <span class="demo-hint" data-i18n="demo.hint">— Bấm 1 chạm để tự động nạp ca tấn công &amp; phân tích ngay</span>
         </div>
         <button id="btnOpenBotFromBar" class="btn-outline-sm">
           💬 Mở Giả lập Bot Zalo / Telegram
@@ -162,27 +171,27 @@
       <!-- KPI TELEMETRY STRIP (SOC LIVE METRICS) -->
       <div class="kpi-grid kpi-grid-5">
         <div class="kpi-card">
-          <div class="kpi-label">Tổng lượt kiểm duyệt</div>
+          <div class="kpi-label" data-i18n="kpi.total">Tổng lượt kiểm duyệt</div>
           <div id="kpiTotal" class="kpi-value">0</div>
           <div class="kpi-meta">Real-time Gateway Telemetry</div>
         </div>
         <div class="kpi-card danger">
-          <div class="kpi-label">Mối đe dọa đã chặn</div>
+          <div class="kpi-label" data-i18n="kpi.blocked">Mối đe dọa đã chặn</div>
           <div id="kpiBlocked" class="kpi-value">0</div>
           <div class="kpi-meta">Injection / LLM06 / Scam</div>
         </div>
         <div class="kpi-card violet">
-          <div class="kpi-label">PII đã cứu (NĐ 13)</div>
+          <div class="kpi-label" data-i18n="kpi.pii">PII đã cứu (NĐ 13)</div>
           <div id="kpiPiiSaved" class="kpi-value">0</div>
           <div class="kpi-meta">CCCD / SĐT / STK / API Key</div>
         </div>
         <div class="kpi-card cyan">
-          <div class="kpi-label">Độ trễ Avg / P95</div>
+          <div class="kpi-label" data-i18n="kpi.latency">Độ trễ Avg / P95</div>
           <div id="kpiLatency" class="kpi-value">0 ms</div>
           <div id="kpiP95" class="kpi-meta">P95: 0 ms · Timeout 3s</div>
         </div>
         <div class="kpi-card emerald">
-          <div class="kpi-label">Chuỗi băm SHA-256</div>
+          <div class="kpi-label" data-i18n="kpi.chain">Chuỗi băm SHA-256</div>
           <div id="kpiChainStatus" class="kpi-value">VERIFIED</div>
           <div id="kpiChainLen" class="kpi-meta">1 block · Tamper-Evident</div>
         </div>
@@ -190,13 +199,13 @@
 
       <!-- ENTERPRISE SOC SUB-TABS -->
       <div class="soc-tabs" role="tablist">
-        <button class="soc-tab active" data-soc-tab="core" role="tab">🛡️ LLM Firewall, RAG &amp; Audit</button>
-        <button class="soc-tab" data-soc-tab="suite4" role="tab">🏛️ Anti-Bypass, MCP, DLP 16 &amp; OWASP 10/10</button>
-        <button class="soc-tab" data-soc-tab="honeypot" role="tab">🍯 AI Honeypot (MITRE ATLAS) &amp; Merkle RAG</button>
-        <button class="soc-tab" data-soc-tab="nextgen" role="tab">🧬 Swarm Worm · Code SAST · AES-256 PII Vault</button>
-        <button class="soc-tab" data-soc-tab="agent" role="tab">🤖 AI Agent Tool-Call Firewall (OWASP LLM06)</button>
-        <button class="soc-tab" data-soc-tab="policy" role="tab">⚙️ Dynamic Policy Toggle</button>
-        <button class="soc-tab soc-tab-redteam" data-soc-tab="redteam" role="tab">⚔️ Red-Team Battle Arena (15 Đòn)</button>
+        <button class="soc-tab active" data-soc-tab="core" role="tab" data-i18n="soc.tab.core">🛡️ LLM Firewall, RAG &amp; Audit</button>
+        <button class="soc-tab" data-soc-tab="suite4" role="tab" data-i18n="soc.tab.suite4">🏛️ Anti-Bypass, MCP, DLP 16 &amp; OWASP 10/10</button>
+        <button class="soc-tab" data-soc-tab="honeypot" role="tab" data-i18n="soc.tab.honeypot">🍯 AI Honeypot (MITRE ATLAS) &amp; Merkle RAG</button>
+        <button class="soc-tab" data-soc-tab="nextgen" role="tab" data-i18n="soc.tab.nextgen">🧬 Swarm Worm · Code SAST · AES-256 PII Vault</button>
+        <button class="soc-tab" data-soc-tab="agent" role="tab" data-i18n="soc.tab.agent">🤖 AI Agent Tool-Call Firewall (OWASP LLM06)</button>
+        <button class="soc-tab" data-soc-tab="policy" role="tab" data-i18n="soc.tab.policy">⚙️ Dynamic Policy Toggle</button>
+        <button class="soc-tab soc-tab-redteam" data-soc-tab="redteam" role="tab" data-i18n="soc.tab.redteam">⚔️ Red-Team Battle Arena (15 Đòn)</button>
       </div>
 
       <!-- SOC TAB 1: CORE FIREWALL + RAG + AUDIT -->
@@ -878,8 +887,8 @@
         <div class="citizen-hero-top">
           <div>
             <span class="citizen-badge">LÁ CHẮN BẢO VỆ NGƯỜI DÂN 24/7</span>
-            <h1>Kiểm tra lừa đảo tức thì — Dễ hiểu cho mọi lứa tuổi</h1>
-            <p>Dán tin nhắn nghi vấn, đường link lạ, ảnh biên lai chuyển khoản hoặc mã VietQR để AI cảnh báo ngay trong tích tắc.</p>
+            <h1 data-i18n="citizen.hero.title">Kiểm tra lừa đảo tức thì — Dễ hiểu cho mọi lứa tuổi</h1>
+            <p data-i18n="citizen.hero.sub">Dán tin nhắn nghi vấn, đường link lạ, ảnh biên lai chuyển khoản hoặc mã VietQR để AI cảnh báo ngay trong tích tắc.</p>
           </div>
           <div class="senior-controls">
             <button id="btnToggleSeniorMode" type="button" class="btn-senior-toggle">
@@ -978,6 +987,20 @@
           <span>
             <strong>BEC · Kit · Nhịp phím</strong>
             <small>Email · Telegram · RAT Bot</small>
+          </span>
+        </button>
+        <button class="citizen-tab" data-tab="cryptolab" role="tab">
+          <span class="tab-num">10</span>
+          <span>
+            <strong>Mật mã · PSI · Dòng tiền</strong>
+            <small>Merkle RFC6962 · Bloom 256</small>
+          </span>
+        </button>
+        <button class="citizen-tab" data-tab="omega" role="tab">
+          <span class="tab-num">11</span>
+          <span>
+            <strong>Omega DQT · NLP · Dojo</strong>
+            <small>8×8 DQT · STIX · Game 10 câu</small>
           </span>
         </button>
       </div>
@@ -1789,8 +1812,259 @@
           </div>
         </div>
       </div>
+
+      <!-- TAB 10: CRYPTO VISUAL LAB (RFC 6962 MERKLE TREE, 256-BIT BLOOM PSI, LEDGER FLOW) -->
+      <div id="tabCryptoLab" class="citizen-panel">
+        <div class="dual-col-grid">
+          <!-- 10A. RFC 6962 INTERACTIVE MERKLE EVIDENCE TREE -->
+          <div class="panel citizen-card panel-wide">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4002/api/v1/scam/crypto/merkle-proof · RFC 6962 CERTIFICATE TRANSPARENCY</span>
+                <h2>🌳 Cây Merkle Chứng Cứ RFC 6962 Tương Tác (Audit Inclusion Proof &amp; Tamper Flip)</h2>
+              </div>
+              <div id="rfcMerkleBadge" class="engine-badge idle">Đang tải cây</div>
+            </div>
+
+            <div class="preset-bar">
+              <span class="field-label">Chọn Hồ sơ Nạn nhân để soi đường đi vàng Inclusion Proof:</span>
+              <button id="btnMerkleSelect0" type="button" class="btn-outline-sm">Leaf #0 (VNeID)</button>
+              <button id="btnMerkleSelect1" type="button" class="btn-outline-sm">Leaf #1 (Bill 50tr)</button>
+              <button id="btnMerkleSelect2" type="button" class="btn-outline-sm">Leaf #2 (Deepfake)</button>
+              <button id="btnMerkleSelect3" type="button" class="btn-outline-sm">Leaf #3 (Smurfing)</button>
+              <button id="btnMerkleFlipBit" type="button" class="preset-btn danger">☠️ Lật 1 Bit Bằng Chứng (Tamper Test)</button>
+            </div>
+
+            <div class="graph-canvas-card" style="margin-bottom:12px">
+              <svg id="rfcMerkleSvg" class="mule-graph-svg" style="min-height:300px" aria-label="Cây Merkle RFC 6962"></svg>
+            </div>
+
+            <div id="rfcMerkleBanner" class="big-verdict-banner safe"></div>
+            <ul id="rfcMerkleSteps" class="flag-list" style="margin-top:10px"></ul>
+          </div>
+
+          <!-- 10B. 256-BIT CROSS-BANK BLOOM FILTER PSI -->
+          <div class="panel citizen-card">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4002/api/v1/scam/crypto/bloom-psi · ZERO-PII INTERSECTION</span>
+                <h2>🏦 Lưới Bit Bloom Filter Liên Ngân Hàng (256-Bit PSI · 0% Lộ PII)</h2>
+              </div>
+              <div id="psiBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+
+            <form id="formBloomPsi" class="stack-md">
+              <div class="action-row">
+                <input id="psiAccountInput" type="text" class="text-input mono" style="max-width:220px;margin-top:0" value="990000000101" />
+                <button type="submit" class="btn-primary">🔎 Đối chiếu PSI</button>
+                <button id="btnPsiSampleMule" type="button" class="preset-btn danger">Mẫu Mule 3 Ngân hàng</button>
+                <button id="btnPsiSampleClean" type="button" class="preset-btn safe">Mẫu Sạch</button>
+              </div>
+            </form>
+
+            <div id="psiMetaChips" class="chip-list" style="margin:10px 0"></div>
+            <div id="bloomBitGrid" class="bloom-bit-grid" aria-label="Lưới 256 bit Bloom Filter PSI"></div>
+            <div id="psiVerdictBanner" class="big-verdict-banner" style="margin-top:12px"></div>
+          </div>
+
+          <!-- 10C. MONEY LAUNDERING FLOW vs CORPORATE PAYROLL -->
+          <div class="panel citizen-card">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4002/api/v1/scam/flow/analyze-ledger · FAN-IN / PASS-THROUGH / CIRCULAR WASH</span>
+                <h2>💸 Đồ Thị Dòng Tiền Rửa Tiền vs Chi Lương (0% False Positive)</h2>
+              </div>
+              <div id="flowBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+
+            <div class="action-row" style="margin-bottom:12px">
+              <button id="btnFlowMule" type="button" class="preset-btn danger">🚨 Dòng tiền Rửa tiền (Fan-In + Wash A→B→C→A)</button>
+              <button id="btnFlowPayroll" type="button" class="preset-btn safe">✅ So sánh Chi Lương Doanh Nghiệp (0% False Positive)</button>
+            </div>
+
+            <div class="graph-canvas-card" style="margin-bottom:10px">
+              <svg id="ledgerFlowSvg" class="mule-graph-svg" style="min-height:280px" aria-label="Đồ thị dòng tiền"></svg>
+            </div>
+
+            <div id="flowVerdictBanner" class="big-verdict-banner"></div>
+            <ul id="flowPatternsList" class="flag-list" style="margin-top:10px"></ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 11: OMEGA CITIZEN LAB (JPEG DQT 8x8, STIX 2.1, 10-LAYER TEENCODE NLP, ANTI-SCAM DOJO) -->
+      <div id="tabOmega" class="citizen-panel">
+        <div class="dual-col-grid">
+          <!-- 11A. BINARY JPEG DQT 8x8 HEATMAP & STIX 2.1 -->
+          <div class="panel citizen-card">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4002/api/v1/scam/omega/binary-forensics &amp; /stix-bundle</span>
+                <h2>🔬 Soi Nhị Phân JPEG DQT 8×8 (Marker 0xFFDB) &amp; Xuất STIX 2.1</h2>
+              </div>
+              <div id="dqtBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+
+            <div class="preset-bar">
+              <button id="btnDqtPhone" type="button" class="preset-btn safe">📱 Ảnh Điện thoại Gốc</button>
+              <button id="btnDqtPhotoshop" type="button" class="preset-btn danger">🚨 Photoshop (Zalo xóa EXIF)</button>
+              <button id="btnDqtCanva" type="button" class="preset-btn danger">⚠️ Canva + Copy-Move</button>
+              <button id="btnDownloadStix" type="button" class="btn-outline-sm">⬇️ Tải STIX 2.1 (.json)</button>
+            </div>
+            <div id="stixDownloadStatus" class="verdict-sub" style="margin-bottom:8px"></div>
+
+            <div id="dqtMatrixGrid" class="dqt-matrix-grid" aria-label="Ma trận nhiệt 8x8 JPEG DQT"></div>
+
+            <div id="dqtVerdictBanner" class="big-verdict-banner" style="margin-top:12px"></div>
+            <div class="two-input-row" style="margin-top:10px">
+              <div class="meta-tile"><span>Trạng thái EXIF</span><strong id="dqtExifStatus">—</strong></div>
+              <div class="meta-tile"><span>Copy-Move Clones</span><strong id="dqtCopyMoveCount">—</strong></div>
+            </div>
+            <ul id="dqtSignalsList" class="flag-list" style="margin-top:10px"></ul>
+          </div>
+
+          <!-- 11B. 10-LAYER TEENCODE & ANTI-OBFUSCATION NLP DECODER -->
+          <div class="panel citizen-card">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4002/api/v1/scam/omega/nlp-classify · 10-LAYER DENOISING</span>
+                <h2>🔤 Giải Mã Teencode &amp; Lách Luật 10 Tầng Trực Tiếp</h2>
+              </div>
+              <div id="omegaNlpBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+
+            <form id="formOmegaNlp" class="stack-md">
+              <input id="omegaNlpInput" type="text" class="text-input-lg mono" value="c.0.n.g 4.n v n e i d . a p k" placeholder="Thử gõ: c.0.n.g 4.n v n e i d . a p k" />
+              <div class="action-row">
+                <button type="submit" class="btn-citizen" style="padding:10px 18px;font-size:14px">⚡ Giải mã 10 Tầng ngay</button>
+                <button id="btnOmegaNlpDemo" type="button" class="preset-btn danger">🧪 Nạp Teencode lách luật cực khó</button>
+              </div>
+            </form>
+
+            <div id="omegaNlpResult" class="citizen-result hidden">
+              <div id="omegaNlpBanner" class="big-verdict-banner"></div>
+              <div id="omegaNlpLayers" class="nlp-layers-box"></div>
+            </div>
+          </div>
+
+          <!-- 11C. ANTI-SCAM DOJO (10 PRACTICAL 2026 VN SCENARIOS + SHA-256 DIGITAL CERTIFICATE) -->
+          <div class="panel citizen-card panel-wide">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">GET/POST :4002/api/v1/scam/omega/dojo/* · DIGITAL IMMUNITY CERTIFICATE</span>
+                <h2>🥋 Trò Chơi Rèn Luyện "Anti-Scam Dojo" (10 Tình Huống Thực Chiến VN 2026)</h2>
+              </div>
+              <div class="inline-controls">
+                <a href="http://localhost:4002/mobile" target="_blank" rel="noopener noreferrer" class="btn-sdk-bank">📱 Mở Mobile Super-App PWA (:4002/mobile)</a>
+                <button id="btnDojoQuickComplete" type="button" class="btn-outline-sm">⚡ Demo Chấm điểm 100/100 ngay</button>
+              </div>
+            </div>
+
+            <div class="field-row" style="margin-bottom:12px">
+              <span id="dojoProgressText" class="mono" style="color:var(--sky)">Tình huống 1 / 10</span>
+              <input id="dojoPlayerName" type="text" class="text-input" style="max-width:280px;margin-top:0" value="Ban Giám Khảo Hackathon 2026" placeholder="Tên trên Chứng Nhận Số..." />
+            </div>
+
+            <div id="dojoQuestionCard" class="dojo-card">
+              <h3 id="dojoQuestionTitle" style="margin:0 0 8px;font-size:18px">—</h3>
+              <p id="dojoQuestionPrompt" style="margin:0 0 16px;font-size:15.5px;color:var(--text-1)">—</p>
+              <div class="action-row">
+                <button id="btnDojoSafe" type="button" class="btn-citizen">✅ AN TOÀN</button>
+                <button id="btnDojoScam" type="button" class="btn-redteam">🚨 LỪA ĐẢO</button>
+              </div>
+              <div id="dojoFeedbackBox" class="audit-banner ok hidden" style="margin-top:12px"></div>
+            </div>
+
+            <div id="dojoCertCard" class="dojo-cert hidden">
+              <div class="cert-badge">🏆 CHỨNG NHẬN MIỄN DỊCH LỪA ĐẢO SỐ 2026</div>
+              <div id="dojoScoreNum" class="cert-score mono">100/100</div>
+              <div id="dojoRankText" class="cert-rank">—</div>
+              <div class="cert-meta">
+                <span>Cấp cho: <strong id="dojoCertPlayer">—</strong></span>
+                <span>Mã chứng nhận: <strong id="dojoCertId" class="mono">—</strong></span>
+              </div>
+              <div class="cert-hash mono">SHA-256 Seal: <span id="dojoCertHash">—</span></div>
+              <button id="btnDojoRestart" type="button" class="btn-outline-sm" style="margin-top:12px">↺ Chơi lại 10 Tình huống</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
   </main>
+
+  <!-- ================================================================== -->
+  <!-- FULLSCREEN 60FPS EXECUTIVE WAR-ROOM HUD OVERLAY (Alt+W)            -->
+  <!-- ================================================================== -->
+  <div id="warroomOverlay" class="warroom-overlay hidden" role="dialog" aria-label="Executive War-Room HUD 60fps">
+    <div class="warroom-header">
+      <div class="warroom-title">
+        <span class="led-live"></span>
+        <strong data-i18n="wr.title">PHÒNG TÁC CHIẾN AN NINH MẠNG 60FPS — EXECUTIVE WAR-ROOM HUD</strong>
+      </div>
+      <div class="action-row">
+        <button id="btnWarRoomSalvo" type="button" class="btn-redteam" style="padding:8px 15px;font-size:13px" data-i18n="wr.salvo">
+          ⚡ Bắn Đợt Tấn Công Mô Phỏng
+        </button>
+        <button id="btnCloseWarRoom" type="button" class="btn-outline-sm" data-i18n="wr.close">
+          ✕ Thoát War-Room (ESC)
+        </button>
+      </div>
+    </div>
+
+    <div class="warroom-grid">
+      <!-- LEFT PERIMETER HUD -->
+      <div class="warroom-col">
+        <div class="wr-panel">
+          <div class="wr-panel-title">
+            <span data-i18n="wr.tps">CÔNG SUẤT TỔNG HỢP (COMBINED TPS)</span>
+            <span class="mono" style="color:var(--emerald)">ONLINE</span>
+          </div>
+          <div id="wrCombinedTps" class="wr-big-num mono">1,813 TPS</div>
+          <div class="wr-sub-row">
+            <span>AI Defense: <strong>747 TPS</strong></span>
+            <span>Anti-Scam: <strong>1,066 TPS</strong></span>
+          </div>
+          <div class="wr-sub-row" style="margin-top:8px">
+            <span>Chặn: <strong id="wrBlockedCounter" style="color:#fca5a5">142</strong></span>
+            <span>Hợp lệ: <strong id="wrSafeCounter" style="color:#6ee7b7">2890</strong></span>
+          </div>
+        </div>
+
+        <div class="wr-panel">
+          <div class="wr-panel-title">
+            <span data-i18n="wr.latency">ĐỘ TRỄ CUỘN 60 GIÂY (ROLLING LATENCY)</span>
+            <strong id="wrLatencyNow" class="mono" style="color:var(--sky)">8 ms</strong>
+          </div>
+          <canvas id="warroomLatencyCanvas" width="320" height="115" class="wr-latency-canvas"></canvas>
+        </div>
+      </div>
+
+      <!-- CENTER 60FPS 3-RING ORBITAL SHIELD REACTOR -->
+      <div class="warroom-center">
+        <canvas id="warroomReactorCanvas" width="560" height="500" class="wr-reactor-canvas"></canvas>
+      </div>
+
+      <!-- RIGHT PERIMETER HUD -->
+      <div class="warroom-col">
+        <div class="wr-panel">
+          <div class="wr-panel-title">
+            <span data-i18n="wr.donut">PHÂN BỔ LOẠI TẤN CÔNG (DONUT)</span>
+          </div>
+          <div class="wr-donut-wrap">
+            <svg id="warroomDonutSvg" class="wr-donut-svg"></svg>
+            <div id="warroomDonutLegend" class="wr-donut-legend"></div>
+          </div>
+        </div>
+
+        <div class="wr-panel wr-feed-panel">
+          <div class="wr-panel-title">
+            <span data-i18n="wr.feed">LUỒNG SỰ KIỆN SSE TRỰC TIẾP (:4001 &amp; :4002)</span>
+          </div>
+          <div id="warroomSseFeed" class="wr-sse-feed"></div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- ================================================================== -->
   <!-- FLOATING ZALO OA / TELEGRAM BOT SIMULATOR DRAWER                   -->
@@ -1857,5 +2131,9 @@
   <script src="/senior-voice-mode.js"></script>
   <script src="/nextgen-enterprise-ui.js"></script>
   <script src="/bec-biometrics-ui.js"></script>
+  <script src="/warroom-canvas.js"></script>
+  <script src="/crypto-visual-lab.js"></script>
+  <script src="/omega-citizen-ui.js"></script>
+  <script src="/i18n-engine.js"></script>
 </body>
 </html>
