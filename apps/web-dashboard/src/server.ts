@@ -23,6 +23,7 @@ import { handleBotWebhook } from "./bot-webhooks";
 import { JUDGE_DEMO_SCENARIOS } from "./demo-scenarios";
 import {
   AI_DEFENSE_BASE_URL,
+  ANTI_SCAM_BASE_URL,
   analyzeApkResilient,
   analyzeDeepfakeCallResilient,
   analyzeMessageResilient,
@@ -48,6 +49,15 @@ import {
   type ToolCallInspectRequest,
   type TransferEvaluateRequest,
 } from "./resilient-client";
+import {
+  analyzeReceiptDeepResilient,
+  getGraphCampaignsResilient,
+  inspectOutputGuardResilient,
+  investigateGraphResilient,
+  quarantineMuleRing,
+  sanitizeRagChunksLocal,
+  type ReceiptDeepRequest,
+} from "./phase3-client";
 
 const PORT = Number(process.env.WEB_DASHBOARD_PORT || 3000);
 const MAX_BODY_BYTES = 6 * 1024 * 1024; // 6MB for base64 receipt images
@@ -440,6 +450,136 @@ const server = createServer(async (req, res) => {
         channel: typeof body.channel === "string" ? body.channel : undefined,
       });
       sendJson(res, 200, result, origin);
+      return;
+    }
+
+    // === PHASE 3: DEEP RECEIPT (12 VN BANKS), MULE GRAPH, SCAM SSE STREAM & RED-TEAM OUTPUT/RAG GUARD ===
+    if (req.method === "POST" && url.pathname === "/api/scam/analyze-receipt-deep") {
+      const body = await readJsonBody<Partial<ReceiptDeepRequest>>(req);
+      const result = await analyzeReceiptDeepResilient({
+        fileName: typeof body.fileName === "string" ? body.fileName : "receipt_xray.jpg",
+        mimeType: typeof body.mimeType === "string" ? body.mimeType : "image/jpeg",
+        imageBase64: typeof body.imageBase64 === "string" ? body.imageBase64 : "",
+        claimedAmountVnd: typeof body.claimedAmountVnd === "number" ? body.claimedAmountVnd : undefined,
+        claimedBank: typeof body.claimedBank === "string" ? body.claimedBank : undefined,
+        noteText: typeof body.noteText === "string" ? body.noteText : undefined,
+        clientElaScore: typeof body.clientElaScore === "number" ? body.clientElaScore : undefined,
+        anomalousHotspots: typeof body.anomalousHotspots === "number" ? body.anomalousHotspots : undefined,
+        scenarioHint: body.scenarioHint,
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "GET" && url.pathname === "/api/scam/graph/campaigns") {
+      const result = await getGraphCampaignsResilient();
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/scam/graph/investigate") {
+      const body = await readJsonBody<{ campaignId?: string; seedNode?: string; maxHops?: number }>(req);
+      const result = await investigateGraphResilient({
+        campaignId: typeof body.campaignId === "string" ? body.campaignId : undefined,
+        seedNode: typeof body.seedNode === "string" ? body.seedNode : undefined,
+        maxHops: typeof body.maxHops === "number" ? body.maxHops : 3,
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/scam/graph/quarantine") {
+      const body = await readJsonBody<{ campaignId?: string }>(req);
+      const result = quarantineMuleRing(typeof body.campaignId === "string" ? body.campaignId : "vneid-apk-ring");
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/defense/inspect-output") {
+      const body = await readJsonBody<{ rawOutput?: string; canaryToken?: string }>(req);
+      const result = await inspectOutputGuardResilient({
+        rawOutput: typeof body.rawOutput === "string" ? body.rawOutput : "",
+        canaryToken: typeof body.canaryToken === "string" ? body.canaryToken : undefined,
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/defense/sanitize-rag") {
+      const body = await readJsonBody<{ chunks?: { id: string; content: string; source?: string }[] }>(req);
+      const result = sanitizeRagChunksLocal(Array.isArray(body.chunks) ? body.chunks : []);
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "GET" && url.pathname === "/api/scam/stream") {
+      res.writeHead(200, {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache, no-transform",
+        connection: "keep-alive",
+        ...buildCorsAndSecurityHeaders(origin),
+      });
+
+      const writeEvent = (eventName: string, payload: unknown) => {
+        if (!res.writableEnded) {
+          res.write(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
+        }
+      };
+
+      writeEvent("hello", {
+        connected: true,
+        source: "M3-SCAM-SSE-BRIDGE",
+        timestamp: new Date().toISOString(),
+      });
+
+      const onLocalThreat = (alert: ThreatStreamEvent) => {
+        if (/SCAM|PHISHING|RECEIPT|VIETQR|DEEPFAKE|APK|INTEL|SMURF|MULE/i.test(alert.eventKind)) {
+          writeEvent("scam", alert);
+        }
+      };
+      auditStore.emitter.on("threat", onLocalThreat);
+
+      const upstreamAbort = new AbortController();
+      void (async () => {
+        try {
+          const upstreamRes = await fetch(`${ANTI_SCAM_BASE_URL}/api/v1/scam/stream`, {
+            headers: { accept: "text/event-stream" },
+            signal: upstreamAbort.signal,
+          });
+          if (!upstreamRes.ok || !upstreamRes.body) return;
+          const reader = upstreamRes.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done || res.writableEnded) break;
+            buffer += decoder.decode(value, { stream: true });
+            const chunks = buffer.split("\n\n");
+            buffer = chunks.pop() ?? "";
+            for (const block of chunks) {
+              const dataLine = block.split("\n").find((l) => l.startsWith("data:"));
+              if (!dataLine) continue;
+              try {
+                writeEvent("scam", JSON.parse(dataLine.slice(5).trim()));
+              } catch {
+                // ignore malformed SSE heartbeat
+              }
+            }
+          }
+        } catch {
+          // M3 offline — local Gateway scam SSE continues seamlessly
+        }
+      })();
+
+      const heartbeat = setInterval(() => {
+        if (!res.writableEnded) res.write(`: heartbeat ${Date.now()}\n\n`);
+      }, 15_000);
+
+      req.on("close", () => {
+        clearInterval(heartbeat);
+        auditStore.emitter.off("threat", onLocalThreat);
+        upstreamAbort.abort();
+      });
       return;
     }
 

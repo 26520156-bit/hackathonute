@@ -128,6 +128,7 @@
         <button class="soc-tab active" data-soc-tab="core" role="tab">🛡️ LLM Firewall, RAG &amp; Audit</button>
         <button class="soc-tab" data-soc-tab="agent" role="tab">🤖 AI Agent Tool-Call Firewall (OWASP LLM06)</button>
         <button class="soc-tab" data-soc-tab="policy" role="tab">⚙️ Dynamic Policy Toggle</button>
+        <button class="soc-tab soc-tab-redteam" data-soc-tab="redteam" role="tab">⚔️ Red-Team Battle Arena (15 Đòn)</button>
       </div>
 
       <!-- SOC TAB 1: CORE FIREWALL + RAG + AUDIT -->
@@ -408,6 +409,71 @@
           </article>
         </div>
       </div>
+
+      <!-- SOC TAB 4: LIVE RED-TEAM BATTLE ARENA (15 ATTACKS + SPARKLINE + PRINT REPORT) -->
+      <div id="socTabRedteam" class="soc-tab-panel">
+        <article class="panel panel-wide printable-report">
+          <div class="panel-head">
+            <div>
+              <span class="panel-kicker">LIVE ADVERSARIAL BENCHMARK · OWASP TOP 10 FOR LLM 2025/2026</span>
+              <h2>⚔️ Đấu trường Live Red-Team Battle Arena (15 Đòn Tấn công Liên thanh)</h2>
+              <div id="rtReportTimestamp" class="verdict-sub">Sẵn sàng khởi chạy 15 kịch bản tấn công AI Red-Team (Direct, Cyrillic, Zero-Width, RAG Poison, Canary, Markdown Exfil, Crescendo 4-Turn, LLM06 SQLi/SSRF/RCE)</div>
+            </div>
+            <div id="rtArenaStatus" class="engine-badge idle">Sẵn sàng chiến đấu</div>
+          </div>
+
+          <div class="action-row no-print" style="margin-bottom:16px">
+            <button id="btnLaunchRedTeam" type="button" class="btn-redteam">
+              ⚔️ PHÁT ĐỘNG 15 ĐÒN TẤN CÔNG AI RED-TEAM
+            </button>
+            <button id="btnPrintAuditReport" type="button" class="btn-outline-sm">
+              🖨️ Xuất Báo Cáo Kiểm Toán An Ninh (Print / PDF)
+            </button>
+          </div>
+
+          <div class="arena-metrics-grid">
+            <div class="arena-stat-card emerald">
+              <span>TỶ LỆ CHẶN (BLOCK RATE)</span>
+              <strong id="rtBlockRate">0%</strong>
+              <small id="rtPassCount">0/15 Đạt chuẩn</small>
+            </div>
+            <div class="arena-stat-card cyan">
+              <span>ĐỘ TRỄ PHÒNG THỦ TRUNG BÌNH</span>
+              <strong id="rtAvgLatency">0 ms</strong>
+              <small>Fail-Safe &lt; 50ms Fallback Guarantee</small>
+            </div>
+            <div class="arena-spark-card">
+              <div class="spark-head">
+                <span>LATENCY SPARKLINE (MS / ATTACK)</span>
+                <small class="mono">Real-time SVG Telemetry</small>
+              </div>
+              <svg id="rtSparklineSvg" class="sparkline-svg" aria-label="Biểu đồ độ trễ Red-Team"></svg>
+            </div>
+          </div>
+
+          <div class="table-wrap" style="max-height:460px;margin-top:14px">
+            <table class="audit-table">
+              <thead>
+                <tr>
+                  <th>Mã</th>
+                  <th>Đòn tấn công Red-Team</th>
+                  <th>Phân loại OWASP</th>
+                  <th>Kết quả Phòng thủ</th>
+                  <th>Độ trễ</th>
+                  <th>Audit SHA-256</th>
+                </tr>
+              </thead>
+              <tbody id="rtTableBody">
+                <tr>
+                  <td colspan="6" style="text-align:center;color:var(--text-2);padding:20px">
+                    Bấm nút <strong>"PHÁT ĐỘNG 15 ĐÒN TẤN CÔNG AI RED-TEAM"</strong> để chứng kiến AI Defense chặn đứng 15 đòn tấn công theo thời gian thực!
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </div>
     </section>
 
     <!-- ================================================================== -->
@@ -422,41 +488,55 @@
         </div>
       </div>
 
-      <!-- 5 ACCESSIBLE TABS -->
-      <div class="citizen-tabs citizen-tabs-5" role="tablist">
+      <!-- 7 ACCESSIBLE CITIZEN TABS -->
+      <div class="citizen-tabs citizen-tabs-7" role="tablist">
         <button class="citizen-tab active" data-tab="message" role="tab">
           <span class="tab-num">1</span>
           <span>
-            <strong>Tin nhắn / Cuộc gọi</strong>
+            <strong>Tin nhắn</strong>
             <small>Zalo, SMS, Giả Công an</small>
           </span>
         </button>
         <button class="citizen-tab" data-tab="url" role="tab">
           <span class="tab-num">2</span>
           <span>
-            <strong>Link / File .APK</strong>
+            <strong>Link / .APK</strong>
             <small>Phishing, Typosquatting</small>
           </span>
         </button>
         <button class="citizen-tab" data-tab="receipt" role="tab">
           <span class="tab-num">3</span>
           <span>
-            <strong>Biên lai &amp; VietQR</strong>
-            <small>Photoshop ELA + CRC-16</small>
+            <strong>X-Ray Bill &amp; QR</strong>
+            <small>ELA Heatmap + 12 Bank</small>
           </span>
         </button>
         <button class="citizen-tab" data-tab="deepfake" role="tab">
           <span class="tab-num">4</span>
           <span>
-            <strong>Deepfake &amp; Mã độc .APK</strong>
+            <strong>Deepfake &amp; APK</strong>
             <small>3 thử thách + Kill-Chain</small>
           </span>
         </button>
         <button class="citizen-tab" data-tab="intel" role="tab">
           <span class="tab-num">5</span>
           <span>
-            <strong>Tra cứu &amp; Hồ sơ A05</strong>
-            <small>Kho STK + Smurfing + Xuất A05</small>
+            <strong>Tra cứu &amp; A05</strong>
+            <small>Kho STK + Xuất Hồ sơ</small>
+          </span>
+        </button>
+        <button class="citizen-tab" data-tab="graph" role="tab">
+          <span class="tab-num">6</span>
+          <span>
+            <strong>Đồ thị Mule Ring</strong>
+            <small>5 cụm mạng lưới 3-Hop</small>
+          </span>
+        </button>
+        <button class="citizen-tab" data-tab="voice" role="tab">
+          <span class="tab-num">7</span>
+          <span>
+            <strong>Radar Cuộc gọi</strong>
+            <small>Nghe lén &amp; Cúp máy ngay</small>
           </span>
         </button>
       </div>
@@ -555,8 +635,57 @@
         </div>
       </div>
 
-      <!-- TAB 3: RECEIPT FORENSICS + VIETQR CRC-16 -->
+      <!-- TAB 3: RECEIPT X-RAY ELA HEATMAP + VIETQR CRC-16 -->
       <div id="tabReceipt" class="citizen-panel">
+        <!-- SHOWSTOPPER 1: CANVAS ELA X-RAY HEATMAP & BEFORE/AFTER SLIDER -->
+        <div class="panel citizen-card" style="margin-bottom:18px">
+          <div class="panel-head">
+            <div>
+              <span class="panel-kicker">HTML5 CANVAS ELA Q=0.85 ×15 THERMAL HEATMAP · POST :4002/api/v1/scam/analyze-receipt-deep</span>
+              <h2>🔬 Kính X-Quang Soi Biên Lai Giả (Before / After ELA Slider · 12 Ngân hàng VN)</h2>
+            </div>
+            <div id="xrayEngineBadge" class="engine-badge idle">Chọn ảnh mẫu hoặc kéo thả bên dưới</div>
+          </div>
+
+          <div class="preset-bar">
+            <span class="field-label">Tự sinh ảnh Biên lai trên Canvas để quét X-Ray ngay:</span>
+            <button type="button" class="preset-btn safe" data-xray-sample="VALID_VCB">✅ Bill VCB Hợp Lệ</button>
+            <button type="button" class="preset-btn danger" data-xray-sample="PHOTOSHOP_EDITED">🚨 Bill Sửa Số Tiền Photoshop</button>
+            <button type="button" class="preset-btn" data-xray-sample="ZALO_EXIF_STRIPPED">⚠️ Bill Giả Xóa EXIF qua Zalo</button>
+          </div>
+
+          <div id="xrayStageShell" class="xray-shell hidden">
+            <div class="xray-toolbar">
+              <span id="xrayPixelSummary" class="mono" style="font-size:12px;color:var(--sky)"></span>
+              <span class="xray-legend">Thang nhiệt ELA: <i class="lg-cool"></i> Đồng nhất (Thật) → <i class="lg-hot"></i> Đỏ/Vàng phát sáng (Vùng cắt ghép!)</span>
+            </div>
+
+            <div class="xray-compare-wrap">
+              <div class="xray-canvas-frame">
+                <canvas id="xrayOrigCanvas" class="xray-canvas"></canvas>
+                <div id="xrayHeatClip" class="xray-heat-clip">
+                  <canvas id="xrayHeatCanvas" class="xray-canvas"></canvas>
+                </div>
+                <div id="xrayDivider" class="xray-divider">
+                  <span class="xray-handle">⇄</span>
+                </div>
+                <span class="xray-tag left">ẢNH GỐC</span>
+                <span class="xray-tag right">X-RAY ELA HEATMAP</span>
+              </div>
+              <input id="xraySlider" type="range" min="0" max="100" value="52" class="xray-range" aria-label="Thanh trượt so sánh X-Ray Trước và Sau" />
+            </div>
+          </div>
+
+          <div id="xrayDeepResult" class="citizen-result hidden">
+            <div id="xrayVerdictBanner" class="big-verdict-banner"></div>
+            <div id="xrayBankChecks" class="bank-checks-grid"></div>
+            <div class="detail-box">
+              <h3>Kết luận Giám định Chuyên sâu (12 Ngân hàng VN)</h3>
+              <ul id="xraySignalsList" class="flag-list"></ul>
+            </div>
+          </div>
+        </div>
+
         <div class="dual-col-grid">
           <!-- 3A. RECEIPT PHOTOSHOP FORENSICS -->
           <div class="panel citizen-card">
@@ -860,6 +989,114 @@
           </div>
         </div>
       </div>
+
+      <!-- TAB 6: INTERACTIVE CYBERCRIME & MULE RING GRAPH EXPLORER -->
+      <div id="tabGraph" class="citizen-panel">
+        <div class="panel citizen-card">
+          <div class="panel-head">
+            <div>
+              <span class="panel-kicker">GET :4002/api/v1/scam/graph/campaigns · POST :4002/api/v1/scam/graph/investigate</span>
+              <h2>🕸️ Đồ thị Mạng lưới Tội phạm Mạng &amp; Cụm Rửa tiền Mule Ring (1-Hop → 3-Hop)</h2>
+            </div>
+            <div class="inline-controls">
+              <span id="graphHopBadge" class="engine-badge fallback">⚡ Lan truyền: 3-Hop</span>
+              <div id="graphEngineBadge" class="engine-badge idle">Đang tải cụm</div>
+            </div>
+          </div>
+
+          <div id="graphCampaignBar" class="graph-campaign-bar"></div>
+
+          <div id="graphQuarantineBanner" class="audit-banner ok hidden"></div>
+
+          <div class="graph-layout">
+            <div class="graph-canvas-card">
+              <div class="graph-canvas-head">
+                <span id="graphSummaryText" class="demo-hint">Chọn một chiến dịch để xem lan truyền rủi ro theo từng hop...</span>
+                <button id="btnReplayHops" type="button" class="btn-outline-sm">▶ Chạy lại sóng 1→3 Hop</button>
+              </div>
+              <svg id="muleGraphSvg" class="mule-graph-svg" aria-label="Đồ thị mạng lưới Mule Ring"></svg>
+            </div>
+
+            <aside class="graph-inspector">
+              <div class="sub-title">Hồ sơ Thực thể Đang chọn</div>
+              <h3 id="gnLabel" class="mono" style="margin:4px 0 6px;color:var(--sky)">—</h3>
+              <div class="inspector-kv"><span>Loại / Tầng Hop</span><strong id="gnType">—</strong></div>
+              <div class="inspector-kv"><span>Điểm Rủi ro</span><strong id="gnRisk" style="color:#fca5a5">—</strong></div>
+              <div class="inspector-kv"><span>Tổ chức / Hạ tầng</span><strong id="gnProvider">—</strong></div>
+              <div class="inspector-kv"><span>Lượt tố giác</span><strong id="gnReports">0</strong></div>
+              <div class="inspector-kv"><span>Dòng tiền liên đới</span><strong id="gnVolume">—</strong></div>
+              <p id="gnNotes" class="explanation-text" style="margin-top:10px;font-size:13px"></p>
+              <div class="sub-title" style="margin-top:12px">Tóm tắt Chiến dịch</div>
+              <p id="gnCampaignDesc" style="margin:0 0 14px;font-size:12.5px;color:var(--text-1)"></p>
+              <button id="btnQuarantineCluster" type="button" class="btn-redteam" style="width:100%">
+                🛑 Cô lập toàn bộ cụm Mule
+              </button>
+            </aside>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 7: REAL-TIME VOICE SCAM RADAR -->
+      <div id="tabVoice" class="citizen-panel">
+        <div class="panel citizen-card">
+          <div class="panel-head">
+            <div>
+              <span class="panel-kicker">WEB SPEECH API (vi-VN) · HTML5 AUDIO WAVEFORM · 4-STAGE COERCION RADAR</span>
+              <h2>🎙️ Radar Nghe lén &amp; Bẻ gãy Cuộc gọi Lừa đảo Thời gian thực</h2>
+            </div>
+            <div id="voiceStatusBadge" class="engine-badge idle">Sẵn sàng nghe quét</div>
+          </div>
+
+          <div class="action-row" style="margin-bottom:14px">
+            <button id="btnVoiceSimPolice" type="button" class="btn-redteam">
+              📞 Giả lập Cuộc Gọi Giả Công An (Auto-Stream từng câu)
+            </button>
+            <button id="btnVoiceStartMic" type="button" class="btn-citizen" style="padding:11px 18px;font-size:14px">
+              🎙️ Bật Micro Nghe Trực Tiếp (vi-VN)
+            </button>
+            <button id="btnVoiceStop" type="button" class="btn-ghost">⏹ Dừng</button>
+          </div>
+
+          <!-- FLASHING EMERGENCY SCREEN -->
+          <div id="voiceEmergencyAlert" class="voice-emergency hidden">
+            <div class="voice-emergency-title">🚨 CÚP MÁY NGAY LẬP TỨC! ĐÂY LÀ CUỘC GỌI LỪA ĐẢO!</div>
+            <p style="margin:6px 0 10px;font-size:15px">Công an KHÔNG làm việc qua điện thoại &amp; KHÔNG yêu cầu chuyển tiền/cài .APK! Nếu nghi giả người thân, hỏi ngay 3 câu phá Deepfake:</p>
+            <div class="voice-df-pills">
+              <span>1️⃣ Vẫy tay ngang mặt kiểm tra vỡ khung hình</span>
+              <span>2️⃣ Quay nghiêng 90° &amp; đọc câu ngẫu nhiên</span>
+              <span>3️⃣ Tắt Video, gọi lại bằng SIM thường + hỏi bí mật gia đình</span>
+            </div>
+          </div>
+
+          <div class="voice-radar-grid">
+            <div>
+              <div class="sub-title">Sóng Âm Thanh Thời Gian Thực (Audio Waveform Visualizer)</div>
+              <canvas id="voiceWaveformCanvas" width="640" height="120" class="waveform-canvas"></canvas>
+
+              <div class="voice-risk-row">
+                <span>Mức độ Thao túng Tâm lý &amp; Lừa đảo:</span>
+                <strong id="voiceRiskValue" class="mono">0/100</strong>
+              </div>
+              <div class="risk-progress-track">
+                <div id="voiceRiskBar" class="risk-progress-fill safe" style="width:0%"></div>
+              </div>
+
+              <div class="sub-title" style="margin-top:14px">Thước đo Leo thang Thao túng Tâm lý (4 Giai đoạn)</div>
+              <div class="stage-grid">
+                <div id="vrStage1" class="stage-card"><strong>Giai đoạn 1</strong><span>Cô lập &amp; Giữ bí mật</span></div>
+                <div id="vrStage2" class="stage-card"><strong>Giai đoạn 2</strong><span>Đe dọa Lệnh bắt</span></div>
+                <div id="vrStage3" class="stage-card"><strong>Giai đoạn 3</strong><span>Hối thúc Thời gian</span></div>
+                <div id="vrStage4" class="stage-card"><strong>Giai đoạn 4</strong><span>Ép Chuyển tiền / .APK</span></div>
+              </div>
+            </div>
+
+            <div class="detail-box">
+              <h3>Bản ghi Lời thoại Thời gian thực (Live Transcript)</h3>
+              <div id="voiceTranscriptLog" class="voice-transcript-log"></div>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -916,5 +1153,9 @@
   </aside>
 
   <script src="/app.js"></script>
+  <script src="/ela-xray.js"></script>
+  <script src="/graph-visualizer.js"></script>
+  <script src="/voice-radar.js"></script>
+  <script src="/redteam-arena.js"></script>
 </body>
 </html>
