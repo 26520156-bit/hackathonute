@@ -91,7 +91,12 @@ function readHeader(headers: Record<string, string | string[] | undefined>, name
 const pollingStarted = startTelegramPollingIfEnabled();
 
 const server = createServer(async (req, res) => {
-  const url = new URL(req.url ?? "/", `http://localhost:${PORT}`);
+  const rawUrl = new URL(req.url ?? "/", `http://localhost:${PORT}`);
+  // Alias singular `/webhook/*` (used by unified Vercel gateway) to `/webhooks/*`
+  if (rawUrl.pathname.startsWith("/webhook/")) {
+    rawUrl.pathname = "/webhooks/" + rawUrl.pathname.slice("/webhook/".length);
+  }
+  const url = rawUrl;
   const origin = req.headers.origin ?? null;
   const requestId = createRequestId();
 

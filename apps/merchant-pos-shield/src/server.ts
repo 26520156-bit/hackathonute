@@ -143,7 +143,9 @@ const server = createServer(async (req, res) => {
 
     // 2. Embeddable Shadow DOM Widget & Live Demo Page
     if (req.method === "GET" && url.pathname === "/widget/vietshield-widget.js") {
-      const hostBase = `http://${req.headers.host || `localhost:${PORT}`}`;
+      const fwdProto = (readHeader(req.headers, "x-forwarded-proto") || "").split(",")[0]?.trim().toLowerCase();
+      const proto = fwdProto === "https" ? "https" : "http";
+      const hostBase = `${proto}://${req.headers.host || `localhost:${PORT}`}`;
       res.writeHead(200, {
         "content-type": "application/javascript; charset=utf-8",
         "access-control-allow-origin": "*",

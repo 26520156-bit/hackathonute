@@ -282,11 +282,19 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/api/sandbox/bank/transfer") {
       const raw = await readLimitedBody(req, MAX_JSON_BYTES);
       const body = parseJsonObjectBody<Record<string, unknown>>(raw);
+      const amountVnd = body.amountVnd === undefined ? 9_500_000 : Number(body.amountVnd);
+      if (!Number.isFinite(amountVnd) || amountVnd <= 0 || amountVnd > 50_000_000_000) {
+        throw new HttpSecurityError(400, "INVALID_TRANSFER_AMOUNT", "Số tiền chuyển khoản phải là số dương hợp lệ (> 0 VNĐ).");
+      }
+      const secondSplit = body.secondSplitAmountVnd === undefined ? 0 : Number(body.secondSplitAmountVnd);
+      if (!Number.isFinite(secondSplit) || secondSplit < 0 || secondSplit > 50_000_000_000) {
+        throw new HttpSecurityError(400, "INVALID_SPLIT_AMOUNT", "Số tiền lệnh tách không hợp lệ.");
+      }
       const result = await evaluateBankTransfer({
         recipientAccount: String(body.recipientAccount ?? "990000000101"),
         recipientBank: String(body.recipientBank ?? "Techcombank"),
-        amountVnd: Number(body.amountVnd ?? 9_500_000),
-        secondSplitAmountVnd: typeof body.secondSplitAmountVnd === "number" ? body.secondSplitAmountVnd : 0,
+        amountVnd,
+        secondSplitAmountVnd: secondSplit,
         activeCall: Boolean(body.activeCall),
         gpsMode: body.gpsMode === "HCM_TO_HN_10MIN" ? "HCM_TO_HN_10MIN" : "HCM_NORMAL",
         interKeyIntervalsMs: Array.isArray(body.interKeyIntervalsMs) ? body.interKeyIntervalsMs.map(Number) : [],

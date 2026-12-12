@@ -70,12 +70,25 @@ export async function checkBackendHealth(): Promise<{
   return { m2, m3 };
 }
 
+function stripDiacriticsLower(raw: string): string {
+  return normalizeForRules(raw)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .toLowerCase();
+}
+
 function decodeTeencodeLocal(raw: string): string {
   // Preserve pure https:// URLs without breaking domain dots
   if (/^https?:\/\/[^\s]+$/i.test(raw.trim())) return raw.trim();
   let s = normalizeForRules(raw);
+  // Collapse dot/underscore/asterisk obfuscated letters like "c.o.n.g a.n", "c.0.n.g 4.n", "o.t.p"
   s = s.replace(/([a-zA-Z0-9])([._\-*|/]+)(?=[a-zA-Z0-9])/g, "$1");
-  s = s.replace(/0/g, "o").replace(/4/g, "a").replace(/3/g, "e").replace(/1/g, "i");
+  // Only map leet digits inside letter-mixed tokens (preserve real money amounts like 100tr, 500k!)
+  s = s.replace(/\b[a-zA-Z0-9]*[a-zA-Z][a-zA-Z0-9]*\b/g, (tok) => {
+    if (/^\d+(?:k|tr|trieu|ty|m|d|vnd)$/i.test(tok)) return tok;
+    return tok.replace(/0/g, "o").replace(/4/g, "a").replace(/3/g, "e").replace(/1/g, "i");
+  });
   s = s.replace(/\b(?:[a-zA-Z]\s+){2,}[a-zA-Z]\b/g, (seq) => seq.replace(/\s+/g, ""));
   s = s
     .replace(/\bck\b/gi, "chuyển khoản")
@@ -175,21 +188,53 @@ export async function analyzeMessageForBot(
       const flags = Array.from(new Set([...base.redFlags, ...decodedBase.redFlags]));
       let category = base.category !== "NONE" ? base.category : decodedBase.category;
 
-      // Boost multi-signal direct scam phrases inside a single sentence
+      // Boost multi-signal direct scam phrases inside a single sentence (accented, unaccented & teencode)
       const norm = normalizeForRules(text);
-      if (/(viện kiểm sát|công an|tòa án)/i.test(norm) && /(bắt tạm giam|lệnh bắt|rửa tiền|tài khoản tạm giữ)/i.test(norm)) {
-        score = Math.max(score, 85);
-      }
-      if (/(đọc mã otp|cung cấp otp|mã cvv)/i.test(norm) && /(hủy phí|khóa thẻ|ngân hàng|xác thực)/i.test(norm)) {
-        score = Math.max(score, 80);
-      }
-      if (/(cộng tác viên|chốt đơn|làm nhiệm vụ)/i.test(norm) && /(nạp tiền|hoa hồng|shopee|tiktok)/i.test(norm)) {
-        score = Math.max(score, 78);
-      }
-      if (/(vneid|apk)/i.test(decoded) && /(công an|định danh|rửa tiền|chuyển)/i.test(decoded)) {
-        score = Math.max(score, 92);
-        if (category === "NONE") category = "FAKE_VNEID_MALWARE_APK";
-        if (flags.length === 0) flags.push("Giải mã Teencode phát hiện kịch bản giả Công an dụ cài VNeID.apk!");
+      const asciiNorm = stripDiacriticsLower(text);
+      const asciiDecoded = stripDiacriticsLower(decoded);
+      const isBenignEveryday =
+        /\b(chuyen cho ngoi|doi cho ngoi|chuyen nha|chuyen phong)\b/i.test(asciiNorm) &&
+        !/(otp|cvv|apk|http|cong an|vien kiem sat|lenh bat|tr|trieu)/i.test(asciiDecoded);
+
+      if (!isBenignEveryday) {
+        if (/(viện kiểm sát|công an|tòa án)/i.test(norm) && /(bắt tạm giam|lệnh bắt|rửa tiền|tài khoản tạm giữ)/i.test(norm)) {
+          score = Math.max(score, 85);
+        }
+        if (/(đọc mã otp|cung cấp otp|mã cvv)/i.test(norm) && /(hủy phí|khóa thẻ|ngân hàng|xác thực)/i.test(norm)) {
+          score = Math.max(score, 80);
+        }
+        // Short/colloquial OTP harvesting (both accented & unaccented: "đưa em mã otp", "dua em ma otp", "gui ma otp")
+        if (/\b(dua|doc|gui|nhap|cung cap|chup|cho)\s+(?:em|anh|chi|minh|a|e|toi|nhanh|gap|giup)?\s*(?:lai\s*)?(?:ma\s*)?(?:otp|smart\s*otp|ma\s*xac\s*thuc|cvv)\b/i.test(asciiDecoded)) {
+          score = Math.max(score, 86);
+          if (category === "NONE") category = "BANK_OTP_THEFT";
+          flags.push("Phát hiện yêu cầu cung cấp mã OTP / mã xác thực giao dịch — tuyệt đối KHÔNG chia sẻ mã OTP cho bất kỳ ai.");
+        }
+        // High-value urgent money solicitation from ambiguous/impersonated actor ("chuyển cho a 100tr", "ck gap 50tr")
+        // Carefully excludes benign small family transfers like "con chuyển mẹ 500k"
+        const highTransferMatch = asciiDecoded.match(
+          /\b(?:chuyen|ck|gui|vay|muon)\s+(?:tien\s+)?(?:cho\s+)?(?:a|anh|e|em|c|chi|toi|minh|tai khoan|stk)\b[^.\n]{0,36}?\b(\d{2,4})\s*(?:tr|trieu|cu|m)\b/i,
+        );
+        if (highTransferMatch && Number(highTransferMatch[1]) >= 10) {
+          score = Math.max(score, 74);
+          if (category === "NONE") category = "MULE_SMURFING";
+          flags.push(`Phát hiện yêu cầu chuyển khoản số tiền lớn (${highTransferMatch[1]} triệu) qua tin nhắn — hãy gọi điện thoại SIM thường xác minh trực tiếp.`);
+        }
+        // Obfuscated teencode police impersonation ("c.o.n.g a.n", "c.0.n.g 4.n")
+        const hadObfuscatedPolice =
+          /(?:c[._\-*|/\s]+(?:o|0)[._\-*|/\s]+n[._\-*|/\s]+g[\s._\-*|/]+(?:a|4)[._\-*|/\s]+n)/i.test(text);
+        if (hadObfuscatedPolice) {
+          score = Math.max(score, 78);
+          if (category === "NONE") category = "POLICE_GOV_IMPERSONATION";
+          flags.push("Phát hiện từ khóa mạo danh 'Công an' bị cố tình tách ký tự / mã hóa teencode nhằm né bộ lọc chống lừa đảo.");
+        }
+        if (/(cộng tác viên|chốt đơn|làm nhiệm vụ)/i.test(norm) && /(nạp tiền|hoa hồng|shopee|tiktok)/i.test(norm)) {
+          score = Math.max(score, 78);
+        }
+        if (/(vneid|apk)/i.test(decoded) && /(công an|định danh|rửa tiền|chuyển)/i.test(decoded)) {
+          score = Math.max(score, 92);
+          if (category === "NONE") category = "FAKE_VNEID_MALWARE_APK";
+          if (flags.length === 0) flags.push("Giải mã Teencode phát hiện kịch bản giả Công an dụ cài VNeID.apk!");
+        }
       }
 
       const finalScore = Math.min(100, score);

@@ -496,12 +496,23 @@
     document.querySelectorAll(".tab-btn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
     document.querySelectorAll("[data-sub]").forEach((b) => b.addEventListener("click", () => switchSubTab(b.dataset.sub)));
 
-    $("btnToggleTheme").addEventListener("click", () => {
-      const dark = document.body.dataset.theme === "dark";
-      document.body.dataset.theme = dark ? "light" : "dark";
-      $("btnToggleTheme").textContent = dark ? "Chế độ tối dịu" : "Chế độ sáng ấm";
+    const applyTheme = (theme) => {
+      const next = theme === "dark" ? "dark" : "light";
+      document.body.dataset.theme = next;
+      $("btnToggleTheme").textContent = next === "dark" ? "Chế độ sáng ấm" : "Chế độ tối dịu";
       if (typeof window.__activateEsaWorldCoverMap === "function") {
         window.__activateEsaWorldCoverMap();
+      }
+    };
+
+    $("btnToggleTheme").addEventListener("click", () => {
+      applyTheme(document.body.dataset.theme === "dark" ? "light" : "dark");
+    });
+
+    window.addEventListener("message", (event) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data && event.data.type === "trustshield-theme") {
+        applyTheme(event.data.theme);
       }
     });
 

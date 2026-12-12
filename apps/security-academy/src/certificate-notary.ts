@@ -115,7 +115,15 @@ export class CertificateNotary {
     message: string;
     certificate?: IssuedCertificateRecord;
   } {
-    const score = Math.round(Number(params.scorePercent || 0));
+    const rawScore = Number(params.scorePercent);
+    if (!Number.isFinite(rawScore) || rawScore < 0 || rawScore > 100) {
+      return {
+        ok: false,
+        statusCode: 400,
+        message: "Điểm số (scorePercent) phải nằm trong khoảng hợp lệ từ 0 đến 100%.",
+      };
+    }
+    const score = Math.round(rawScore);
     if (score < 80) {
       return {
         ok: false,
@@ -126,15 +134,17 @@ export class CertificateNotary {
 
     const meta = TRACK_METADATA[params.track];
     const certId = `CERT-VN-2026-${randomBytes(3).toString("hex").toUpperCase()}`;
+    const safeLearner = String(params.learnerName ?? "").trim().slice(0, 80) || "Học viên TrustShield";
+    const safeDept = String(params.department ?? "").trim().slice(0, 60) || "Cộng đồng";
     const payload: CertificatePayload = {
       certId,
-      learnerName: (params.learnerName || "Học viên TrustShield").trim().slice(0, 80),
-      department: (params.department || "Cộng đồng").trim().slice(0, 60),
+      learnerName: safeLearner,
+      department: safeDept,
       track: params.track,
       trackTitle: meta.title,
       standardRef: meta.standard,
       scorePercent: Math.min(100, score),
-      completedScenarios: Math.max(1, Math.round(Number(params.completedScenarios || 1))),
+      completedScenarios: Math.max(1, Math.min(60, Math.round(Number(params.completedScenarios || 1)))),
       issuedAt: new Date().toISOString(),
       issuer: "TrustShield Academy Vietnam · Hackathon 2026",
     };
@@ -185,7 +195,22 @@ export class CertificateNotary {
       };
     }
 
-    const payloadToCheck = overrides?.payloadOverride ?? rec.payload;
+    const hasValidOverrideObj =
+      overrides?.payloadOverride !== undefined &&
+      overrides.payloadOverride !== null &&
+      typeof overrides.payloadOverride === "object" &&
+      !Array.isArray(overrides.payloadOverride);
+    const payloadToCheck = hasValidOverrideObj ? overrides!.payloadOverride! : rec.payload;
+    if (overrides?.payloadOverride !== undefined && !hasValidOverrideObj) {
+      return {
+        found: true,
+        valid: false,
+        reason: "Payload kiểm định không hợp lệ (không phải đối tượng JSON chứng chỉ).",
+        certificate: rec,
+        publicKeyPem: this.publicPem,
+        publicKeyFingerprintSha256: this.publicKeyFingerprintSha256,
+      };
+    }
     const sigToCheck = overrides?.signatureOverride ?? rec.signatureBase64Url;
     const canonical = canonicalJson(payloadToCheck);
     const computedHash = sha256HexSync(canonical);

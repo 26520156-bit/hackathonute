@@ -283,28 +283,39 @@
     btnRefresh.addEventListener("click", () => fetchState());
   }
 
+  const applyMcpTheme = (theme) => {
+    const isDark = theme === "dark";
+    if (isDark) {
+      document.documentElement.setAttribute("data-theme", "dark");
+      if (btnToggleTheme) btnToggleTheme.textContent = "Giao diện sáng";
+      try { localStorage.setItem("mcp_ui_theme", "dark"); } catch {}
+    } else {
+      document.documentElement.removeAttribute("data-theme");
+      if (btnToggleTheme) btnToggleTheme.textContent = "Giao diện tối";
+      try { localStorage.setItem("mcp_ui_theme", "light"); } catch {}
+    }
+  };
+
   if (btnToggleTheme) {
     try {
       if (localStorage.getItem("mcp_ui_theme") === "dark") {
-        document.documentElement.setAttribute("data-theme", "dark");
-        btnToggleTheme.textContent = "Giao diện sáng";
+        applyMcpTheme("dark");
       }
     } catch {
       // ignore storage restrictions
     }
     btnToggleTheme.addEventListener("click", () => {
       const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-      if (isDark) {
-        document.documentElement.removeAttribute("data-theme");
-        btnToggleTheme.textContent = "Giao diện tối";
-        try { localStorage.setItem("mcp_ui_theme", "light"); } catch {}
-      } else {
-        document.documentElement.setAttribute("data-theme", "dark");
-        btnToggleTheme.textContent = "Giao diện sáng";
-        try { localStorage.setItem("mcp_ui_theme", "dark"); } catch {}
-      }
+      applyMcpTheme(isDark ? "light" : "dark");
     });
   }
+
+  window.addEventListener("message", (event) => {
+    if (event.origin !== window.location.origin) return;
+    if (event.data && event.data.type === "trustshield-theme") {
+      applyMcpTheme(event.data.theme);
+    }
+  });
 
   // Lucian UX/UI #001 cursor-tracking highlight cho nút trên :4006
   if (!window.matchMedia || !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {

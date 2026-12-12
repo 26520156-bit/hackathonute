@@ -31,8 +31,17 @@
     }
   }
 
+  const BOT_MOUNT_PREFIX = window.location.pathname.startsWith("/bot") ? "/bot" : "";
+  function resolveBotUrl(path) {
+    if (!BOT_MOUNT_PREFIX) return path;
+    if (path.startsWith("/webhooks/") || path === "/metrics" || path === "/health") {
+      return `${BOT_MOUNT_PREFIX}${path}`;
+    }
+    return path;
+  }
+
   async function postJson(url, body) {
-    const res = await fetch(url, {
+    const res = await fetch(resolveBotUrl(url), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
@@ -278,7 +287,7 @@
   }
 
   async function fetchPrometheusMetrics() {
-    const res = await fetch("/metrics");
+    const res = await fetch(resolveBotUrl("/metrics"));
     const txt = await res.text();
     if ($("metricsPreviewBox")) $("metricsPreviewBox").textContent = txt;
   }
@@ -408,10 +417,21 @@
       b.addEventListener("click", () => switchTab(b.dataset.tab));
     });
 
+    const applyTheme = (theme) => {
+      const next = theme === "dark" ? "dark" : "light";
+      document.body.dataset.theme = next;
+      $("btnToggleTheme").textContent = next === "dark" ? "☀️ Chế độ sáng ấm" : "🌙 Chế độ tối dịu";
+    };
+
     $("btnToggleTheme").addEventListener("click", () => {
-      const dark = document.body.dataset.theme === "dark";
-      document.body.dataset.theme = dark ? "light" : "dark";
-      $("btnToggleTheme").textContent = dark ? "🌙 Chế độ tối dịu" : "☀️ Chế độ sáng ấm";
+      applyTheme(document.body.dataset.theme === "dark" ? "light" : "dark");
+    });
+
+    window.addEventListener("message", (event) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data && event.data.type === "trustshield-theme") {
+        applyTheme(event.data.theme);
+      }
     });
 
     $("btnToggleTts").addEventListener("click", () => {
