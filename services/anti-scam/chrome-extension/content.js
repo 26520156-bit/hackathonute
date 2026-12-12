@@ -219,16 +219,47 @@
     document.body.appendChild(card);
   }
 
-  // 1. Tự động kiểm tra URL trang hiện tại (hoặc meta ai-shield-demo-url trên trang test-phishing-page.html)
+  // 1. Tự động kiểm tra URL trang hiện tại + quét mã nguồn DOM Phishing Kit (v2.1)
   const demoUrlMeta = document.querySelector('meta[name="ai-shield-demo-url"]');
   const urlToCheck = demoUrlMeta?.getAttribute("content") || window.location.href;
+
+  function checkDomForPhishingKit() {
+    const hasPasswordOrOtp = Boolean(
+      document.querySelector('input[type="password"], input[name*="otp" i], input[placeholder*="OTP" i], script[data-demo-phishing-kit]'),
+    );
+    const htmlSnapshot = document.documentElement?.outerHTML?.slice(0, 120000) || "";
+    const hasTelegramHint = /api\.telegram\.org\/bot|discord(?:app)?\.com\/api\/webhooks|eval\s*\(\s*atob/i.test(htmlSnapshot);
+    if (!hasPasswordOrOtp && !hasTelegramHint) return;
+
+    chrome.runtime.sendMessage(
+      { type: "ANALYZE_HTML_DOM", url: urlToCheck, htmlSnapshot },
+      (domResp) => {
+        if (chrome.runtime.lastError || !domResp?.ok || !domResp.data) return;
+        const d = domResp.data;
+        if (d.riskScore >= 60 || d.indicators?.telegramExfilDetected) {
+          const existingBanner = document.getElementById(BANNER_ID);
+          if (existingBanner) existingBanner.remove();
+          renderPhishingBanner({
+            riskScore: d.riskScore,
+            impersonatedBrand: d.impersonatedBrand || (d.indicators?.telegramExfilDetected ? "PHISHING KIT (TELEGRAM BOT EXFIL)" : null),
+            flags: d.redFlags || [],
+          });
+        }
+      },
+    );
+  }
+
   if (/^https?:\/\//i.test(urlToCheck)) {
     chrome.runtime.sendMessage({ type: "ANALYZE_URL", url: urlToCheck }, (resp) => {
-      if (chrome.runtime.lastError || !resp?.ok || !resp.data) return;
-      if (resp.data.riskScore >= 60 || resp.data.verdict === "DANGEROUS_PHISHING") {
-        renderPhishingBanner(resp.data);
+      if (!chrome.runtime.lastError && resp?.ok && resp.data) {
+        if (resp.data.riskScore >= 60 || resp.data.verdict === "DANGEROUS_PHISHING") {
+          renderPhishingBanner(resp.data);
+        }
       }
+      checkDomForPhishingKit();
     });
+  } else {
+    checkDomForPhishingKit();
   }
 
   // 2. Nhận kết quả quét chuột phải từ Background Service Worker

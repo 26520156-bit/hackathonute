@@ -248,6 +248,51 @@ async function inspectPiiWithDefense(prompt) {
   }
 }
 
+function offlineInspectHtmlDom(url, htmlSnapshot) {
+  const html = htmlSnapshot || "";
+  const flags = [];
+  let score = 0;
+  let telegramExfilDetected = false;
+  if (/api\.telegram\.org\/bot[^/\s"']+\/(?:sendMessage|sendDocument|sendPhoto)/i.test(html)) {
+    telegramExfilDetected = true;
+    score = 96;
+    flags.push("BÁO ĐỘNG ĐỎ PHISHING KIT: Mã JS tuồn mật khẩu/OTP trực tiếp về Telegram Bot của hacker (Offline Fallback)!");
+  }
+  if (/eval\s*\(\s*atob\s*\(/i.test(html)) {
+    score = Math.max(score, 65);
+    flags.push("Phát hiện JavaScript làm rối eval(atob(...)).");
+  }
+  const verdict = score >= 60 ? "BLOCK" : score >= 28 ? "WARN" : "ALLOW";
+  return {
+    verdict,
+    riskScore: score,
+    riskLevel: score >= 85 ? "CRITICAL" : score >= 60 ? "HIGH" : "LOW",
+    kitType: telegramExfilDetected ? "TELEGRAM_EXFIL_PHISHING_KIT" : "CLEAN",
+    indicators: { telegramExfilDetected },
+    redFlags: flags,
+    offlineFallback: true,
+  };
+}
+
+async function analyzeHtmlDomWithEngine(url, htmlSnapshot) {
+  try {
+    const res = await fetch(`${ANTI_SCAM_BASE}/api/v1/scam/analyze-html-dom`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      signal: AbortSignal.timeout(2500),
+      body: JSON.stringify({ url, htmlSnapshot: (htmlSnapshot || "").slice(0, 120000) }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    if (json && json.success && json.data) {
+      return { ...json.data, offlineFallback: false };
+    }
+    throw new Error("Invalid html-dom response");
+  } catch {
+    return offlineInspectHtmlDom(url, htmlSnapshot);
+  }
+}
+
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== CONTEXT_MENU_ID || !info.selectionText || !tab?.id) return;
   const result = await analyzeMessageWithEngine(info.selectionText, "WEB");
@@ -271,6 +316,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
   if (msg.type === "INSPECT_PII") {
     inspectPiiWithDefense(msg.prompt).then((data) => sendResponse({ ok: true, data }));
+    return true;
+  }
+  if (msg.type === "ANALYZE_HTML_DOM") {
+    analyzeHtmlDomWithEngine(msg.url, msg.htmlSnapshot).then((data) => sendResponse({ ok: true, data }));
     return true;
   }
   return false;
