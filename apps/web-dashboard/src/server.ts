@@ -125,8 +125,42 @@ const MIME_TYPES: Record<string, string> = {
   ".mp4": "video/mp4",
 };
 
-const STATIC_PAGE_CSP =
-  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; media-src 'self' https://d8j0ntlcm91z4.cloudfront.net; frame-src 'self'; connect-src 'self' http://localhost:3000 http://127.0.0.1:3000 http://localhost:4001 http://127.0.0.1:4001 http://localhost:4002 http://127.0.0.1:4002 http://localhost:4004 http://localhost:4006; frame-ancestors 'none'; base-uri 'self'; object-src 'none'";
+function getTrustPayConfig(): {
+  trustpayUrl: string;
+  trustpayEmbedUrl: string;
+  trustpayOrigin: string | null;
+  configured: boolean;
+} {
+  const raw = (process.env.TRUSTPAY_URL ?? "").trim();
+  const candidate = (raw || "http://localhost:3001").replace(/\/+$/, "");
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      const clean = `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, "");
+      return {
+        trustpayUrl: clean,
+        trustpayEmbedUrl: `${clean}/?embed=1`,
+        trustpayOrigin: parsed.origin,
+        configured: Boolean(raw),
+      };
+    }
+  } catch {
+    // Fallback an toàn về cổng local nếu biến môi trường sai cú pháp
+  }
+  return {
+    trustpayUrl: "http://localhost:3001",
+    trustpayEmbedUrl: "http://localhost:3001/?embed=1",
+    trustpayOrigin: "http://localhost:3001",
+    configured: false,
+  };
+}
+
+function buildStaticPageCsp(): string {
+  const { trustpayOrigin } = getTrustPayConfig();
+  const frameSources = new Set(["'self'", "http://localhost:3001", "http://127.0.0.1:3001"]);
+  if (trustpayOrigin) frameSources.add(trustpayOrigin);
+  return `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; media-src 'self' https://d8j0ntlcm91z4.cloudfront.net; frame-src ${Array.from(frameSources).join(" ")}; connect-src 'self' http://localhost:3000 http://127.0.0.1:3000 http://localhost:4001 http://127.0.0.1:4001 http://localhost:4002 http://127.0.0.1:4002 http://localhost:4004 http://localhost:4006; frame-ancestors 'none'; base-uri 'self'; object-src 'none'`;
+}
 
 async function readJsonBody<T extends object>(
   req: IncomingMessage,
@@ -185,7 +219,7 @@ async function serveStaticFile(res: ServerResponse, pathname: string): Promise<b
     res.writeHead(200, {
       "content-type": MIME_TYPES[ext] ?? "application/octet-stream",
       ...OWASP_SECURITY_HEADERS,
-      "Content-Security-Policy": STATIC_PAGE_CSP,
+      "Content-Security-Policy": buildStaticPageCsp(),
     });
     res.end(content);
     return true;
@@ -247,6 +281,24 @@ const server = createServer(async (req, res) => {
   }
 
   try {
+    // Integrations runtime config (TrustPay AI nguyên bản)
+    if (req.method === "GET" && url.pathname === "/api/config/integrations") {
+      const tp = getTrustPayConfig();
+      sendJson(
+        res,
+        200,
+        {
+          success: true,
+          trustpayUrl: tp.trustpayUrl,
+          trustpayEmbedUrl: tp.trustpayEmbedUrl,
+          trustpayConfigured: tp.configured,
+          trustpayRepoUrl: "https://github.com/bao2904thcsnvt-droid/trustpay-ai",
+        },
+        origin,
+      );
+      return;
+    }
+
     // Health endpoint
     if (req.method === "GET" && url.pathname === "/health") {
       sendJson(
