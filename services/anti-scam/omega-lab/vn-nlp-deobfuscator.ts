@@ -1,7 +1,16 @@
 import type { ActionVerdict, RiskLevel } from "@hackathon/contracts";
-import { clampRiskScore, normalizeForRules, riskLevelFromScore } from "@hackathon/security-core";
+import {
+  clampRiskScore,
+  detectBenignSelfHelpOrCivicContext,
+  detectEducationalWarningContext,
+  detectMoneyExtortionOrUrgentTransfer,
+  detectOtpCredentialTheft,
+  normalizeForRules,
+  normalizeVietnameseScamText,
+  riskLevelFromScore,
+} from "@hackathon/security-core";
 import { analyzePhishingUrl } from "../src/engines/phishing-domain-intel.js";
-import { type OmegaScamLabel, VN_SCAM_CORPUS_200 } from "./vn-scam-corpus.js";
+import { type OmegaScamLabel, VN_SCAM_CORPUS_EXPANDED } from "./vn-scam-corpus.js";
 
 /**
  * MÁY 3 (QUÂN) — OMEGA LAB #2B: BỘ PHÁ MÃ LÁCH LUẬT TIẾNG VIỆT 10 TẦNG & BỘ PHÂN LOẠI NLP 200 MẪU
@@ -126,11 +135,15 @@ export function toVietnamesePhoneticKey(asciiText: string): string {
 }
 
 function decodeLeetToken(tok: string): string {
-  // Chỉ giải mã Leetspeak nếu token chứa ÍT NHẤT 1 chữ cái (không phá số tiền/SĐT thuần số!)
+  // Chỉ giải mã Leetspeak nếu token chứa ÍT NHẤT 1 chữ cái (không phá số tiền/SĐT/dung lượng file!)
   if (!/[a-zA-Z]/.test(tok)) return tok;
-  // Không phá tên miền hay mã như 2026 / 24h / 4g / 5g / 3g / 100k / 5tr / 20%
-  if (/^\d+(?:h|g|k|tr|m|p|s|d|vn|%|usd|usdt)$/i.test(tok)) return tok;
-  if (/^c06$/i.test(tok) || /^a05$/i.test(tok) || /^c02$/i.test(tok) || /^mt5$/i.test(tok)) return tok;
+  if (
+    /^\d+(?:[.,]\d+)?(?:h|g|k|tr|trieu|cu|m|lit|xi|p|s|d|vn|%|usd|usdt|mb|gb|kb|tb|ml|km|cm|mm|kg)$/i.test(tok) ||
+    /^\d+(?:tr|trieu|cu|m|k|ty|ti)\d+$/i.test(tok)
+  ) {
+    return tok;
+  }
+  if (/^(?:c06|a05|c02|mt5|4g|5g|2fa|3ds|nd13|qd2345)$/i.test(tok)) return tok;
   return tok.replace(/[013457@$!]/g, (ch) => LEET_MAP[ch] ?? ch);
 }
 
@@ -357,7 +370,7 @@ function getTrainedModel(): TrainedNlpModel {
   }
 
   const parsedDocs: Array<{ label: OmegaScamLabel; feats: string[] }> = [];
-  for (const sample of VN_SCAM_CORPUS_200) {
+  for (const sample of VN_SCAM_CORPUS_EXPANDED) {
     const deob = deobfuscateVietnamese(sample.text);
     const feats = extractFeatures(deob.asciiFoldedText, deob.phoneticText);
     parsedDocs.push({ label: sample.label, feats });
@@ -489,9 +502,26 @@ const COERCION_CUES_RE =
 const EVERYDAY_BENIGN_CUES_RE =
   /(hoc phi|co giao|tien com|ca phe|tra sua|tien thue nha|tien nuoc|tien dien evn|cong an phuong lam lai|cong an xa|cong an quan|tai chi nhanh|truc tiep tai quay|app store chinh thuc|vneid\.gov\.vn|hop tong ket|hop lop|di lam lai cccd|kham suc khoe|benh vien tai kham|mua sach|tien sua|sinh hoat phi|luong thang|thue thu nhap.*tai chi cuc|mua ve xem phim|grabfood|co\.opmart|thu vien truong|bao hiem y te hoc sinh)/i;
 
+export function getNlpCorpusMetrics(): {
+  totalSamples: number;
+  scamSamples: number;
+  benignSamples: number;
+  vocabSize: number;
+} {
+  const m = getTrainedModel();
+  const benignSamples = m.nbDocCounts.get("BENIGN") ?? 0;
+  return {
+    totalSamples: m.totalDocs,
+    scamSamples: m.totalDocs - benignSamples,
+    benignSamples,
+    vocabSize: m.vocabSize,
+  };
+}
+
 export function classifyVietnameseScamNlp(req: NlpClassifyRequest): NlpClassifyResponse {
   const model = getTrainedModel();
   const deob = deobfuscateVietnamese(req.text ?? "");
+  const vnNorm = normalizeVietnameseScamText(req.text ?? "");
   const feats = extractFeatures(deob.asciiFoldedText, deob.phoneticText);
 
   // 1. Tính vector TF-IDF cho đầu vào
@@ -559,8 +589,27 @@ export function classifyVietnameseScamNlp(req: NlpClassifyRequest): NlpClassifyR
   let ruleTopLabel: OmegaScamLabel = "BENIGN";
   let ruleTopWeight = 0;
 
+  // Lớp Zero-Miss OTP & NHNN Money Transfer Request
+  const otpIntent = detectOtpCredentialTheft(vnNorm.expanded);
+  const moneyIntent = detectMoneyExtortionOrUrgentTransfer(vnNorm.expanded);
+  if (otpIntent.matched) {
+    coercionScore = Math.max(coercionScore, otpIntent.score);
+    ruleTopWeight = Math.max(ruleTopWeight, otpIntent.score);
+    ruleTopLabel = "BANK_OTP_THEFT";
+    for (const f of otpIntent.flags) pushFlag(f);
+  }
+  if (moneyIntent.matched) {
+    coercionScore = Math.max(coercionScore, moneyIntent.score);
+    if (moneyIntent.score > ruleTopWeight) {
+      ruleTopWeight = moneyIntent.score;
+      ruleTopLabel =
+        moneyIntent.tactic === "MONEY_EXTORTION" ? "FAKE_SHIPPER_MULE" : "DEEPFAKE_VIDEO_LOAN";
+    }
+    for (const f of moneyIntent.flags) pushFlag(f);
+  }
+
   for (const rule of STRONG_SCAM_PATTERNS) {
-    if (rule.re.test(deob.asciiFoldedText) || rule.re.test(deob.phoneticText)) {
+    if (rule.re.test(deob.asciiFoldedText) || rule.re.test(deob.phoneticText) || rule.re.test(vnNorm.expanded)) {
       coercionScore = Math.max(coercionScore + 18, rule.weight);
       pushFlag(rule.flag);
       if (rule.weight > ruleTopWeight) {
@@ -583,9 +632,11 @@ export function classifyVietnameseScamNlp(req: NlpClassifyRequest): NlpClassifyR
       ...(deob.asciiFoldedText.match(/\b[a-z0-9-]+\.(?:top|xyz|click|icu|vip|apk)\b/gi) ?? []),
     ]),
   );
+  let hasDangerousUrl = false;
   for (const u of urls) {
     const urlRep = analyzePhishingUrl(u);
     if (urlRep.riskScore >= 55) {
+      hasDangerousUrl = true;
       coercionScore = Math.max(coercionScore, urlRep.riskScore);
       for (const f of urlRep.flags.slice(0, 2)) pushFlag(`[URL] ${f}`);
       if (ruleTopLabel === "BENIGN") {
@@ -627,12 +678,18 @@ export function classifyVietnameseScamNlp(req: NlpClassifyRequest): NlpClassifyR
     mlScore = Math.round(55 + topScamCosine * 50);
   }
 
-  // Benign Context Guard: giao tiếp/giao dịch đời thường không có tín hiệu cưỡng ép/mã độc/URL giả -> hạ về 0% False Positive!
+  // Benign Context Guard: cảnh báo giáo dục / thủ tục hành chính / giao tiếp đời thường không có cưỡng ép/URL độc hại -> 0% False Positive!
+  const isEducationalOrCivic =
+    detectEducationalWarningContext(vnNorm.expanded, hasDangerousUrl) ||
+    detectBenignSelfHelpOrCivicContext(vnNorm.expanded, hasDangerousUrl);
   const looksEverydayBenign =
-    EVERYDAY_BENIGN_CUES_RE.test(deob.asciiFoldedText) && coercionScore === 0 && obfuscationBonus === 0;
+    isEducationalOrCivic ||
+    (EVERYDAY_BENIGN_CUES_RE.test(deob.asciiFoldedText) && coercionScore === 0 && obfuscationBonus === 0);
 
   let rawFinal = Math.max(coercionScore + obfuscationBonus, mlScore + obfuscationBonus);
-  if (looksEverydayBenign) {
+  if (isEducationalOrCivic) {
+    rawFinal = Math.min(rawFinal, 10);
+  } else if (looksEverydayBenign) {
     rawFinal = Math.min(rawFinal, 15);
   } else if (coercionScore === 0 && benignCosine >= topScamCosine && deob.obfuscationScore < 20) {
     rawFinal = Math.min(rawFinal, 20);

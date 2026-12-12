@@ -32,7 +32,7 @@ export function maskEmail(email: string): string {
   return `${email.slice(0, 2)}***${email.slice(idx)}`;
 }
 
-const AMOUNT_UNIT_AFTER = /^\s*(?:đ|₫|vnđ|vnd|dong|đồng|k\b|nghìn|ngàn|triệu|tr\b|củ)/i;
+const AMOUNT_UNIT_AFTER = /^\s*(?:(?:đ|vnđ|vnd|dong|đồng|k|nghìn|ngàn|triệu|tr|củ)(?![A-Za-zÀ-ỹ0-9])|₫)/i;
 const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const API_KEY_RE = /\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,})\b/g;
 

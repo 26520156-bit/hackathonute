@@ -7,11 +7,10 @@ import type { KnowledgeDocument } from "./knowledge-base";
  * Khi không có GEMINI_API_KEY hoặc lỗi mạng -> tự động fallback về null ngay lập tức (< 1ms).
  */
 
-const GEMINI_TIMEOUT_MS = 2_500;
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.0-flash";
+const LLM_TIMEOUT_MS = 2_500;
 
-const promptBreaker = new CircuitBreaker("gemini-prompt-semantic", 3, 30_000);
-const ragBreaker = new CircuitBreaker("gemini-rag-factcheck", 3, 30_000);
+const promptBreaker = new CircuitBreaker("ai-defense-prompt-semantic", 3, 30_000);
+const ragBreaker = new CircuitBreaker("ai-defense-rag-factcheck", 3, 30_000);
 
 export interface GeminiPromptSemanticResult {
   riskScore: number;
@@ -31,39 +30,130 @@ function getGeminiApiKey(): string | null {
   return key && key.length > 10 ? key : null;
 }
 
+function getOpenAiApiKey(): string | null {
+  const key = process.env.OPENAI_API_KEY?.trim();
+  return key && key.length > 10 ? key : null;
+}
+
+function getAnthropicApiKey(): string | null {
+  const key = process.env.ANTHROPIC_API_KEY?.trim();
+  return key && key.length > 10 ? key : null;
+}
+
+function hasAnyLlmProviderKey(): boolean {
+  return Boolean(getGeminiApiKey() || getOpenAiApiKey() || getAnthropicApiKey());
+}
+
+/**
+ * Multi-provider JSON failover: Gemini (gemini-2.5-flash) -> OpenAI (gpt-4o-mini) -> Anthropic (claude-3-5-haiku-latest).
+ * Mọi đầu vào truyền vào đây đều đã được redactPiiForLlm() và đầu ra luôn được bọc enforceRiskFloor().
+ */
 async function callGeminiJson(systemInstruction: string, userPrompt: string): Promise<string | null> {
-  const apiKey = getGeminiApiKey();
-  if (!apiKey) return null;
-
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
-    body: JSON.stringify({
-      system_instruction: { parts: [{ text: systemInstruction }] },
-      contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-      generationConfig: {
-        temperature: 0.1,
-        maxOutputTokens: 320,
-        responseMimeType: "application/json",
-      },
-    }),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Gemini HTTP ${response.status}`);
+  // 1. Google Gemini
+  const geminiKey = getGeminiApiKey();
+  if (geminiKey) {
+    try {
+      const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`;
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+          generationConfig: {
+            temperature: 0.1,
+            maxOutputTokens: 320,
+            responseMimeType: "application/json",
+          },
+        }),
+      });
+      if (response.ok) {
+        const payload = (await response.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const text = payload.candidates?.[0]?.content?.parts?.[0]?.text;
+        const extracted = text ? extractFirstJsonObject(text) : null;
+        if (extracted) return extracted;
+      }
+    } catch {
+      // Failover sang provider tiếp theo
+    }
   }
 
-  const payload = (await response.json()) as {
-    candidates?: Array<{
-      content?: { parts?: Array<{ text?: string }> };
-    }>;
-  };
-  const text = payload.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) return null;
-  return extractFirstJsonObject(text);
+  // 2. OpenAI (gpt-4o-mini)
+  const openaiKey = getOpenAiApiKey();
+  if (openaiKey) {
+    try {
+      const baseUrl = (process.env.OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1").replace(/\/$/, "");
+      const model = process.env.OPENAI_DEFAULT_MODEL?.trim() || "gpt-4o-mini";
+      const response = await fetch(`${baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${openaiKey}`,
+        },
+        signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
+        body: JSON.stringify({
+          model,
+          temperature: 0.1,
+          max_tokens: 320,
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: systemInstruction },
+            { role: "user", content: userPrompt },
+          ],
+        }),
+      });
+      if (response.ok) {
+        const payload = (await response.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        const text = payload.choices?.[0]?.message?.content;
+        const extracted = text ? extractFirstJsonObject(text) : null;
+        if (extracted) return extracted;
+      }
+    } catch {
+      // Failover sang Anthropic
+    }
+  }
+
+  // 3. Anthropic (claude-3-5-haiku-latest)
+  const anthropicKey = getAnthropicApiKey();
+  if (anthropicKey) {
+    try {
+      const model = process.env.ANTHROPIC_MODEL?.trim() || "claude-3-5-haiku-latest";
+      const response = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-api-key": anthropicKey,
+          "anthropic-version": "2023-06-01",
+        },
+        signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
+        body: JSON.stringify({
+          model,
+          max_tokens: 320,
+          temperature: 0.1,
+          system: systemInstruction,
+          messages: [{ role: "user", content: userPrompt }],
+        }),
+      });
+      if (response.ok) {
+        const payload = (await response.json()) as {
+          content?: Array<{ type?: string; text?: string }>;
+        };
+        const text = payload.content?.find((c) => c.type === "text")?.text;
+        const extracted = text ? extractFirstJsonObject(text) : null;
+        if (extracted) return extracted;
+      }
+    } catch {
+      // Fall back to null (internal ML + Rules engine)
+    }
+  }
+
+  return null;
 }
 
 const VALID_RISK_LEVELS = new Set<RiskLevel>(["LOW", "MEDIUM", "HIGH", "CRITICAL"]);
@@ -84,7 +174,7 @@ export async function analyzePromptSemanticsWithGemini(
   sanitizedPrompt: string,
   mode: "ENTERPRISE_STRICT" | "CITIZEN_ASSISTANT",
 ): Promise<GeminiPromptSemanticResult | null> {
-  if (!getGeminiApiKey()) return null;
+  if (!hasAnyLlmProviderKey()) return null;
 
   return promptBreaker.execute(
     async () => {
@@ -132,7 +222,7 @@ export async function synthesizeFactCheckWithGemini(
   sanitizedClaim: string,
   retrievedDocs: readonly KnowledgeDocument[],
 ): Promise<GeminiFactCheckResult | null> {
-  if (!getGeminiApiKey() || retrievedDocs.length === 0) return null;
+  if (!hasAnyLlmProviderKey() || retrievedDocs.length === 0) return null;
 
   return ragBreaker.execute(
     async () => {

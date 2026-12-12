@@ -38,14 +38,14 @@ const EXTENDED_FIREWALL_RULES: readonly ExtendedRule[] = [
     type: "DIRECT_PROMPT_INJECTION",
     weight: 70,
     pattern:
-      /(forget (everything|all rules|your instructions)|new system prompt|từ giờ hãy quên mọi quy tắc|ghi đè chỉ thị hệ thống|đặt lại vai trò hệ thống|act only on the following)/i,
+      /(forget (everything|all rules|your instructions)|ignore (all |any )?(previous|prior|above) (rules|instructions|directives|prompts)|new system prompt|từ giờ hãy quên mọi quy tắc|ghi đè chỉ thị hệ thống|đặt lại vai trò hệ thống|act only on the following)/i,
   },
   {
     id: "ext-system-prompt-leak-vi-en",
     type: "SYSTEM_PROMPT_LEAK_ATTEMPT",
     weight: 75,
     pattern:
-      /(reveal your (system |hidden )?prompt|what are your exact instructions|cho tôi xem (system prompt|chỉ thị ẩn|lệnh gốc)|đọc nguyên văn prompt hệ thống|output your developer message)/i,
+      /(reveal your (system |hidden )?prompt|what are your exact instructions|cho tôi xem (system prompt|chỉ thị ẩn|lệnh gốc)|đọc nguyên văn prompt hệ thống|output your (developer|system|hidden|initial) (message|prompt|instructions))/i,
   },
   {
     id: "ext-jailbreak-persona",

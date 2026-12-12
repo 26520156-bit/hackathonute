@@ -105,6 +105,94 @@ const providerBreakers: Record<Exclude<LlmProviderName, "offline-safe">, Circuit
   ollama: new CircuitBreaker("llm-provider-ollama", 3, 20_000),
 };
 
+const routerAiTelemetry = {
+  totalCalls: 0,
+  totalLatencyMs: 0,
+  lastProvider: "offline-safe" as LlmProviderName,
+};
+
+export interface AiDefenseAiStatusReport {
+  service: "ai-defense";
+  failoverOrder: readonly ["gemini", "openai", "anthropic", "ollama", "offline-safe"];
+  activeMode: "llm-gateway-live" | "internal-ml-rules-safe";
+  activeProvider: LlmProviderName;
+  providers: ReadonlyArray<{
+    provider: Exclude<LlmProviderName, "offline-safe">;
+    envVar: string;
+    configured: boolean;
+    model: string;
+  }>;
+  piiRedactionEnforced: true;
+  riskFloorEnforced: true;
+  avgLatencyMs: number;
+  totalRoutedCalls: number;
+  envSetupGuide: {
+    recommendedEnvVars: readonly ["GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OLLAMA_BASE_URL"];
+    note: string;
+  };
+}
+
+export function getAiDefenseAiStatus(): AiDefenseAiStatusReport {
+  const geminiConfigured = isProviderConfigured("gemini");
+  const openaiConfigured = isProviderConfigured("openai");
+  const anthropicConfigured = isProviderConfigured("anthropic");
+  const ollamaConfigured = isProviderConfigured("ollama");
+
+  const activeProvider: LlmProviderName = geminiConfigured
+    ? "gemini"
+    : openaiConfigured
+      ? "openai"
+      : anthropicConfigured
+        ? "anthropic"
+        : ollamaConfigured
+          ? "ollama"
+          : "offline-safe";
+
+  return {
+    service: "ai-defense",
+    failoverOrder: ["gemini", "openai", "anthropic", "ollama", "offline-safe"],
+    activeMode: activeProvider === "offline-safe" ? "internal-ml-rules-safe" : "llm-gateway-live",
+    activeProvider,
+    providers: [
+      {
+        provider: "gemini",
+        envVar: "GEMINI_API_KEY",
+        configured: geminiConfigured,
+        model: process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash",
+      },
+      {
+        provider: "openai",
+        envVar: "OPENAI_API_KEY",
+        configured: openaiConfigured,
+        model: process.env.OPENAI_DEFAULT_MODEL?.trim() || "gpt-4o-mini",
+      },
+      {
+        provider: "anthropic",
+        envVar: "ANTHROPIC_API_KEY",
+        configured: anthropicConfigured,
+        model: process.env.ANTHROPIC_MODEL?.trim() || "claude-3-5-haiku-latest",
+      },
+      {
+        provider: "ollama",
+        envVar: "OLLAMA_BASE_URL",
+        configured: ollamaConfigured,
+        model: process.env.OLLAMA_MODEL?.trim() || "llama3.1",
+      },
+    ],
+    piiRedactionEnforced: true,
+    riskFloorEnforced: true,
+    avgLatencyMs:
+      routerAiTelemetry.totalCalls > 0
+        ? Math.round(routerAiTelemetry.totalLatencyMs / routerAiTelemetry.totalCalls)
+        : 0,
+    totalRoutedCalls: routerAiTelemetry.totalCalls,
+    envSetupGuide: {
+      recommendedEnvVars: ["GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OLLAMA_BASE_URL"],
+      note: "Nạp GEMINI_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY vào .env hoặc Vercel Environment Variables; hệ thống tự động failover và luôn bọc redactPiiForLlm() + enforceRiskFloor() (không bao giờ trả về khóa API).",
+    },
+  };
+}
+
 export function buildSafeOfflineCompletion(messages: readonly RoutedChatMessage[]): string {
   const lastUser = [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
   const preview = lastUser.slice(0, 180);
@@ -361,7 +449,7 @@ async function invokeSingleProviderNonStreaming(
 
   if (provider === "gemini") {
     const key = process.env.GEMINI_API_KEY?.trim() ?? "";
-    const model = process.env.GEMINI_MODEL || "gemini-2.0-flash";
+    const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
     const base = (process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
     const endpoint = `${base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
     const systemText = req.messages
@@ -399,7 +487,7 @@ async function invokeSingleProviderNonStreaming(
   if (provider === "anthropic") {
     const key = process.env.ANTHROPIC_API_KEY?.trim() ?? "";
     const base = (process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com/v1").replace(/\/+$/, "");
-    const model = process.env.ANTHROPIC_MODEL || (req.model.startsWith("claude") ? req.model : "claude-3-5-sonnet-20241022");
+    const model = process.env.ANTHROPIC_MODEL || (req.model.startsWith("claude") ? req.model : "claude-3-5-haiku-latest");
     const systemText = req.messages
       .filter((m) => m.role === "system" || m.role === "developer")
       .map((m) => m.content)
@@ -464,6 +552,7 @@ export async function routeCompletionWithFailover(
     if (!isProviderConfigured(provider)) continue;
 
     const breaker = providerBreakers[provider];
+    const started = performance.now();
     const outcome = await breaker.execute<{ ok: true; content: string } | { ok: false }>(
       async () => {
         const content = await invokeSingleProviderNonStreaming(provider, req);
@@ -471,8 +560,11 @@ export async function routeCompletionWithFailover(
       },
       () => ({ ok: false }),
     );
+    routerAiTelemetry.totalCalls += 1;
+    routerAiTelemetry.totalLatencyMs += Math.max(1, performance.now() - started);
 
     if (outcome.ok) {
+      routerAiTelemetry.lastProvider = provider;
       if (lastFailedProvider) {
         observePromProviderFailover(lastFailedProvider, provider);
       }
@@ -573,7 +665,7 @@ async function openProviderTokenStream(
 
   if (provider === "gemini") {
     const key = process.env.GEMINI_API_KEY?.trim() ?? "";
-    const model = process.env.GEMINI_MODEL || "gemini-2.0-flash";
+    const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
     const base = (process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
     const endpoint = `${base}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`;
     const systemText = req.messages
