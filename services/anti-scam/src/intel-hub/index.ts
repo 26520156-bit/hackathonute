@@ -1,10 +1,12 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ApiEnvelope } from "@hackathon/contracts";
-import { IntelInputError, lookupIndicator, reportIndicator } from "./community-threat-registry";
+import { IntelInputError, enableRegistryPersistence, lookupIndicator, reportIndicator } from "./community-threat-registry";
+import { createDossierForDashboard, evaluateTransferForDashboard, lookupForDashboard } from "./dashboard-format";
 import { createEvidenceDossier } from "./evidence-dossier";
 import { evaluateTransfer } from "./mule-velocity-shield";
 
 export * from "./community-threat-registry";
+export * from "./dashboard-format";
 export * from "./evidence-dossier";
 export * from "./mule-velocity-shield";
 
@@ -12,11 +14,16 @@ const PREFIX = "/api/v1/scam/intel/";
 const MAX_BODY_CHARS = 256 * 1024;
 
 // Mỗi hàm tự kiểm tra dữ liệu đầu vào, nên body chưa tin cậy được truyền thẳng.
+// Request theo định dạng web-dashboard được nhận ra qua trường riêng của nó và trả về đúng định dạng đó.
 const ROUTES = new Map<string, (body: any) => unknown>([
-  ["lookup", (body) => lookupIndicator(body)],
+  ["lookup", (body) => ("identifier" in body ? lookupForDashboard(body) : lookupIndicator(body))],
   ["report", (body) => reportIndicator(body)],
-  ["evaluate-transfer", (body) => evaluateTransfer(body)],
-  ["evidence-dossier", (body) => createEvidenceDossier(body)],
+  ["evaluate-transfer", (body) => ("transfersVnd" in body ? evaluateTransferForDashboard(body) : evaluateTransfer(body))],
+  [
+    "evidence-dossier",
+    (body) =>
+      "incidentTitle" in body || "incidentSummary" in body ? createDossierForDashboard(body) : createEvidenceDossier(body),
+  ],
 ]);
 
 /** Trả về null khi đường dẫn không thuộc Intel Hub để server xử lý tiếp. */
@@ -55,8 +62,8 @@ export function handleIntelHubRoute(method: string, pathname: string, rawBody: s
 
   try {
     const data = route(body);
-    const sealHash = (data as { seal?: { sealHash: string } }).seal?.sealHash;
-    return { success: true, data, meta: meta(sealHash) };
+    const sealed = data as { seal?: { sealHash: string }; evidenceSha256?: string };
+    return { success: true, data, meta: meta(sealed.seal?.sealHash ?? sealed.evidenceSha256) };
   } catch (err) {
     if (err instanceof IntelInputError) return fail(err.code, err.message);
     // Chỉ ghi tên lỗi: message có thể chứa PII từ request.
@@ -87,6 +94,7 @@ export function handleIntelHubRequest(
   res: ServerResponse,
   ctx: { pathname: string; rawBody: string; secHeaders: Record<string, string> },
 ): boolean {
+  enableRegistryPersistence();
   const envelope = handleIntelHubRoute(req.method ?? "GET", ctx.pathname, ctx.rawBody);
   if (!envelope) return false;
   res.writeHead(intelHubHttpStatus(envelope), { "content-type": "application/json; charset=utf-8", ...ctx.secHeaders });
