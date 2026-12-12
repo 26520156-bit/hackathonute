@@ -1,0 +1,16 @@
+{
+  "generatedAt": "2026-12-12T06:24:45.454965+00:00",
+  "specVersion": "1.5",
+  "sbomPath": "security-qa/sbom.cyclonedx.json",
+  "auditSource": "npm-audit-live",
+  "manifestsScanned": {
+    "packageJson": 7,
+    "packageLock": 1,
+    "requirementsTxt": 0
+  },
+  "totalComponents": 38,
+  "internalComponents": 6,
+  "externalComponents": 32,
+  "vulnerabilitiesCount": 0,
+  "vulnerabilities": []
+}

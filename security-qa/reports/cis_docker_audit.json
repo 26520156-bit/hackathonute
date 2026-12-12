@@ -1,0 +1,364 @@
+{
+  "generatedAt": "2026-12-12T06:24:42.270290+00:00",
+  "owner": "Máy 5 (Kha — Principal AppSec & DevSecOps)",
+  "discovered": {
+    "dockerfiles": [
+      "security-qa/docker/Dockerfile.ai-defense",
+      "security-qa/docker/Dockerfile.anti-scam",
+      "security-qa/docker/Dockerfile.web-dashboard"
+    ],
+    "composeFiles": [
+      "security-qa/docker-compose.yml"
+    ],
+    "dockerignoreFiles": []
+  },
+  "summary": {
+    "total": 34,
+    "passed": 31,
+    "failed": 1,
+    "warnings": 2,
+    "compliancePct": 91.18
+  },
+  "checks": [
+    {
+      "controlId": "CIS-4.1",
+      "standard": "CIS Docker Benchmark 4.1 / NIST SP 800-190 4.4",
+      "target": "security-qa/docker/Dockerfile.ai-defense",
+      "title": "Container runs as non-root USER",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "Non-root user enforced in runtime stage: `USER node`.",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-4.6",
+      "standard": "CIS Docker Benchmark 4.6",
+      "target": "security-qa/docker/Dockerfile.ai-defense",
+      "title": "HEALTHCHECK instruction configured",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "Native HEALTHCHECK instruction found in runtime stage.",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-4.7",
+      "standard": "CIS Docker Benchmark 4.7 / NIST SP 800-190 4.1",
+      "target": "security-qa/docker/Dockerfile.ai-defense",
+      "title": "Pinned minimal base image & multi-stage build",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "FROM stages=2 (multi-stage=True), usesLatest=False, untagged=False.",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-4.9",
+      "standard": "CIS Docker Benchmark 4.9",
+      "target": "security-qa/docker/Dockerfile.ai-defense",
+      "title": "Use COPY instead of ADD and avoid blanket repo copy",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "Uses ADD=False, blanket `COPY .`=False (selective workspace copy enforced=True).",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-4.10",
+      "standard": "CIS Docker Benchmark 4.10 / NIST SP 800-190 4.1.3",
+      "target": "security-qa/docker/Dockerfile.ai-defense",
+      "title": "No secrets or credentials baked into image",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "Zero .env/.git/private-key COPY instructions or hardcoded cloud secrets found.",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-4.1",
+      "standard": "CIS Docker Benchmark 4.1 / NIST SP 800-190 4.4",
+      "target": "security-qa/docker/Dockerfile.anti-scam",
+      "title": "Container runs as non-root USER",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "Non-root user enforced in runtime stage: `USER node`.",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-4.6",
+      "standard": "CIS Docker Benchmark 4.6",
+      "target": "security-qa/docker/Dockerfile.anti-scam",
+      "title": "HEALTHCHECK instruction configured",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "Native HEALTHCHECK instruction found in runtime stage.",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-4.7",
+      "standard": "CIS Docker Benchmark 4.7 / NIST SP 800-190 4.1",
+      "target": "security-qa/docker/Dockerfile.anti-scam",
+      "title": "Pinned minimal base image & multi-stage build",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "FROM stages=2 (multi-stage=True), usesLatest=False, untagged=False.",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-4.9",
+      "standard": "CIS Docker Benchmark 4.9",
+      "target": "security-qa/docker/Dockerfile.anti-scam",
+      "title": "Use COPY instead of ADD and avoid blanket repo copy",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "Uses ADD=False, blanket `COPY .`=False (selective workspace copy enforced=True).",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-4.10",
+      "standard": "CIS Docker Benchmark 4.10 / NIST SP 800-190 4.1.3",
+      "target": "security-qa/docker/Dockerfile.anti-scam",
+      "title": "No secrets or credentials baked into image",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "Zero .env/.git/private-key COPY instructions or hardcoded cloud secrets found.",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-4.1",
+      "standard": "CIS Docker Benchmark 4.1 / NIST SP 800-190 4.4",
+      "target": "security-qa/docker/Dockerfile.web-dashboard",
+      "title": "Container runs as non-root USER",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "Non-root user enforced in runtime stage: `USER node`.",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-4.6",
+      "standard": "CIS Docker Benchmark 4.6",
+      "target": "security-qa/docker/Dockerfile.web-dashboard",
+      "title": "HEALTHCHECK instruction configured",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "Native HEALTHCHECK instruction found in runtime stage.",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-4.7",
+      "standard": "CIS Docker Benchmark 4.7 / NIST SP 800-190 4.1",
+      "target": "security-qa/docker/Dockerfile.web-dashboard",
+      "title": "Pinned minimal base image & multi-stage build",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "FROM stages=2 (multi-stage=True), usesLatest=False, untagged=False.",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-4.9",
+      "standard": "CIS Docker Benchmark 4.9",
+      "target": "security-qa/docker/Dockerfile.web-dashboard",
+      "title": "Use COPY instead of ADD and avoid blanket repo copy",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "Uses ADD=False, blanket `COPY .`=False (selective workspace copy enforced=True).",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-4.10",
+      "standard": "CIS Docker Benchmark 4.10 / NIST SP 800-190 4.1.3",
+      "target": "security-qa/docker/Dockerfile.web-dashboard",
+      "title": "No secrets or credentials baked into image",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "Zero .env/.git/private-key COPY instructions or hardcoded cloud secrets found.",
+      "remediation": ""
+    },
+    {
+      "controlId": "NIST-4.3-NET",
+      "standard": "NIST SP 800-190 4.3 / CIS 5.1",
+      "target": "security-qa/docker-compose.yml",
+      "title": "Isolated internal Docker network defined for backend services",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "Internal isolated networks detected: ['backend-isolated-net']",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-5.13",
+      "standard": "CIS Docker Benchmark 5.13 / NIST SP 800-190 4.3",
+      "target": "security-qa/docker-compose.yml::ai-defense",
+      "title": "Port exposure scoped safely (no wildcard exposure on internal/DB services)",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "Service `ai-defense` port bindings=['127.0.0.1:4001:4001'] (internalService=True).",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-5.10/5.11",
+      "standard": "CIS Docker Benchmark 5.10 & 5.11",
+      "target": "security-qa/docker-compose.yml::ai-defense",
+      "title": "CPU and Memory resource limits configured",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "memoryLimit=True, cpuLimit=True.",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-5.12",
+      "standard": "CIS Docker Benchmark 5.12",
+      "target": "security-qa/docker-compose.yml::ai-defense",
+      "title": "Container root filesystem mounted read-only",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "read_only=True.",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-5.3/5.25",
+      "standard": "CIS Docker Benchmark 5.3 & 5.25",
+      "target": "security-qa/docker-compose.yml::ai-defense",
+      "title": "Linux capabilities dropped (ALL) & no-new-privileges enforced",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "cap_drop ALL=True, no-new-privileges=True.",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-5.26",
+      "standard": "CIS Docker Benchmark 5.26",
+      "target": "security-qa/docker-compose.yml::ai-defense",
+      "title": "Compose runtime healthcheck configured",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "healthcheck=True.",
+      "remediation": ""
+    },
+    {
+      "controlId": "NIST-4.2-SEC",
+      "standard": "NIST SP 800-190 4.2.4",
+      "target": "security-qa/docker-compose.yml::ai-defense",
+      "title": "Secrets must not rely on weak default fallbacks in production",
+      "status": "WARN",
+      "severity": "MEDIUM",
+      "detail": "Service `ai-defense` defines fallback default value for HUB_SECRET_TOKEN or GUARDIAN_PIN via `:-` syntax (acceptable for local hackathon demo, must use Docker/Vault secrets in production).",
+      "remediation": "Require mandatory env var (`${HUB_SECRET_TOKEN:?required}`) or Docker secrets before production deployment."
+    },
+    {
+      "controlId": "CIS-5.13",
+      "standard": "CIS Docker Benchmark 5.13 / NIST SP 800-190 4.3",
+      "target": "security-qa/docker-compose.yml::anti-scam",
+      "title": "Port exposure scoped safely (no wildcard exposure on internal/DB services)",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "Service `anti-scam` port bindings=['127.0.0.1:4002:4002'] (internalService=True).",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-5.10/5.11",
+      "standard": "CIS Docker Benchmark 5.10 & 5.11",
+      "target": "security-qa/docker-compose.yml::anti-scam",
+      "title": "CPU and Memory resource limits configured",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "memoryLimit=True, cpuLimit=True.",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-5.12",
+      "standard": "CIS Docker Benchmark 5.12",
+      "target": "security-qa/docker-compose.yml::anti-scam",
+      "title": "Container root filesystem mounted read-only",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "read_only=True.",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-5.3/5.25",
+      "standard": "CIS Docker Benchmark 5.3 & 5.25",
+      "target": "security-qa/docker-compose.yml::anti-scam",
+      "title": "Linux capabilities dropped (ALL) & no-new-privileges enforced",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "cap_drop ALL=True, no-new-privileges=True.",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-5.26",
+      "standard": "CIS Docker Benchmark 5.26",
+      "target": "security-qa/docker-compose.yml::anti-scam",
+      "title": "Compose runtime healthcheck configured",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "healthcheck=True.",
+      "remediation": ""
+    },
+    {
+      "controlId": "NIST-4.2-SEC",
+      "standard": "NIST SP 800-190 4.2.4",
+      "target": "security-qa/docker-compose.yml::anti-scam",
+      "title": "Secrets must not rely on weak default fallbacks in production",
+      "status": "WARN",
+      "severity": "MEDIUM",
+      "detail": "Service `anti-scam` defines fallback default value for HUB_SECRET_TOKEN or GUARDIAN_PIN via `:-` syntax (acceptable for local hackathon demo, must use Docker/Vault secrets in production).",
+      "remediation": "Require mandatory env var (`${HUB_SECRET_TOKEN:?required}`) or Docker secrets before production deployment."
+    },
+    {
+      "controlId": "CIS-5.13",
+      "standard": "CIS Docker Benchmark 5.13 / NIST SP 800-190 4.3",
+      "target": "security-qa/docker-compose.yml::web-dashboard",
+      "title": "Port exposure scoped safely (no wildcard exposure on internal/DB services)",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "Service `web-dashboard` port bindings=['3000:3000'] (internalService=False).",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-5.10/5.11",
+      "standard": "CIS Docker Benchmark 5.10 & 5.11",
+      "target": "security-qa/docker-compose.yml::web-dashboard",
+      "title": "CPU and Memory resource limits configured",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "memoryLimit=True, cpuLimit=True.",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-5.12",
+      "standard": "CIS Docker Benchmark 5.12",
+      "target": "security-qa/docker-compose.yml::web-dashboard",
+      "title": "Container root filesystem mounted read-only",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "read_only=True.",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-5.3/5.25",
+      "standard": "CIS Docker Benchmark 5.3 & 5.25",
+      "target": "security-qa/docker-compose.yml::web-dashboard",
+      "title": "Linux capabilities dropped (ALL) & no-new-privileges enforced",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "cap_drop ALL=True, no-new-privileges=True.",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-5.26",
+      "standard": "CIS Docker Benchmark 5.26",
+      "target": "security-qa/docker-compose.yml::web-dashboard",
+      "title": "Compose runtime healthcheck configured",
+      "status": "PASS",
+      "severity": "INFO",
+      "detail": "healthcheck=True.",
+      "remediation": ""
+    },
+    {
+      "controlId": "CIS-4.10-IGN",
+      "standard": "CIS Docker Benchmark 4.10 / NIST SP 800-190 4.1.3",
+      "target": ".dockerignore (repo root)",
+      "title": "Root .dockerignore exists and excludes .env, .git, keys & node_modules",
+      "status": "FAIL",
+      "severity": "HIGH",
+      "detail": "Missing `.dockerignore` at repository root! Build context (`context: ..`) sends `.git/`, `.env` (if present locally), and `node_modules/` to Docker daemon.",
+      "remediation": "Tech Lead (M1): Add root `.dockerignore` excluding `.env`, `.env.*`, `.git`, `node_modules`, `*.pem`, `*.key`, `security-qa/reports/`."
+    }
+  ]
+}
