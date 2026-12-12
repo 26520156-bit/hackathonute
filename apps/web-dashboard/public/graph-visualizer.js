@@ -77,6 +77,15 @@
       graphState.currentCampaign = envelope.data.campaign;
       graphState.selectedNodeId = graphState.currentCampaign.nodes[0]?.id ?? null;
 
+      const banner = $("graphQuarantineBanner");
+      if (banner) {
+        const isCampQuarantined = graphState.currentCampaign.nodes.some((n) => n.quarantined);
+        if (!isCampQuarantined) {
+          banner.classList.add("hidden");
+          banner.textContent = "";
+        }
+      }
+
       window.renderSourceBadge("graphEngineBadge", envelope, ":4002");
 
       $("graphSummaryText").textContent = ui.clean(envelope.data.propagationSummary);
@@ -140,10 +149,22 @@
       const isSelected = a.id === graphState.selectedNodeId || b.id === graphState.selectedNodeId;
       const stroke = isSelected && !isQuarantined ? "var(--accent)" : "var(--line-strong)";
 
-      // Chỉ ghi nhãn cho các đường của nút đang chọn, lệch về đầu kia để không đè lên tên nút giữa.
+      // Chỉ ghi nhãn cho các đường của nút đang chọn, đẩy lệch vuông góc & né vùng chữ của nút để tránh đè nhãn.
       const [near, far] = b.id === graphState.selectedNodeId ? [b, a] : [a, b];
-      const mx = near.px + (far.px - near.px) * 0.58;
-      const my = near.py + (far.py - near.py) * 0.58 + 4;
+      const dx = far.px - near.px;
+      const dy = far.py - near.py;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      let mx = near.px + dx * 0.52 + nx * 14;
+      let my = near.py + dy * 0.52 + ny * 14;
+      for (const n of nodeMap.values()) {
+        if (Math.abs(mx - n.px) < 76 && my > n.py - 32 && my < n.py + 56) {
+          my = my <= n.py + 12 ? n.py - 36 : n.py + 62;
+        }
+      }
+      mx = Math.max(58, Math.min(W - 58, mx));
+      my = Math.max(18, Math.min(H - 12, my));
       const label = RELATION_NAME[edge.relation] ?? edge.relation;
 
       edgesSvg += `

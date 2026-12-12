@@ -125,8 +125,20 @@
   // 2. CROSS-BANK BLOOM FILTER PSI 256-BIT GRID (16x16)
   // ========================================================================
   async function runBloomPsi(overrideAccount) {
-    const queryAccount = (overrideAccount ?? $("psiAccountInput")?.value ?? "990000000101").trim();
+    const rawVal = overrideAccount ?? $("psiAccountInput")?.value ?? "";
+    const queryAccount = String(rawVal).trim();
     if ($("psiAccountInput")) $("psiAccountInput").value = queryAccount;
+    if (!queryAccount) {
+      ui.verdict(
+        "psiVerdictBanner",
+        "warn",
+        "Vui lòng nhập số tài khoản ngân hàng cần đối chiếu liên ngân hàng.",
+        "",
+        "Chưa nhập tài khoản",
+      );
+      if ($("psiMetaChips")) $("psiMetaChips").innerHTML = "";
+      return;
+    }
 
     const env = await postJson("/api/scam/crypto/bloom-psi", { queryAccount });
     if (!env.success || !env.data) return;
@@ -198,12 +210,22 @@
           const b = map.get(e.to);
           if (!a || !b) return "";
           const stroke = e.suspicious ? "var(--danger)" : "var(--line-strong)";
-          const mx = (a.px + b.px) / 2;
-          const my = (a.py + b.py) / 2 - 8;
+          const dx = b.px - a.px;
+          const dy = b.py - a.py;
+          const len = Math.hypot(dx, dy) || 1;
+          let mx = (a.px + b.px) / 2 + (-dy / len) * 12;
+          let my = (a.py + b.py) / 2 + (dx / len) * 12 - 6;
+          for (const n of map.values()) {
+            if (Math.abs(mx - n.px) < 68 && my > n.py - 24 && my < n.py + 44) {
+              my = my <= n.py + 8 ? n.py - 28 : n.py + 50;
+            }
+          }
+          mx = Math.max(54, Math.min(W - 54, mx));
+          my = Math.max(16, Math.min(H - 10, my));
           return `
             <line x1="${a.px}" y1="${a.py}" x2="${b.px}" y2="${b.py}"
                   stroke="${stroke}" stroke-width="1.5" />
-            <text x="${mx}" y="${my}" fill="var(--ink-3)" font-size="11" text-anchor="middle">${escapeHtml(e.label)}</text>
+            <text class="edge-label" x="${mx}" y="${my}" fill="var(--ink-3)" font-size="11" text-anchor="middle">${escapeHtml(e.label)}</text>
           `;
         })
         .join("");

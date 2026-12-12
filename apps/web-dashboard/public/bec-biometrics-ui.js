@@ -89,7 +89,13 @@
 
   async function runHtmlDomScan() {
     const html = $("domHtmlInput").value;
-    if (!html.trim()) return;
+    if (!html.trim()) {
+      $("domResult").classList.remove("hidden");
+      ui.verdict("domVerdictBanner", "warn", "Vui lòng dán mã nguồn HTML trang web cần kiểm tra trước khi bấm quét.", "", "Chưa có mã nguồn");
+      ui.list("domFlagsList", [], "Chưa nhập mã nguồn HTML.");
+      $("domHighlightedView").innerHTML = "";
+      return;
+    }
 
     const env = await postJson("/api/scam/analyze-html-dom", {
       html,
@@ -116,7 +122,12 @@
       .map((line, idx) => {
         const ln = idx + 1;
         const hit = hitMap.get(ln);
-        return `<div class="code-line ${hit ? "code-line-hit" : ""}"><span class="ln">${ln}</span><code>${escapeHtml(line || " ")}</code>${hit ? `<span class="cwe-pill">gửi dữ liệu ra ngoài</span>` : ""}</div>`;
+        const pillLabel = hit
+          ? /nhập|mật khẩu|otp|pin|input/i.test(`${hit.reason || ""} ${line}`) && !/fetch|telegram|sendMessage|xmlhttprequest|navigator\.sendbeacon/i.test(line)
+            ? "ô nhập nhạy cảm"
+            : "gửi dữ liệu ra ngoài"
+          : "";
+        return `<div class="code-line ${hit ? "code-line-hit" : ""}"><span class="ln">${ln}</span>${hit ? `<span class="cwe-pill">${pillLabel}</span>` : ""}<code>${escapeHtml(line || " ")}</code></div>`;
       })
       .join("");
 

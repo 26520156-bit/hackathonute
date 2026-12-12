@@ -937,11 +937,14 @@
       riskText(d.riskScore),
     );
 
-    $("apkKillChain").innerHTML = (d.killChainStages || [])
+    const stages = Array.isArray(d.killChainStages) ? d.killChainStages : [];
+    const killChainMount = $("apkKillChain");
+    killChainMount.closest(".part")?.classList.toggle("hidden", stages.length === 0);
+    killChainMount.innerHTML = stages
       .map(
-        (k) => `
+        (k, idx) => `
           <div class="step">
-            <strong>${escapeHtml(k.name)}</strong>
+            <strong>${idx + 1}. ${escapeHtml(k.name)}</strong>
             <p>${escapeHtml(k.detail)}</p>
           </div>
         `,
