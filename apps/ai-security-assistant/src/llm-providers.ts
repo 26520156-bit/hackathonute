@@ -20,7 +20,7 @@ export interface ProviderSpec {
 export const PROVIDERS: readonly ProviderSpec[] = [
   { id: "gemini", label: "Google Gemini", models: ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash"], needsKey: true },
   { id: "openai", label: "OpenAI", models: ["gpt-4o-mini", "gpt-4o", "gpt-6-luna"], needsKey: true },
-  { id: "anthropic", label: "Anthropic Claude", models: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-3-5-haiku-latest"], needsKey: true },
+  { id: "anthropic", label: "Anthropic Claude", models: ["claude-haiku-5-5", "claude-sonnet-5-5"], needsKey: true },
   { id: "groq", label: "Groq", models: ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.3-70b-versatile"], needsKey: true },
   { id: "ollama", label: "Ollama", models: ["llama3.1", "qwen3"], needsKey: false },
 ];
@@ -117,6 +117,8 @@ export interface LlmRequest {
 // Haiku và Sonnet 5.5 tính cả phần suy nghĩ vào giới hạn này, nên để rộng.
 const DEFAULT_MAX_TOKENS = 8_000;
 const FIRST_BYTE_MS = 20_000;
+// Ollama nạp model từ đĩa vào card hình ở lần gọi đầu, có máy mất hơn một phút.
+const OLLAMA_FIRST_BYTE_MS = 120_000;
 const IDLE_MS = 25_000;
 const MAX_OUTPUT_CHARS = 24_000;
 
@@ -227,7 +229,7 @@ export async function* streamChat(req: LlmRequest): AsyncGenerator<string> {
   if (req.signal?.aborted) abort.abort();
 
   try {
-    arm(FIRST_BYTE_MS);
+    arm(req.provider === "ollama" ? OLLAMA_FIRST_BYTE_MS : FIRST_BYTE_MS);
     const res = await fetch(wire.url, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "text/event-stream", ...wire.headers },

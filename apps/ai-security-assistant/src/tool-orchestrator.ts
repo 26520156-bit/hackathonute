@@ -8,7 +8,8 @@ import {
   riskLevelFromScore,
   sanitizeRagContextChunks,
 } from "@hackathon/security-core";
-import { auditComplianceText, type AuditTextResult } from "../../../services/vn-legal-compliance-engine/src/compliance-auditor";
+import type { JobScamAnalysisResponse } from "../../../services/live-voice-job-guard/src/job-scam-engine";
+import { auditComplianceText, verifyLegalCitations, type AuditTextResult } from "../../../services/vn-legal-compliance-engine/src/compliance-auditor";
 import { ALL_VN_STATUTES, type VnStatuteArticle } from "../../../services/vn-legal-compliance-engine/src/vn-statute-kb";
 import { CATEGORY_TO_TOPIC, SCAM_TOPICS } from "./scam-knowledge";
 import { findSecurityTopics } from "./security-knowledge";
@@ -90,13 +91,13 @@ const APK_RE = /[\w.-]+\.(?:apk|xapk|exe|msi|scr)\b/i;
 const MONEY_OR_PRESSURE_RE =
   /\b(?:otp|chuyen (?:tien|khoan|ngay|gap|cho (?:a|anh|em|chi|bo may|tao)|bo may)|nap tien|dat coc|muon tien|vay tien|ma xac (?:thuc|nhan)|6 so vua gui|mat khau|cong an|vien kiem sat|toa an|lenh bat|khoa (?:tai khoan|the|sim)|phong toa|trung thuong|nhan thuong|giu bi mat|dung noi (?:voi )?(?:ai|con cai)|send money|wire|gift card|verification code|arrest|police|verify your account)\b/;
 const JOB_RE =
-  /\b(?:tuyen (?:dung|nhan vien|ctv)|viec lam|viec nhe|luong cao|cong tac vien|lam nhiem vu|hoa hong|ung tuyen|nha tuyen dung|chot don|job|recruit\w*|salary|hiring|employer)\b/;
+  /(?<!truc )\btuyen (?!bo\b|duong|truyen|giao|an\b|chon)|\b(?:viec lam|viec nhe|luong cao|cong tac vien|lam nhiem vu|hoa hong|ung tuyen|nha tuyen dung|chot don|job|recruit\w*|salary|hiring|employer)\b/;
 const LEGAL_RE =
   /\b(?:luat|dieu \d+|nghi dinh|thong tu|quyet dinh|bo luat|blhs|phap ly|hinh su|muc phat|xu phat|to giac|to cao|trinh bao|a05|don trinh bao|nd ?13|qd ?2345|2345|legal|law|decree|penal|fine|article \d+|tuan thu|compliance|dpia|gdpr)\b/;
 const AI_SECURITY_RE =
   /\b(?:llm\d*|rag|mcp|prompt|jailbreak|red[- ]?team\w*|owasp|gateway|embedding|model|agent|ai defense|system prompt|canary|pii|token|api key|deepfake|zero trust|su co|ransomware|phishing|bec)\b/;
 
-const QUESTION_RE = /\?\s*$|\b(?:la gi|the nao|nhu nao|lam sao|bao nhieu|tai sao|vi sao|o dau|khi nao|what|how|why|when|where|explain|giai thich)\b/;
+const LEARNING_RE = /\b(?:la gi|the nao|nhu nao|lam sao|bao nhieu|tai sao|vi sao|o dau|khi nao|co sao khong|co nen|co duoc khong|what|how|why|when|where|explain|giai thich)\b/;
 /** Bên kia đang đòi một hành động có hậu quả. */
 const DEMAND_RE =
   /\b(?:chuyen (?:tien|khoan|truoc|ngay|gap|lai|phi|coc)|nap|dong (?:phi|tien|coc)|coc|tra (?:lai|tien|truoc)|bam|click|link|lien ket|cai|tai app|otp|mat khau|chia se man hinh|cccd|can cuoc|send|transfer|pay|deposit|install|password|code)\b/;
@@ -104,6 +105,8 @@ const DEMAND_RE =
 /** Có một vụ việc cụ thể để đánh giá, khác với câu hỏi kiến thức chung. */
 const INCIDENT_RE =
   /\bnhan ?:|\b(?:co nguoi (?:nhan|goi|bao|doi|nho)|nhan (?:duoc|dc)|goi (?:cho|den|toi|bao|noi)|nhan tin|nhan cho|gui (?:cho|den|toi|minh)|(?:bao|nho|ru|moi) (?:toi|minh|em|con|me|bo|la|chuyen|nap|dong|dau tu|cai|tai|gui|tra)|yeu cau|doi (?:toi|minh|em|tien|chuyen|tra|lai|coc|phi)|bat (?:toi|minh|em|chuyen|nap)|du (?:toi|minh)|tu xung|xung la|de doa|doa|tin nhan nay|tin nay|link nay|website nay|trang nay|co phai lua|lua dao khong|co sao khong|co that khong|dang tin khong|dua (?:em|anh|minh|toi) ma otp|chuyen (?:cho (?:a|anh)|bo may) \d|received|got a (?:message|call|text)|(?:called|texted|messaged|told|asked|emailed) me|says? (?:my|i|he|she|they)|is (?:this|it) (?:a )?(?:scam|legit|real|safe))\b/;
+/** "Tôi tự nhập vào app có sao không": tự mình làm, không có ai đòi. */
+const OWN_ACTION_RE = /\b(?:toi|minh|em) tu (?:nhap|mo|vao|dang nhap|bam)\b.{0,40}\bco sao khong\b/;
 const IMPERATIVE_BAIT_RE =
   /\b(?:quy khach|kinh gui|vui long|click|bam vao|truy cap (?:ngay|link|vao)|de (?:tranh|khong) bi|lien he ngay|chuyen (?:ngay|gap)|nap (?:ngay|them)|cung cap (?:ma|otp)|doc (?:ma|otp)|dear customer|your account (?:has|will|is)|click (?:here|the link)|act now|nhan ngay)\b/;
 
@@ -124,7 +127,7 @@ export function extractUrls(text: string): string[] {
 export function planTools(rawText: string, mode: AssistantMode): RoutePlan {
   const text = fold(rawText);
   const urls = extractUrls(rawText);
-  const incident = INCIDENT_RE.test(text) || IMPERATIVE_BAIT_RE.test(text);
+  const incident = (INCIDENT_RE.test(text) && !OWN_ACTION_RE.test(text)) || IMPERATIVE_BAIT_RE.test(text);
   const pressure = MONEY_OR_PRESSURE_RE.test(text);
   const job = JOB_RE.test(text);
   const ai = AI_SECURITY_RE.test(text) || findSecurityTopics(text, 1).length > 0;
@@ -138,7 +141,10 @@ export function planTools(rawText: string, mode: AssistantMode): RoutePlan {
   if (job) tools.push("job_scam");
   if (LEGAL_RE.test(text)) tools.push("vn_legal");
   if (ai && (mode === "security" || /\b(?:prompt|llm\d*|rag|mcp|jailbreak|owasp|red[- ]?team\w*)\b/.test(text))) tools.push("ai_security_kb");
-  const statement = !QUESTION_RE.test(text) && text.length > 20 && (pressure || job || knownTopic) && mode === "scam";
+  const learning = LEARNING_RE.test(text);
+  // Tin rao thường kết bằng câu hỏi ("muốn kiếm thêm không?"). Người đang tự hỏi thì xưng tôi, mình, em.
+  const asksForSelf = /\?\s*$/.test(text) && !(DEMAND_RE.test(text) && !/\b(?:toi|minh|em|co phai|i|my|is (?:this|it))\b/.test(text));
+  const statement = !learning && !asksForSelf && text.length > 20 && (pressure || job || knownTopic) && mode === "scam";
   return { tools, urls, inspecting: urls.length > 0 || incident || statement };
 }
 
@@ -273,11 +279,14 @@ async function phishingUrls(urls: string[], lang: Lang): Promise<Partial_> {
 
 async function jobScam(text: string, lang: Lang): Promise<Partial_> {
   const local = analyzeJobScam(text, lang);
-  // Dịch vụ :4011 chưa có trong kho mã, nên chỉ đọc những trường chắc chắn và giữ bộ luật tại chỗ làm sàn.
-  const remote = await callService<{ riskScore?: number; redFlags?: unknown[] }>("voice-job", "/api/v1/voice-job/job-scam/analyze", { text });
+  // offlineMode: dịch vụ này có thể tự gọi AI riêng, chậm hơn hạn chờ của công cụ.
+  const remote = await callService<Pick<JobScamAnalysisResponse, "riskScore" | "triggeredPatterns">>("voice-job", "/api/v1/voice-job/job-scam/analyze", {
+    description: text,
+    offlineMode: true,
+  });
   const live = typeof remote?.riskScore === "number" && Number.isFinite(remote.riskScore);
   const score = Math.max(local.riskScore, live ? clampRiskScore(remote?.riskScore as number) : 0);
-  const remoteFlags = live && lang === "vi" && Array.isArray(remote?.redFlags) ? remote.redFlags.filter((f) => typeof f === "string") : [];
+  const remoteFlags = live && lang === "vi" && Array.isArray(remote?.triggeredPatterns) ? remote.triggeredPatterns.map((p) => p.titleVi) : [];
   return {
     ...empty(live ? "live" : "local"),
     riskScore: score,
@@ -383,7 +392,11 @@ async function aiSecurity(text: string, lang: Lang): Promise<Partial_> {
   const hits = Array.isArray(remote?.hits) ? remote.hits : null;
   // Tài liệu từ kho RAG cũng có thể bị cài lệnh, nên quét trước khi cho AI đọc.
   const { safeChunks } = sanitizeRagContextChunks(
-    (hits ?? []).filter((h) => h.bm25Score > 0).map((h) => ({ id: String(h.id), content: `${h.title}: ${h.snippet}`.slice(0, 900) })),
+    (hits ?? [])
+      .filter((h) => h.bm25Score > 0)
+      .map((h) => ({ id: String(h.id), content: `${h.title}: ${h.snippet}`.slice(0, 900) }))
+      // Kho RAG còn giữ văn bản đã bãi bỏ như Nghị định 13. AI đọc phải sẽ nói là còn hiệu lực.
+      .filter((h) => verifyLegalCitations(h.content).repealedCount === 0),
   );
   return {
     ...empty(hits ? "live" : "local"),
@@ -400,12 +413,28 @@ export interface ToolRunInput {
   text: string;
   plan: RoutePlan;
   lang: Lang;
+  /** Người dùng nói mình đã mất tiền hoặc lộ thông tin. */
+  userLost: boolean;
   onEvidence?: (evidence: ToolEvidence) => void;
 }
 
-export async function runTools({ text, plan, lang, onEvidence }: ToolRunInput): Promise<ToolEvidence[]> {
+/** Câu hỏi kiến thức có nhắc "OTP" hay "công an" không phải là tin nhắn lừa, chấm điểm nó chỉ gây hoảng. */
+function asQuestion(result: Partial_, lang: Lang): Partial_ {
+  return {
+    ...result,
+    riskScore: null,
+    riskLevel: null,
+    findings: [],
+    summary: lang === "vi" ? "Đây là câu hỏi chung, không có tin nhắn cụ thể để chấm điểm" : "This is a general question, so there is no message to score",
+  };
+}
+
+export async function runTools({ text, plan, lang, userLost, onEvidence }: ToolRunInput): Promise<ToolEvidence[]> {
   const run: Record<ToolId, () => Promise<Partial_>> = {
-    anti_scam_message: () => scamMessage(text, lang, plan.inspecting),
+    anti_scam_message: async () => {
+      const result = await scamMessage(text, lang, plan.inspecting);
+      return plan.inspecting || userLost ? result : asQuestion(result, lang);
+    },
     phishing_url: () => phishingUrls(plan.urls, lang),
     job_scam: () => jobScam(text, lang),
     vn_legal: () => vnLegal(text, lang),
