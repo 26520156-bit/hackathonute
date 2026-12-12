@@ -118,13 +118,27 @@
     async startCapture() {
       if (this.isRunning) return;
       if (!navigator.mediaDevices) {
-        throw new Error("Trình duyệt không hỗ trợ MediaDevices API (cần chạy trên localhost hoặc HTTPS).");
+        throw new Error("Trình duyệt chưa cấp quyền MediaDevices (cần chạy qua HTTPS hoặc localhost). Hãy nhập lời thoại hoặc tải file .wav/.m4a.");
+      }
+
+      // Chuẩn iOS Safari / Android Chrome: tạo & resume AudioContext ngay trong sự kiện chạm của người dùng
+      const AudioCtxCtor = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtxCtor && !this.audioCtx) {
+        this.audioCtx = new AudioCtxCtor();
+      }
+      if (this.audioCtx && this.audioCtx.state === "suspended") {
+        try {
+          await this.audioCtx.resume();
+        } catch {
+          // Tiếp tục thử lấy stream micro
+        }
       }
 
       let stream;
       if (this.captureMode === "INTERNAL_SYSTEM_AUDIO") {
         if (typeof navigator.mediaDevices.getDisplayMedia !== "function") {
-          throw new Error("Trình duyệt không hỗ trợ getDisplayMedia để thu âm tab/hệ thống.");
+          this.stopCapture();
+          throw new Error("Thiết bị di động không hỗ trợ getDisplayMedia. Vui lòng chuyển sang Chế độ A (Micro loa ngoài) hoặc tải bản ghi âm .wav/.m4a.");
         }
         stream = await navigator.mediaDevices.getDisplayMedia({
           video: true,
@@ -144,6 +158,10 @@
           throw new Error("Chưa bật 'Chia sẻ âm thanh tab / Share tab audio' trong hộp thoại trình duyệt.");
         }
       } else {
+        if (typeof navigator.mediaDevices.getUserMedia !== "function") {
+          this.stopCapture();
+          throw new Error("Trình duyệt không hỗ trợ getUserMedia. Hãy tải bản ghi âm .wav/.m4a hoặc nhập lời thoại trực tiếp.");
+        }
         stream = await navigator.mediaDevices.getUserMedia({
           audio: {
             echoCancellation: true,
@@ -154,8 +172,12 @@
       }
 
       this.mediaStream = stream;
-      const AudioCtxCtor = window.AudioContext || window.webkitAudioContext;
-      this.audioCtx = new AudioCtxCtor();
+      if (!this.audioCtx && AudioCtxCtor) {
+        this.audioCtx = new AudioCtxCtor();
+      }
+      if (this.audioCtx && this.audioCtx.state === "suspended") {
+        await this.audioCtx.resume().catch(() => {});
+      }
       this.sourceNode = this.audioCtx.createMediaStreamSource(stream);
       this.analyser = this.audioCtx.createAnalyser();
       this.analyser.fftSize = 512;
@@ -431,5 +453,7 @@
     LiveCallAudioController,
     playEmergencySiren,
     speakVietnameseAlert,
+    supportsDisplayAudio: () =>
+      Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === "function"),
   };
 })();

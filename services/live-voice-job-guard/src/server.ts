@@ -25,6 +25,7 @@ import {
 import {
   getConfiguredAiStatus,
   scrubApiSecrets,
+  testAiProviderConnection,
   type AiProviderName,
 } from "./ai-provider-client";
 import { JOB_SCAM_DEMO_SAMPLES } from "./job-scam-corpus";
@@ -205,8 +206,8 @@ export function createVoiceJobServer(options?: {
         return;
       }
 
-      // --- AI Provider Status (never exposes keys) ---
-      if (method === "GET" && pathname === "/api/v1/voice-job/ai-status") {
+      // --- AI Provider Status & Live Ping Test (never exposes keys) ---
+      if (method === "GET" && (pathname === "/api/v1/voice-job/ai-status" || pathname === "/api/v1/voice-job/ai/status")) {
         sendJson(req, res, 200, {
           success: true,
           ...getConfiguredAiStatus(),
@@ -219,6 +220,15 @@ export function createVoiceJobServer(options?: {
             turnCount: s.turns.length,
           })),
         });
+        return;
+      }
+
+      if (method === "POST" && pathname === "/api/v1/voice-job/ai/test-key") {
+        const raw = await readLimitedBody(req, MAX_JSON_BYTES);
+        const body = parseJsonObjectBody<Record<string, unknown>>(raw);
+        const provider = typeof body.provider === "string" ? (body.provider as AiProviderName) : "auto";
+        const ping = await testAiProviderConnection({ provider, byokApiKey: byokKey });
+        sendJson(req, res, 200, { success: true, ...ping });
         return;
       }
 
@@ -352,8 +362,10 @@ export function createVoiceJobServer(options?: {
           salaryMonthlyVnd: typeof body.salaryMonthlyVnd === "number" ? body.salaryMonthlyVnd : undefined,
           contactChannel: typeof body.contactChannel === "string" ? body.contactChannel : undefined,
           contactEmailOrLink: typeof body.contactEmailOrLink === "string" ? body.contactEmailOrLink : undefined,
+          contactPhone: typeof body.contactPhone === "string" ? body.contactPhone : undefined,
           requirementsSummary: typeof body.requirementsSummary === "string" ? body.requirementsSummary : undefined,
           description: typeof body.description === "string" ? body.description : undefined,
+          imagePreviewText: typeof body.imagePreviewText === "string" ? body.imagePreviewText : undefined,
           offerLetterText: typeof body.offerLetterText === "string" ? body.offerLetterText : undefined,
           aiProvider: typeof body.aiProvider === "string" ? (body.aiProvider as AiProviderName) : undefined,
           byokApiKey: byokKey,

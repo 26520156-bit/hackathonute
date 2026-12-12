@@ -116,21 +116,37 @@
             <button id="btnDemoSafeFrame" type="button" class="btn-soft">Thử khung hình đọc tin sạch (Mô phỏng)</button>
           </div>
 
+          <div id="mobileScreenFallbackBox" class="recovery-box" style="margin-top:12px">
+            <div class="sub-title">Chế độ Bảo Vệ Màn Hình Di Động (iPhone / Android / Ảnh chụp)</div>
+            <p class="muted small-note" style="margin:4px 0 8px">Trên điện thoại không có getDisplayMedia, sau khi bấm ALLOW hãy tải ảnh chụp màn hình lên để phân tích CV/AI Vision tức thì.</p>
+            <div class="action-row">
+              <input id="mobileScreenshotInput" type="file" accept="image/jpeg,image/png,image/webp" class="input-field" style="max-width:290px" />
+              <button id="btnUploadMobileScreenshot" type="button" class="btn-soft">Quét ảnh chụp màn hình</button>
+            </div>
+          </div>
+
           <details class="tech-details" style="margin-top:12px">
-            <summary>Tùy chọn AI Vision mở rộng (BYOK trong RAM, không bắt buộc)</summary>
+            <summary>Tùy chọn AI Vision &amp; API Key dùng chung phiên (Gemini / OpenAI / Anthropic / Groq)</summary>
             <div class="field-grid" style="margin-top:10px">
               <label>
                 <span>Nhà cung cấp AI Vision</span>
                 <select id="visionProviderSelect" class="input-field">
                   <option value="local">Tầng CV + NLP nội bộ (Mặc định · 0ms mạng ngoài)</option>
-                  <option value="gemini">Gemini Vision (BYOK)</option>
-                  <option value="openai">OpenAI GPT-4o-mini Vision (BYOK)</option>
+                  <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
+                  <option value="openai">OpenAI (gpt-4o-mini)</option>
+                  <option value="anthropic">Anthropic Claude (claude-3-5-haiku-latest)</option>
+                  <option value="groq">Groq (llama-3.3-70b-versatile)</option>
                 </select>
               </label>
               <label>
-                <span>API Key trong phiên (không lưu đĩa)</span>
-                <input id="visionByokKey" type="password" class="input-field" placeholder="Để trống nếu dùng tầng nội bộ" autocomplete="off" />
+                <span>API Key dùng chung phiên (không lưu đĩa)</span>
+                <input id="visionByokKey" type="password" class="input-field" placeholder="AIza... / sk-... / gsk_..." autocomplete="off" />
               </label>
+            </div>
+            <div class="action-row" style="margin-top:10px">
+              <button id="btnVisionTestKey" type="button" class="btn-soft">Kiểm tra kết nối AI</button>
+              <button id="btnVisionClearKey" type="button" class="btn-soft">Xóa khóa khỏi phiên</button>
+              <span id="visionAiTestStatus" class="muted small-note">Tự đồng bộ API Key với Trợ Lý AI &amp; Ghi âm Cuộc gọi.</span>
             </div>
           </details>
 
@@ -215,6 +231,7 @@
             <button id="btnEnrollFaceLive" type="button" class="btn-soft">Đăng ký khuôn mặt từ Camera (3 khung)</button>
             <button id="btnVerifyFaceLive" type="button" class="btn-soft">Quét xác thực từ Camera</button>
             <button id="btnStopFaceCam" type="button" class="btn-soft">Tắt Camera</button>
+            <button id="btnFaceFallbackPin" type="button" class="btn-soft">Dự phòng: Xác thực bằng Mã PIN &amp; Khôi phục</button>
           </div>
 
           <div class="divider"></div>
@@ -468,6 +485,7 @@
         <p class="muted small-note">Chụp 3 khung hình liên tiếp so khớp vector 64 chiều (ngưỡng &ge; 86%) và chống ảnh tĩnh.</p>
         <div class="action-row" style="margin-top:10px">
           <button id="btnModalVerifyFaceCam" type="button" class="btn-primary">Quét khuôn mặt Camera / Mẫu chủ máy</button>
+          <button id="btnModalFallbackPin" type="button" class="btn-soft">Camera lỗi? Dùng Mã PIN 6 số</button>
           <button id="btnModalCancelAuth" type="button" class="btn-soft">Hủy &amp; Khóa lại</button>
         </div>
       </div>

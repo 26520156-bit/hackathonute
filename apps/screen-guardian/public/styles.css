@@ -550,6 +550,38 @@ body[data-theme="dark"] .btn-primary { color: #0a0b0e; }
   }
 }
 
+@media (max-width: 640px) {
+  body {
+    overflow-x: hidden;
+  }
+  .input-field,
+  input[type="text"],
+  input[type="password"],
+  input[type="email"],
+  select,
+  textarea {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .btn-primary,
+  .btn-soft,
+  .btn-danger-outline,
+  .btn-danger-solid,
+  .tab-btn,
+  .seg-btn {
+    min-height: 44px;
+  }
+  .modal-card {
+    padding: 16px;
+    max-height: 92vh;
+    overflow-y: auto;
+  }
+  .kv-row {
+    flex-direction: column;
+    gap: 2px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }

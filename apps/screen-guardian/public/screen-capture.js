@@ -160,7 +160,7 @@
 
   async function startDisplayCapture(onPeriodicFrame) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-      throw new Error("Trình duyệt hiện tại không hỗ trợ getDisplayMedia. Bạn có thể dùng nút khung hình mô phỏng.");
+      throw new Error("Trình duyệt di động không hỗ trợ getDisplayMedia. Đã bật Chế độ Bảo Vệ Màn Hình Di Động — hãy tải ảnh chụp màn hình lên để quét CV/AI Vision.");
     }
     stopDisplayCapture();
     displayStream = await navigator.mediaDevices.getDisplayMedia({
@@ -168,6 +168,9 @@
       audio: false,
     });
     const video = $("liveScreenVideo");
+    video.setAttribute("playsinline", "true");
+    video.playsInline = true;
+    video.muted = true;
     video.srcObject = displayStream;
     await video.play();
 
@@ -216,11 +219,62 @@
     drawIdleCanvas("Đã dừng quay màn hình — Không thu thập khung hình");
   }
 
+  /**
+   * Chế độ Bảo Vệ Màn Hình Di Động (iPhone/Android):
+   * Đọc ảnh chụp màn hình từ điện thoại lên canvas, tính chỉ số CV cục bộ và xuất Base64 gửi CV/AI Vision.
+   */
+  function loadImageFileToCanvas(file) {
+    return new Promise((resolve, reject) => {
+      if (!file) {
+        reject(new Error("Chưa chọn ảnh chụp màn hình."));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Không đọc được tệp ảnh chụp màn hình."));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Ảnh chụp màn hình không hợp lệ (chỉ hỗ trợ JPEG/PNG/WebP)."));
+        img.onload = () => {
+          const canvas = $("screenCaptureCanvas");
+          if (!canvas) {
+            reject(new Error("Không tìm thấy khung hiển thị màn hình."));
+            return;
+          }
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#111827";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          const scale = Math.min(canvas.width / img.width, canvas.height / img.height);
+          const dw = Math.round(img.width * scale);
+          const dh = Math.round(img.height * scale);
+          const dx = Math.round((canvas.width - dw) / 2);
+          const dy = Math.round((canvas.height - dh) / 2);
+          ctx.drawImage(img, dx, dy, dw, dh);
+
+          const frameBase64 = canvas.toDataURL("image/jpeg", 0.78);
+          const cvMetrics = computeLocalCanvasCvMetrics(canvas);
+          if ($("screenCaptureStateChip")) {
+            $("screenCaptureStateChip").className = "status-chip safe";
+            $("screenCaptureStateChip").textContent = "Đã nạp ảnh chụp di động";
+          }
+          if ($("screenOverlayBanner")) {
+            $("screenOverlayBanner").textContent = "Chế độ Bảo Vệ Màn Hình Di Động · Sẵn sàng phân tích CV/AI Vision";
+          }
+          resolve({ frameBase64, cvMetrics, fileName: file.name || "mobile-screenshot.jpg", mimeType: "image/jpeg" });
+        };
+        img.src = String(reader.result || "");
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
   window.ScreenGuardianScreen = {
     startDisplayCapture,
     stopDisplayCapture,
     snapshotLiveVideoToCanvas,
     renderSyntheticScreen,
+    loadImageFileToCanvas,
+    supportsDisplayMedia: () =>
+      Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === "function"),
     isCapturing: () => Boolean(displayStream),
     drawIdleCanvas,
   };

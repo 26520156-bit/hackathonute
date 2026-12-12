@@ -185,6 +185,46 @@
     }
   }
 
+  const SESSION_KEY_API = "trustshield_session_ai_key";
+  const SESSION_KEY_PROVIDER = "trustshield_session_ai_provider";
+
+  function readSessionSafe(k) {
+    try {
+      return window.sessionStorage ? window.sessionStorage.getItem(k) || "" : "";
+    } catch {
+      return "";
+    }
+  }
+
+  function writeSessionSafe(k, v) {
+    try {
+      if (!window.sessionStorage) return;
+      if (v) window.sessionStorage.setItem(k, v);
+      else window.sessionStorage.removeItem(k);
+    } catch {
+      // Ignore private browsing storage error
+    }
+  }
+
+  function syncSharedAiKeyFromSession() {
+    const k = readSessionSafe(SESSION_KEY_API);
+    const p = readSessionSafe(SESSION_KEY_PROVIDER);
+    if ($("visionByokKey") && k) $("visionByokKey").value = k;
+    if ($("visionProviderSelect") && p) {
+      const hasOpt = Array.from($("visionProviderSelect").options).some((o) => o.value === p);
+      if (hasOpt) $("visionProviderSelect").value = p;
+    }
+  }
+
+  function persistSharedAiKeyToSession() {
+    const k = $("visionByokKey")?.value?.trim() || "";
+    const p = $("visionProviderSelect")?.value || "local";
+    writeSessionSafe(SESSION_KEY_API, k);
+    if (p && p !== "local") {
+      writeSessionSafe(SESSION_KEY_PROVIDER, p);
+    }
+  }
+
   async function sendFrameForAnalysis(payload) {
     const provider = $("visionProviderSelect")?.value || "local";
     const byokKey = $("visionByokKey")?.value?.trim() || "";
@@ -456,6 +496,65 @@
         });
       } catch (err) {
         showStrip("consentFeedbackBox", err.message || "Người dùng đã hủy chọn màn hình.", "warn");
+        $("mobileScreenFallbackBox")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    });
+
+    $("btnUploadMobileScreenshot")?.addEventListener("click", async () => {
+      if (!state.consentToken || !state.allowedScopes.includes("SCREEN_CAPTURE")) {
+        showStrip("consentFeedbackBox", "Cần bấm Cho phép (ALLOW) quyền SCREEN_CAPTURE trước khi quét ảnh màn hình di động.", "danger");
+        return;
+      }
+      const fileInp = $("mobileScreenshotInput");
+      const file = fileInp?.files?.[0];
+      if (!file) {
+        showStrip("consentFeedbackBox", "Hãy chọn 1 ảnh chụp màn hình (JPEG/PNG/WebP) trước khi quét.", "warn");
+        return;
+      }
+      try {
+        const snap = await window.ScreenGuardianScreen.loadImageFileToCanvas(file);
+        await sendFrameForAnalysis({
+          frameBase64: snap.frameBase64,
+          mimeType: snap.mimeType,
+          fileName: snap.fileName,
+          pageUrl: $("demoFormUrl").value,
+          pageTitle: "Ảnh chụp màn hình di động (Mobile Screen Guardian)",
+          visibleText: $("demoFormCccd").value || "Ảnh chụp màn hình di động",
+          clientMetrics: snap.cvMetrics,
+        });
+      } catch (err) {
+        showStrip("consentFeedbackBox", err.message || "Không thể xử lý ảnh chụp màn hình.", "danger");
+      }
+    });
+
+    $("visionByokKey")?.addEventListener("input", persistSharedAiKeyToSession);
+    $("visionProviderSelect")?.addEventListener("change", persistSharedAiKeyToSession);
+
+    $("btnVisionClearKey")?.addEventListener("click", () => {
+      if ($("visionByokKey")) $("visionByokKey").value = "";
+      writeSessionSafe(SESSION_KEY_API, "");
+      writeSessionSafe(SESSION_KEY_PROVIDER, "");
+      if ($("visionAiTestStatus")) {
+        $("visionAiTestStatus").textContent = "Đã xóa API Key khỏi phiên trình duyệt (áp dụng chung cho cả :4011, :4012, :4013).";
+      }
+    });
+
+    $("btnVisionTestKey")?.addEventListener("click", async () => {
+      persistSharedAiKeyToSession();
+      const statusEl = $("visionAiTestStatus");
+      if (statusEl) statusEl.textContent = "Đang kiểm tra kết nối AI...";
+      const provider = $("visionProviderSelect")?.value || "auto";
+      const byokKey = $("visionByokKey")?.value?.trim() || "";
+      const headers = {};
+      if (byokKey) headers["x-ai-api-key"] = byokKey;
+      const r = await api("/api/v1/guardian/ai/test-key", {
+        headers,
+        body: { provider: provider === "local" ? "auto" : provider },
+      });
+      if (statusEl) {
+        statusEl.textContent = r.json?.ok
+          ? `Kết nối thành công: ${r.json.provider} (${r.json.model}) · ${r.json.latencyMs} ms`
+          : r.json?.message || "Chưa kết nối được AI ngoài — đang dùng tầng CV+NLP nội bộ.";
       }
     });
 
@@ -542,6 +641,12 @@
     });
 
     $("btnModalCancelAuth").addEventListener("click", () => finalizePiiAction(false, null));
+    $("btnModalFallbackPin")?.addEventListener("click", () => {
+      $("modalStep2Face").classList.add("hidden");
+      $("modalStep2Pin").classList.remove("hidden");
+      $("modalAuthFeedback").classList.add("hidden");
+      $("modalPinInput").focus();
+    });
     $("btnModalCancelPin").addEventListener("click", () => finalizePiiAction(false, null));
     $("btnModalGoRecoverPin").addEventListener("click", () => {
       closePiiModal();
@@ -599,6 +704,11 @@
       }
     });
     $("btnStopFaceCam").addEventListener("click", () => window.ScreenGuardianFace.stopCamera());
+    $("btnFaceFallbackPin")?.addEventListener("click", () => {
+      window.ScreenGuardianFace.stopCamera();
+      switchTab("panelPcPin");
+      showStrip("pinSetupResult", "Đã chuyển sang xác thực dự phòng bằng Mã PIN 6 số & Khôi phục cá nhân.", "safe");
+    });
 
     $("btnEnrollFaceLive").addEventListener("click", async () => {
       try {
@@ -822,6 +932,7 @@
 
   async function bootstrap() {
     bindEvents();
+    syncSharedAiKeyFromSession();
     const prof = await api("/api/v1/guardian/device-profile");
     if (prof.ok && prof.json.deviceType) {
       setDeviceMode(prof.json.deviceType);

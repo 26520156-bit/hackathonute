@@ -135,6 +135,183 @@ interface VisionAiResult {
   summaryVi: string;
 }
 
+export type GuardianAiProvider = "gemini" | "openai" | "anthropic" | "groq";
+
+export const GUARDIAN_AI_MODELS: Readonly<Record<GuardianAiProvider, string>> = {
+  gemini: "gemini-2.5-flash",
+  openai: "gpt-4o-mini",
+  anthropic: "claude-3-5-haiku-latest",
+  groq: "llama-3.3-70b-versatile",
+};
+
+const GUARDIAN_SECRET_RE =
+  /\b(?:gsk_[A-Za-z0-9_-]{16,}|sk-ant-[A-Za-z0-9_-]{12,}|sk-proj-[A-Za-z0-9_-]{12,}|sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16})\b/g;
+
+function scrubGuardianSecret(text: string, ephemeralKey?: string | null): string {
+  let out = text.replace(GUARDIAN_SECRET_RE, "[REDACTED_API_KEY]");
+  const k = (ephemeralKey ?? "").trim();
+  if (k.length >= 8) out = out.split(k).join("[REDACTED_API_KEY]");
+  return out;
+}
+
+export function getGuardianAiStatus(): {
+  providers: Record<GuardianAiProvider, { envConfigured: boolean; model: string }>;
+  byokSupported: boolean;
+  sharedSessionStorageKeys: { key: string; provider: string };
+} {
+  return {
+    providers: {
+      gemini: { envConfigured: Boolean((process.env.GEMINI_API_KEY ?? "").trim()), model: GUARDIAN_AI_MODELS.gemini },
+      openai: { envConfigured: Boolean((process.env.OPENAI_API_KEY ?? "").trim()), model: GUARDIAN_AI_MODELS.openai },
+      anthropic: { envConfigured: Boolean((process.env.ANTHROPIC_API_KEY ?? "").trim()), model: GUARDIAN_AI_MODELS.anthropic },
+      groq: { envConfigured: Boolean((process.env.GROQ_API_KEY ?? "").trim()), model: GUARDIAN_AI_MODELS.groq },
+    },
+    byokSupported: true,
+    sharedSessionStorageKeys: {
+      key: "trustshield_session_ai_key",
+      provider: "trustshield_session_ai_provider",
+    },
+  };
+}
+
+export async function testGuardianAiKey(params: {
+  provider?: string | null;
+  byokApiKey?: string | null;
+}): Promise<{
+  ok: boolean;
+  provider: string;
+  model: string;
+  keySource: "BYOK_HEADER" | "SERVER_ENV" | "NONE";
+  latencyMs: number;
+  code: string;
+  message: string;
+}> {
+  const started = performance.now();
+  const reqProv = (params.provider ?? "auto").trim().toLowerCase();
+  const byok = (params.byokApiKey ?? "").trim();
+
+  let target: GuardianAiProvider | null = null;
+  let apiKey = "";
+  let keySource: "BYOK_HEADER" | "SERVER_ENV" | "NONE" = "NONE";
+
+  if (byok.length >= 10) {
+    keySource = "BYOK_HEADER";
+    apiKey = byok;
+    if (reqProv === "gemini" || (reqProv === "auto" && byok.startsWith("AIza"))) target = "gemini";
+    else if (reqProv === "groq" || (reqProv === "auto" && byok.startsWith("gsk_"))) target = "groq";
+    else if (reqProv === "anthropic" || (reqProv === "auto" && byok.startsWith("sk-ant-"))) target = "anthropic";
+    else if (reqProv === "openai" || (reqProv === "auto" && byok.startsWith("sk-"))) target = "openai";
+    else target = "gemini";
+  } else {
+    const envMap: Record<GuardianAiProvider, string> = {
+      gemini: (process.env.GEMINI_API_KEY ?? "").trim(),
+      openai: (process.env.OPENAI_API_KEY ?? "").trim(),
+      anthropic: (process.env.ANTHROPIC_API_KEY ?? "").trim(),
+      groq: (process.env.GROQ_API_KEY ?? "").trim(),
+    };
+    if (reqProv === "gemini" || reqProv === "openai" || reqProv === "anthropic" || reqProv === "groq") {
+      if (envMap[reqProv]) {
+        target = reqProv;
+        apiKey = envMap[reqProv];
+        keySource = "SERVER_ENV";
+      }
+    } else if (reqProv === "auto") {
+      for (const p of ["gemini", "openai", "anthropic", "groq"] as const) {
+        if (envMap[p]) {
+          target = p;
+          apiKey = envMap[p];
+          keySource = "SERVER_ENV";
+          break;
+        }
+      }
+    }
+  }
+
+  if (!target || !apiKey) {
+    return {
+      ok: false,
+      provider: "local-cv-nlp",
+      model: "vietshield-cv-nlp-v1",
+      keySource: "NONE",
+      latencyMs: Math.round((performance.now() - started) * 100) / 100,
+      code: "NO_API_KEY",
+      message: "Chưa có API Key cho nhà cung cấp đã chọn. Đang dùng tầng Computer Vision + NLP nội bộ (< 5ms).",
+    };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
+  try {
+    const model = GUARDIAN_AI_MODELS[target];
+    let resp: Response;
+    if (target === "gemini") {
+      resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST",
+        redirect: "error",
+        signal: controller.signal,
+        headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+        body: JSON.stringify({ contents: [{ parts: [{ text: "Reply OK" }] }], generationConfig: { maxOutputTokens: 12 } }),
+      });
+    } else if (target === "anthropic") {
+      resp = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        redirect: "error",
+        signal: controller.signal,
+        headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify({ model, max_tokens: 12, messages: [{ role: "user", content: "Reply OK" }] }),
+      });
+    } else {
+      const endpoint =
+        target === "groq" ? "https://api.groq.com/openai/v1/chat/completions" : "https://api.openai.com/v1/chat/completions";
+      resp = await fetch(endpoint, {
+        method: "POST",
+        redirect: "error",
+        signal: controller.signal,
+        headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({ model, max_tokens: 12, messages: [{ role: "user", content: "Reply OK" }] }),
+      });
+    }
+    const latencyMs = Math.round((performance.now() - started) * 100) / 100;
+    if (!resp.ok) {
+      const isBadKey = resp.status === 400 || resp.status === 401 || resp.status === 403;
+      return {
+        ok: false,
+        provider: target,
+        model,
+        keySource,
+        latencyMs,
+        code: isBadKey ? "BAD_KEY" : resp.status === 429 ? "QUOTA" : "UNAVAILABLE",
+        message: scrubGuardianSecret(
+          isBadKey ? "API Key không đúng hoặc thiếu quyền truy cập." : `Nhà cung cấp AI trả lỗi HTTP ${resp.status}.`,
+          params.byokApiKey,
+        ),
+      };
+    }
+    return {
+      ok: true,
+      provider: target,
+      model,
+      keySource,
+      latencyMs,
+      code: "CONNECTED",
+      message: `Kết nối ${target} (${model}) thành công trong ${latencyMs} ms.`,
+    };
+  } catch {
+    const latencyMs = Math.round((performance.now() - started) * 100) / 100;
+    return {
+      ok: false,
+      provider: target,
+      model: GUARDIAN_AI_MODELS[target],
+      keySource,
+      latencyMs,
+      code: "UNAVAILABLE",
+      message: "Không thể kết nối nhà cung cấp AI (quá thời gian chờ hoặc mạng bị chặn).",
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function runOptionalMultimodalVisionAi(params: {
   frameBase64: string;
   mimeType: string;
@@ -147,12 +324,20 @@ async function runOptionalMultimodalVisionAi(params: {
     (params.byokProvider === "gemini" && explicitKey) ||
     (explicitKey.startsWith("AIza") ? explicitKey : "") ||
     (process.env.GEMINI_API_KEY ?? "").trim();
+  const anthropicKey =
+    (params.byokProvider === "anthropic" && explicitKey) ||
+    (explicitKey.startsWith("sk-ant-") ? explicitKey : "") ||
+    (process.env.ANTHROPIC_API_KEY ?? "").trim();
+  const groqKey =
+    (params.byokProvider === "groq" && explicitKey) ||
+    (explicitKey.startsWith("gsk_") ? explicitKey : "") ||
+    (process.env.GROQ_API_KEY ?? "").trim();
   const openaiKey =
     (params.byokProvider === "openai" && explicitKey) ||
-    (explicitKey.startsWith("sk-") ? explicitKey : "") ||
+    (explicitKey.startsWith("sk-") && !explicitKey.startsWith("sk-ant-") ? explicitKey : "") ||
     (process.env.OPENAI_API_KEY ?? "").trim();
 
-  if (!geminiKey && !openaiKey) {
+  if (!geminiKey && !openaiKey && !anthropicKey && !groqKey) {
     return {
       used: false,
       provider: "local-cv-nlp-fallback",
@@ -178,10 +363,11 @@ async function runOptionalMultimodalVisionAi(params: {
 
         if (geminiKey) {
           provider = "gemini-2.5-flash-vision";
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`;
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`;
           const res = await fetch(url, {
             method: "POST",
-            headers: { "content-type": "application/json" },
+            redirect: "error",
+            headers: { "content-type": "application/json", "x-goog-api-key": geminiKey },
             body: JSON.stringify({
               contents: [
                 {
@@ -199,10 +385,39 @@ async function runOptionalMultimodalVisionAi(params: {
             candidates?: { content?: { parts?: { text?: string }[] } }[];
           };
           rawText = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-        } else {
+        } else if (anthropicKey) {
+          provider = "anthropic-claude-3-5-haiku-vision";
+          const res = await fetch("https://api.anthropic.com/v1/messages", {
+            method: "POST",
+            redirect: "error",
+            headers: {
+              "content-type": "application/json",
+              "x-api-key": anthropicKey,
+              "anthropic-version": "2023-06-01",
+            },
+            body: JSON.stringify({
+              model: GUARDIAN_AI_MODELS.anthropic,
+              max_tokens: 220,
+              messages: [
+                {
+                  role: "user",
+                  content: [
+                    { type: "image", source: { type: "base64", media_type: params.mimeType, data: cleanB64 } },
+                    { type: "text", text: prompt },
+                  ],
+                },
+              ],
+            }),
+            signal: controller.signal,
+          });
+          if (!res.ok) throw new Error(`Anthropic Vision HTTP ${res.status}`);
+          const data = (await res.json()) as { content?: { text?: string }[] };
+          rawText = data.content?.[0]?.text ?? "";
+        } else if (openaiKey) {
           provider = "openai-gpt4o-mini-vision";
           const res = await fetch("https://api.openai.com/v1/chat/completions", {
             method: "POST",
+            redirect: "error",
             headers: {
               "content-type": "application/json",
               authorization: `Bearer ${openaiKey}`,
@@ -229,6 +444,27 @@ async function runOptionalMultimodalVisionAi(params: {
           const data = (await res.json()) as {
             choices?: { message?: { content?: string } }[];
           };
+          rawText = data.choices?.[0]?.message?.content ?? "";
+        } else {
+          provider = "groq-llama-3.3-70b-guard";
+          const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+            method: "POST",
+            redirect: "error",
+            headers: {
+              "content-type": "application/json",
+              authorization: `Bearer ${groqKey}`,
+            },
+            body: JSON.stringify({
+              model: GUARDIAN_AI_MODELS.groq,
+              max_tokens: 220,
+              messages: [
+                { role: "user", content: `${prompt}\nMetadata ảnh: mime=${params.mimeType}, sizeB64=${cleanB64.length}` },
+              ],
+            }),
+            signal: controller.signal,
+          });
+          if (!res.ok) throw new Error(`Groq HTTP ${res.status}`);
+          const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
           rawText = data.choices?.[0]?.message?.content ?? "";
         }
 

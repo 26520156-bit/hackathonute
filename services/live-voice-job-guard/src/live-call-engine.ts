@@ -117,9 +117,9 @@ const ESCALATION_STAGES: readonly EscalationStageRule[] = [
     stageId: "STAGE_2_ISOLATION_AND_LEGAL_FEAR",
     stageNumber: 2,
     label: "Giai đoạn 2: Cô lập nạn nhân & Đe dọa pháp lý / Tạo hoảng loạn",
-    weight: 32,
+    weight: 36,
     patterns: [
-      /\b(giu bi mat|khong duoc noi voi ai|khong cho nguoi nha biet|ra phong rieng|tat loa ngoai|khong duoc cup may)\b/i,
+      /\b(giu bi mat|khong duoc noi voi ai|dung noi (?:voi )?(?:ai|con cai|vo chong|nguoi nha)|khong cho (?:nguoi nha|con cai|vo chong) biet|ra phong rieng|tat loa ngoai|khong duoc cup may)\b/i,
       /\b(lenh bat|bat tam giam|duong day rua tien|ma tuy|khoi to|phong toa tai khoan|phong toa tai san|truy na)\b/i,
       /\b(dinh chi cong tac|khoa sim hai chieu|cat dien trong 2 gio|bi kien|no xau cic)\b/i,
     ],
@@ -128,7 +128,7 @@ const ESCALATION_STAGES: readonly EscalationStageRule[] = [
     stageId: "STAGE_3_EXTREME_TIME_PRESSURE",
     stageNumber: 3,
     label: "Giai đoạn 3: Hối thúc thời gian cực đoan ép hành động không kịp kiểm chứng",
-    weight: 22,
+    weight: 24,
     patterns: [
       /\b(trong vong \d+ phut|trong \d+ phut|ngay lap tuc|chuyen ngay|lam ngay bay gio|khong kip dau|sap het gio|gap lam roi)\b/i,
       /\b(mang yeu qua|sap tat may|chuyen nhanh keo lo|dong tien ngay)\b/i,
@@ -138,9 +138,10 @@ const ESCALATION_STAGES: readonly EscalationStageRule[] = [
     stageId: "STAGE_4_OTP_APK_RAT_TAKEOVER",
     stageNumber: 4,
     label: "Giai đoạn 4: Đòi mã OTP / Dụ cài VNeID .apk / AnyDesk / UltraViewer chiếm quyền máy",
-    weight: 48,
+    weight: 66,
     patterns: [
-      /\b(doc ma otp|gui ma otp|cung cap otp|ma xac thuc 6 so|ma xac nhan sms|doc 6 so|ma pin|mat khau ngan hang|so cvv|3 so mat sau)\b/i,
+      /\b(doc|dua|gui|cung cap|cho|nhap|noi)\s+(?:em|anh|chi|toi|minh|ngay|gium|nhanh)?\s*(?:ma\s*)?(?:otp|ma xac thuc|ma xac nhan|6 so|sau so|ma pin|mat khau ngan hang|so cvv|3 so mat sau)\b/i,
+      /\b(?:doc|gui|dua)\s+6\s*so\s*(?:vua gui|ve may|sms|tin nhan)?\b/i,
       /\b(vneid|dich vu cong|thue dien tu|app evn).{0,40}(\.apk|apk|tai file|cai dat qua zalo|link zalo|cap do 2|dinh danh muc 2)/i,
       /\b(cai file apk|tai tep apk|duoi apk|cap quyen tro nang|accessibility|khong ro nguon goc|chia se man hinh)\b/i,
       /\b(anydesk|ultraviewer|ultraview|teamviewer|rustdesk|quicksupport)\b/i,
@@ -149,12 +150,14 @@ const ESCALATION_STAGES: readonly EscalationStageRule[] = [
   {
     stageId: "STAGE_5_COERCED_FUND_TRANSFER",
     stageNumber: 5,
-    label: "Giai đoạn 5: Ép chuyển tiền vào 'tài khoản tạm giữ / tài khoản xác minh / STK người lạ'",
-    weight: 50,
+    label: "Giai đoạn 5: Ép chuyển tiền vào 'tài khoản tạm giữ / tài khoản xác minh / STK người lạ' hoặc đòi chuyển tiền bất thường",
+    weight: 64,
     patterns: [
       /\b(tai khoan tam giu|tai khoan xac minh|tai khoan cua vien kiem sat|tai khoan co quan dieu tra|chung minh trong sach|chung minh tai chinh)\b/i,
-      /\b(chuyen tien vao so tai khoan|chuyen khoan ngay|chuyen vao stk ban|chuyen qua stk nay|gui tien xac minh|nop tien bao lanh)\b/i,
+      /\b(chuyen tien vao so tai khoan|chuyen khoan ngay|chuyen vao stk|chuyen qua stk|gui tien xac minh|nop tien bao lanh)\b/i,
       /\b(chuyen duoi 10 trieu|chia nho lenh|tach lam nhieu lan chuyen|chuyen 9 trieu|chuyen 9,8 trieu|chuyen 9\.8 trieu)\b/i,
+      /\b(?:chuyen|ck)\s+(?:cho\s+)?(?:a|anh|em|chi|bo may|tao|tui|to|ngay|gap|lien)\s*(?:\d+(?:[.,]\d+)?\s*(?:tr|trieu|cu|ty|k|nghin|ngan|dong|vnd|d\b)|\d{6,})/i,
+      /\b(?:chuyen|ck)\s+(?:ngay|gap)?\s*\d+(?:[.,]\d+)?\s*(?:tr|trieu|cu|ty)\s+(?:cho\s+)?(?:a|anh|em|bo may|tao|stk|tai khoan)/i,
     ],
   },
 ];

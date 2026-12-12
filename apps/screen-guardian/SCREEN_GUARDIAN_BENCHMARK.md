@@ -1,13 +1,13 @@
 # VietShield Screen Guardian (:4012) — Automated Self-Test & 2,000-Req Soak Benchmark
 
-- **Generated At:** 2026-12-12T12:37:17.041Z
+- **Generated At:** 2026-12-12T13:30:13.923Z
 - **Assertions Passed:** **262 / 262** (100% PASS)
 - **Soak Requests:** 2,000 (Concurrency: 50)
 - **Success Rate:** 2000/2000 (100.00%) · **5xx Errors:** 0
-- **Sustained Throughput:** **2,127 req/s**
-- **Latency Avg / P50 / P95 / P99:** 23.20ms / 21.77ms / 32.65ms / 46.05ms
-- **Harness RSS Memory:** 147.1 MB
-- **HTML-ID <-> JS Integrity:** 0 broken IDs (117 verified across 3 JS files), 0 JS syntax errors
+- **Sustained Throughput:** **3,306 req/s**
+- **Latency Avg / P50 / P95 / P99:** 14.88ms / 14.53ms / 18.19ms / 22.03ms
+- **Harness RSS Memory:** 134.2 MB
+- **HTML-ID <-> JS Integrity:** 0 broken IDs (125 verified across 3 JS files), 0 JS syntax errors
 - **Zero-Plaintext WAL Privacy Audit:** PASS (0 raw PINs, 0 raw CCCD/Phone/Email, 0 raw face images on disk)
 - **WAL Crash-Recovery Across Restart:** PASS (SHA-256 chain intact, Face template + scrypt PIN + Revoked tokens preserved)
 

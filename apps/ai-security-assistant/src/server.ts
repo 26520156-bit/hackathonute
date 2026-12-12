@@ -223,27 +223,53 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, path: string
     await handleStream(req, res, origin);
     return true;
   }
-  if (path === "/api/v1/assistant/providers" && method === "GET") {
+  if ((path === "/api/v1/assistant/providers" || path === "/api/v1/assistant/ai/status") && method === "GET") {
     const data = PROVIDERS.map((p) => ({ id: p.id, label: p.label, needsKey: p.needsKey, models: [...new Set([defaultModel(p.id), ...p.models])], serverReady: isConfigured(p.id) }));
-    sendJson(res, 200, { success: true, data }, origin);
+    const providersMap = Object.fromEntries(
+      data.map((p) => [p.id, { envConfigured: p.serverReady, model: p.models[0] }]),
+    );
+    sendJson(
+      res,
+      200,
+      {
+        success: true,
+        data,
+        providers: providersMap,
+        byokSupported: true,
+        sharedSessionStorageKeys: {
+          key: "trustshield_session_ai_key",
+          provider: "trustshield_session_ai_provider",
+        },
+      },
+      origin,
+    );
     return true;
   }
-  if (path === "/api/v1/assistant/provider/test" && method === "POST") {
+  if ((path === "/api/v1/assistant/provider/test" || path === "/api/v1/assistant/ai/test-key") && method === "POST") {
     enforceLimit(req, "test");
     const body = await readBody(req);
     const lang: Lang = body.language === "en" ? "en" : "vi";
-    if (!isProviderId(body.provider)) throw bad("UNKNOWN_PROVIDER", "Chọn một nhà cung cấp AI để kiểm tra.");
-    const { llm, llmNote } = resolveLlm(req, body, lang);
+    let providerCandidate = body.provider;
+    const rawKey = header(req, "x-ai-api-key");
+    if ((!providerCandidate || providerCandidate === "auto") && path === "/api/v1/assistant/ai/test-key") {
+      if (rawKey?.startsWith("AIza")) providerCandidate = "gemini";
+      else if (rawKey?.startsWith("gsk_")) providerCandidate = "groq";
+      else if (rawKey?.startsWith("sk-ant-")) providerCandidate = "anthropic";
+      else if (rawKey?.startsWith("sk-")) providerCandidate = "openai";
+      else providerCandidate = PROVIDERS.find((p) => isConfigured(p.id))?.id ?? "gemini";
+    }
+    if (!isProviderId(providerCandidate)) throw bad("UNKNOWN_PROVIDER", "Chọn một nhà cung cấp AI để kiểm tra.");
+    const { llm, llmNote } = resolveLlm(req, { ...body, provider: providerCandidate }, lang);
     if (!llm) {
-      sendJson(res, 200, { success: true, data: { ok: false, code: "NO_KEY", message: llmNote } }, origin);
+      sendJson(res, 200, { success: true, ok: false, code: "NO_KEY", message: llmNote, data: { ok: false, code: "NO_KEY", message: llmNote } }, origin);
       return true;
     }
     try {
       const { latencyMs } = await testConnection({ ...llm, signal: abortOnClose(res) });
-      sendJson(res, 200, { success: true, data: { ok: true, model: llm.model, latencyMs } }, origin);
+      sendJson(res, 200, { success: true, ok: true, provider: llm.provider, model: llm.model, latencyMs, data: { ok: true, model: llm.model, latencyMs } }, origin);
     } catch (err) {
       const failure = err instanceof ProviderError ? err : new ProviderError("UNAVAILABLE");
-      sendJson(res, 200, { success: true, data: { ok: false, code: failure.code, message: failure.text(lang) } }, origin);
+      sendJson(res, 200, { success: true, ok: false, provider: llm.provider, code: failure.code, message: failure.text(lang), data: { ok: false, code: failure.code, message: failure.text(lang) } }, origin);
     }
     return true;
   }
