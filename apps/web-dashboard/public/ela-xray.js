@@ -328,12 +328,16 @@
   function renderDeepForensicsResult(envelope) {
     const d = envelope.data;
     const badge = $("xrayEngineBadge");
-    if (badge && envelope.meta) {
-      const isFb = envelope.meta.engine === "deterministic-rules-fallback";
-      badge.className = `engine-badge ${isFb ? "fallback" : "live"}`;
-      badge.textContent = isFb
-        ? `⚡ Local Fallback Engine · ${envelope.meta.latencyMs}ms`
-        : `✓ Live M3 Deep Forensics · ${envelope.meta.latencyMs}ms`;
+    if (badge && envelope) {
+      if (typeof window.renderSourceBadge === "function") {
+        window.renderSourceBadge("xrayEngineBadge", envelope, ":4002");
+      } else {
+        const isLive = envelope.viaLiveService === true || envelope.meta?.service === "anti-scam";
+        badge.className = `engine-badge ${isLive ? "live" : "fallback"}`;
+        badge.textContent = isLive
+          ? `● LIVE BACKEND (:4002) · ${envelope.meta?.latencyMs ?? 1}ms`
+          : `⚡ LOCAL FALLBACK · ${envelope.meta?.latencyMs ?? 1}ms`;
+      }
     }
 
     const box = $("xrayDeepResult");

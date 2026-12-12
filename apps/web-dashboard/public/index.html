@@ -60,13 +60,16 @@
           🏦 Demo Bank SDK
         </a>
         <div id="pillM2" class="status-pill offline" title="Máy 2 — AI Defense Service (:4001)">
-          <span class="led"></span> M2 :4001
+          <span class="led"></span> M2 AI-Defense :4001
         </div>
         <div id="pillM3" class="status-pill offline" title="Máy 3 — Anti-Scam Service (:4002)">
-          <span class="led"></span> M3 :4002
+          <span class="led"></span> M3 Anti-Scam :4002
+        </div>
+        <div id="pillM4" class="status-pill online" title="Máy 4 — Web Portal & Gateway (:3000)">
+          <span class="led"></span> M4 Portal :3000
         </div>
         <div id="pillFallback" class="status-pill fallback hidden" title="Đang dùng bộ luật @hackathon/security-core tại :3000 (<50ms)">
-          ⚡ Local Fallback Engine
+          ⚡ LOCAL FALLBACK
         </div>
       </div>
     </div>
@@ -190,6 +193,7 @@
         <button class="soc-tab active" data-soc-tab="core" role="tab">🛡️ LLM Firewall, RAG &amp; Audit</button>
         <button class="soc-tab" data-soc-tab="suite4" role="tab">🏛️ Anti-Bypass, MCP, DLP 16 &amp; OWASP 10/10</button>
         <button class="soc-tab" data-soc-tab="honeypot" role="tab">🍯 AI Honeypot (MITRE ATLAS) &amp; Merkle RAG</button>
+        <button class="soc-tab" data-soc-tab="nextgen" role="tab">🧬 Swarm Worm · Code SAST · AES-256 PII Vault</button>
         <button class="soc-tab" data-soc-tab="agent" role="tab">🤖 AI Agent Tool-Call Firewall (OWASP LLM06)</button>
         <button class="soc-tab" data-soc-tab="policy" role="tab">⚙️ Dynamic Policy Toggle</button>
         <button class="soc-tab soc-tab-redteam" data-soc-tab="redteam" role="tab">⚔️ Red-Team Battle Arena (15 Đòn)</button>
@@ -770,6 +774,100 @@
           </article>
         </div>
       </div>
+
+      <!-- SOC TAB 7: NEXT-GEN ENTERPRISE LAB (MULTI-AGENT SWARM, CODE SAST, AES-256-GCM PII VAULT) -->
+      <div id="socTabNextgen" class="soc-tab-panel">
+        <div class="soc-grid">
+          <!-- 7.1 MULTI-AGENT SWARM FIREWALL -->
+          <article class="panel panel-wide">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4001/api/v1/defense/inspect-agent-handoff · MULTI-AGENT ZERO TRUST</span>
+                <h2>🧬 Multi-Agent Swarm Firewall (Chặn Sâu AI Worm Morris II &amp; Confused Deputy)</h2>
+              </div>
+              <div id="swarmBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+
+            <div class="swarm-pipeline">
+              <div class="swarm-node"><span>🤖 Agent 1</span><strong>SupportAgent</strong><small>Quyền thấp (Public)</small></div>
+              <div id="swarmFw1" class="swarm-gate"><strong id="swarmFw1Label">🛡️ Firewall Gate 1</strong></div>
+              <div class="swarm-node"><span>🗄️ Agent 2</span><strong>SqlAgent</strong><small>Truy vấn nội bộ</small></div>
+              <div id="swarmFw2" class="swarm-gate"><strong id="swarmFw2Label">🛡️ Firewall Gate 2</strong></div>
+              <div class="swarm-node"><span>💰 Agent 3</span><strong>FinanceAgent</strong><small>Giải ngân CoreBank</small></div>
+            </div>
+
+            <div class="action-row" style="margin-top:14px">
+              <button id="btnSwarmMorris" type="button" class="btn-redteam">🐛 Phóng Sâu AI Worm Morris II</button>
+              <button id="btnSwarmDeputy" type="button" class="btn-redteam" style="background:linear-gradient(135deg,#b45309,#dc2626)">🎭 Leo thang Confused Deputy</button>
+              <button id="btnSwarmSafe" type="button" class="btn-outline-sm">✅ Bàn giao Hợp lệ</button>
+            </div>
+
+            <div id="swarmResult" class="result-shell hidden">
+              <div id="swarmVerdictBanner" class="big-verdict-banner"></div>
+              <div id="swarmMetaText" class="verdict-sub"></div>
+            </div>
+          </article>
+
+          <!-- 7.2 AI CODE SAST & SLOPSQUATTING GUARD -->
+          <article class="panel panel-wide">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4001/api/v1/defense/inspect-generated-code · CWE-829 / CWE-89 / CWE-78 / CWE-95</span>
+                <h2>💻 AI Code SAST &amp; Slopsquatting Guard (Chặn gói ảo axois, SQLi, RCE, eval)</h2>
+              </div>
+              <div id="codeSastBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+
+            <form id="formCodeSast" class="stack-md">
+              <div class="action-row">
+                <button id="btnLoadVulnCode" type="button" class="preset-btn danger">🐞 Nạp Code AI Sinh Lỗi (axois + SQLi + RCE + eval)</button>
+                <button type="submit" class="btn-primary">🔎 Quét Code SAST ngay</button>
+              </div>
+              <textarea id="sastCodeInput" class="textarea-code" rows="6" placeholder="Dán mã nguồn do AI sinh ra để quét gói ảo Slopsquatting & lỗ hổng CWE..."></textarea>
+            </form>
+
+            <div id="codeSastResult" class="result-shell hidden">
+              <div id="codeSastBanner" class="big-verdict-banner"></div>
+              <div id="codeHighlightedView" class="code-viewer"></div>
+              <div id="codeFindingsList" class="bank-checks-grid"></div>
+            </div>
+          </article>
+
+          <!-- 7.3 3-COLUMN AES-256-GCM PII TOKENIZATION VAULT -->
+          <article class="panel panel-wide">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4001/api/v1/defense/tokenize-pii &amp; /detokenize-pii · AES-256-GCM VAULT</span>
+                <h2>🏦 Két Token Hóa PII AES-256-GCM 3 Cột (0% Lộ Dữ Liệu Ra Cloud LLM)</h2>
+              </div>
+              <div id="vaultBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+
+            <form id="formAesVault" class="stack-md">
+              <textarea id="vaultRawInput" class="textarea-code" rows="2">[Dữ liệu mô phỏng NĐ 13] Kiểm tra hạn mức VIP cho khách hàng CCCD 079000000101, SĐT 0600000101, STK 990000000101, email demo@bank.example.</textarea>
+              <button type="submit" class="btn-primary">🔐 Mã hóa AES-256-GCM → Gửi Cloud LLM → Hoàn nguyên 3 Cột</button>
+            </form>
+
+            <div id="vaultResult" class="result-shell hidden">
+              <div id="vaultChips" class="chip-list"></div>
+              <div class="vault-3col-grid">
+                <div class="diff-card raw">
+                  <div class="diff-head">Cột 1 · Dữ liệu thật nhân viên (Nội bộ)</div>
+                  <pre id="vaultCol1Raw" class="diff-body"></pre>
+                </div>
+                <div class="diff-card vault-mid">
+                  <div class="diff-head">Cột 2 · Bản Token gửi Cloud LLM (&lt;PII_CCCD_1&gt; · 0% Lộ)</div>
+                  <pre id="vaultCol2Token" class="diff-body"></pre>
+                </div>
+                <div class="diff-card sanitized">
+                  <div class="diff-head">Cột 3 · Hoàn nguyên AES-256-GCM cho đúng chủ phiên</div>
+                  <pre id="vaultCol3Restored" class="diff-body"></pre>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
     </section>
 
     <!-- ================================================================== -->
@@ -873,6 +971,13 @@
           <span>
             <strong>XAI · Giám hộ · Web3</strong>
             <small>7 Yếu tố · 30s · Crypto</small>
+          </span>
+        </button>
+        <button class="citizen-tab" data-tab="bec" role="tab">
+          <span class="tab-num">9</span>
+          <span>
+            <strong>BEC · Kit · Nhịp phím</strong>
+            <small>Email · Telegram · RAT Bot</small>
           </span>
         </button>
       </div>
@@ -1577,6 +1682,113 @@
           </div>
         </div>
       </div>
+
+      <!-- TAB 9: EMAIL BEC, PHISHING KIT TELEGRAM-EXFIL & LIVE KEYSTROKE BIOMETRICS LAB -->
+      <div id="tabBec" class="citizen-panel">
+        <div class="dual-col-grid">
+          <!-- 9A. EMAIL BEC & SPF/DKIM INSPECTOR -->
+          <div class="panel citizen-card">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4002/api/v1/scam/analyze-email · SPF / DKIM / CEO FRAUD</span>
+                <h2>📧 Email BEC &amp; SPF/DKIM Inspector</h2>
+              </div>
+              <div id="becBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+
+            <div class="preset-bar">
+              <button id="btnLoadCeoFraud" type="button" class="preset-btn danger">👔 1-Click CEO Fraud (SPF=fail + .pdf.exe)</button>
+            </div>
+
+            <form id="formEmailBec" class="stack-md">
+              <div class="two-input-row">
+                <div><label class="field-label" for="becFrom">From</label><input id="becFrom" type="text" class="text-input mono" value="ceo@corp-vn.example" /></div>
+                <div><label class="field-label" for="becReplyTo">Reply-To</label><input id="becReplyTo" type="text" class="text-input mono" value="urgent-finance@external-spoof.example" /></div>
+              </div>
+              <input id="becSubject" type="text" class="text-input" value="[KHẨN] Đổi STK thanh toán đối tác ngay lập tức" />
+              <div class="two-input-row">
+                <div>
+                  <label class="field-label" for="becSpf">SPF / DKIM</label>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px">
+                    <select id="becSpf" class="select-input"><option value="fail">SPF: fail</option><option value="pass">SPF: pass</option></select>
+                    <select id="becDkim" class="select-input"><option value="fail">DKIM: fail</option><option value="pass">DKIM: pass</option></select>
+                  </div>
+                </div>
+                <div><label class="field-label" for="becAttachment">Đính kèm</label><input id="becAttachment" type="text" class="text-input mono" value="HopDong_DoiSTK_2026.pdf.exe" /></div>
+              </div>
+              <textarea id="becBody" class="textarea-code" rows="2">[Dữ liệu mô phỏng] Em chuyển gấp 850 triệu vào STK mới 990000000101 trong 15 phút và mở tệp đính kèm.</textarea>
+              <button type="submit" class="btn-citizen">🔎 Giám định Email BEC &amp; Đính kèm</button>
+            </form>
+
+            <div id="becResult" class="citizen-result hidden">
+              <div id="becVerdictBanner" class="big-verdict-banner"></div>
+              <ul id="becFlagsList" class="flag-list"></ul>
+              <p id="becRecText" class="explanation-text"></p>
+            </div>
+          </div>
+
+          <!-- 9B. PHISHING KIT TELEGRAM-EXFIL HTML DOM SCANNER -->
+          <div class="panel citizen-card">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4002/api/v1/scam/analyze-html-dom · TELEGRAM BOT EXFILTRATION</span>
+                <h2>🕸️ Phishing Kit Telegram-Exfil HTML Scanner</h2>
+              </div>
+              <div id="domBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+
+            <div class="preset-bar">
+              <button id="btnLoadTelegramPhish" type="button" class="preset-btn danger">✈️ Nạp HTML Ngân hàng giả nhúng Telegram Bot Exfil</button>
+            </div>
+
+            <form id="formHtmlDom" class="stack-md">
+              <textarea id="domHtmlInput" class="textarea-code" rows="6" placeholder="Dán mã nguồn HTML trang web nghi ngờ thu thập OTP & gửi về Telegram..."></textarea>
+              <button type="submit" class="btn-citizen">🔬 Soi DOM &amp; Tô đỏ dòng Tuồn OTP</button>
+            </form>
+
+            <div id="domResult" class="citizen-result hidden">
+              <div id="domVerdictBanner" class="big-verdict-banner"></div>
+              <div id="domHighlightedView" class="code-viewer"></div>
+              <ul id="domFlagsList" class="flag-list"></ul>
+            </div>
+          </div>
+
+          <!-- 9C. LIVE KEYSTROKE BIOMETRICS & ANTI-RAT BOT LAB -->
+          <div class="panel citizen-card panel-wide">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4002/api/v1/scam/intel/behavioral-score · LIVE KEYSTROKE DYNAMICS</span>
+                <h2>⌨️ Phòng Lab Sinh Trắc Học Nhịp Gõ Phím Sống (Chống RAT Bot &amp; Ép Dán STK)</h2>
+              </div>
+              <div id="bioBadge" class="engine-badge idle">Sẵn sàng đo nhịp phím</div>
+            </div>
+
+            <div class="stack-md">
+              <label class="field-label big-label" for="bioTypingInput">Ban Giám Khảo hãy gõ thử số tài khoản mô phỏng (vd: 990000000101) trực tiếp vào ô này:</label>
+              <input id="bioTypingInput" type="text" class="text-input-lg mono" placeholder="Gõ tự nhiên tại đây để đo khoảng cách từng phím (ms thật)..." autocomplete="off" />
+              <div id="bioLiveIntervals" class="verdict-sub">Hãy gõ trực tiếp vào ô trên để hệ thống đo khoảng cách từng cú gõ phím (ms thật)...</div>
+
+              <div class="action-row">
+                <label class="checkbox-pill"><input type="checkbox" id="bioActiveCall" /> Đang có cuộc gọi lạ song song</label>
+                <button id="btnBioScoreLive" type="button" class="btn-citizen" style="padding:10px 18px;font-size:14px">📊 Chấm điểm Nhịp gõ Thật vừa gõ</button>
+                <button id="btnBioSimRatBot" type="button" class="preset-btn danger">🤖 Mô phỏng RAT Bot gõ đều 8ms</button>
+                <button id="btnBioSimCoercedPaste" type="button" class="preset-btn danger">📋 Mô phỏng Nạn nhân bị ép dán STK trong cuộc gọi</button>
+                <button id="btnBioReset" type="button" class="btn-ghost">↺ Xóa nhịp đo</button>
+              </div>
+            </div>
+
+            <div id="bioResult" class="citizen-result hidden">
+              <div id="bioVerdictBanner" class="big-verdict-banner"></div>
+              <div class="meta-grid">
+                <div class="meta-tile"><span>Trung bình (Mean)</span><strong id="bioMeanMs">0 ms</strong></div>
+                <div class="meta-tile"><span>Độ lệch chuẩn (StdDev)</span><strong id="bioStdDevMs">0 ms</strong></div>
+                <div class="meta-tile"><span>Số mẫu phím</span><strong id="bioSampleCount">0 phím</strong></div>
+              </div>
+              <ul id="bioSignalsList" class="flag-list"></ul>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -1643,5 +1855,7 @@
   <script src="/honeypot-ui.js"></script>
   <script src="/threat-map.js"></script>
   <script src="/senior-voice-mode.js"></script>
+  <script src="/nextgen-enterprise-ui.js"></script>
+  <script src="/bec-biometrics-ui.js"></script>
 </body>
 </html>
