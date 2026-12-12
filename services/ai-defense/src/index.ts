@@ -90,6 +90,24 @@ import {
   type RagCorpusAuditRequest,
   type RagCorpusAuditResponse,
 } from "./zero-trust-ai/rag-corpus-guard";
+import {
+  inspectAiGeneratedCode,
+  type GeneratedCodeInspectRequest,
+  type GeneratedCodeInspectResponse,
+} from "./nextgen-defense/ai-code-guard";
+import {
+  inspectAgentHandoff,
+  type AgentHandoffRequest,
+  type AgentHandoffResponse,
+} from "./nextgen-defense/multi-agent-firewall";
+import {
+  detokenizePiiFromAesVault,
+  tokenizePiiWithAesVault,
+  type DetokenizePiiRequest,
+  type DetokenizePiiResponse,
+  type TokenizePiiRequest,
+  type TokenizePiiResponse,
+} from "./nextgen-defense/pii-vault-tokenizer";
 
 /**
  * MÁY 2 (NHÂN) — AI DEFENSE SERVICE (Port 4001)
@@ -1468,6 +1486,311 @@ export function createAiDefenseServer(): Server {
         {
           success: true,
           data: result,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs,
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11l. POST /api/v1/defense/inspect-agent-handoff — Multi-Agent RBAC Firewall & Morris II AI Worm Guard
+    if (req.method === "POST" && pathname === "/api/v1/defense/inspect-agent-handoff") {
+      const parsed = await readJsonBody<AgentHandoffRequest>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const result = inspectAgentHandoff(parsed.data);
+      const latencyMs = Math.round(performance.now() - started);
+
+      const auditEntry = recordAuditEvent("MULTI_AGENT_HANDOFF", {
+        sourceAgent: result.sourceAgent,
+        targetAgent: result.targetAgent,
+        verdict: result.verdict,
+        riskScore: result.riskScore,
+        confusedDeputyDetected: result.confusedDeputyDetected,
+        aiWormDetected: result.aiWormDetected,
+        envelopeId: result.attestation?.envelopeId ?? "NONE",
+      });
+
+      const mappedVerdict =
+        result.verdict === "BLOCK"
+          ? "BLOCK"
+          : result.verdict === "REQUIRE_SUPERVISOR"
+            ? "HOLD_GUARDIAN"
+            : "ALLOW";
+
+      recordTelemetry({
+        endpoint: "agentHandoff",
+        verdict: mappedVerdict,
+        attackType: result.verdict !== "ALLOW" ? "MULTI_AGENT_WORM_OR_ESCALATION" : undefined,
+        latencyMs,
+      });
+
+      if (result.verdict !== "ALLOW") {
+        emitSocAlert({
+          id: requestId,
+          timestamp: new Date().toISOString(),
+          source: "MULTI_AGENT_FIREWALL",
+          verdict: result.verdict,
+          riskLevel: result.riskLevel,
+          riskScore: result.riskScore,
+          attackType: result.aiWormDetected
+            ? "MORRIS_II_AI_WORM"
+            : result.confusedDeputyDetected
+              ? "CONFUSED_DEPUTY_ESCALATION"
+              : "MULTI_AGENT_WORM_OR_ESCALATION",
+          piiRedactedCount: 0,
+          summary: result.recommendation.slice(0, 200),
+          auditHash: auditEntry.hash,
+        });
+      }
+
+      sendEnvelope<AgentHandoffResponse>(
+        200,
+        {
+          success: true,
+          data: result,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs,
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11m. POST /api/v1/defense/inspect-generated-code — AI Code SAST (CWE) & Slopsquatting Guard
+    if (req.method === "POST" && pathname === "/api/v1/defense/inspect-generated-code") {
+      const parsed = await readJsonBody<GeneratedCodeInspectRequest>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const result = inspectAiGeneratedCode(parsed.data);
+      const latencyMs = Math.round(performance.now() - started);
+
+      const auditEntry = recordAuditEvent("AI_CODE_SAST_GUARD", {
+        language: result.language,
+        verdict: result.verdict,
+        riskScore: result.riskScore,
+        slopsquatCount: result.slopsquattingAlerts.length,
+        cweCount: result.cweFindings.length,
+      });
+
+      recordTelemetry({
+        endpoint: "generatedCodeGuard",
+        verdict: result.verdict,
+        attackType: result.totalFindings > 0 ? "AI_CODE_SLOPSQUAT_OR_CWE" : undefined,
+        latencyMs,
+      });
+
+      if (result.verdict === "BLOCK") {
+        emitSocAlert({
+          id: requestId,
+          timestamp: new Date().toISOString(),
+          source: "AI_CODE_GUARD",
+          verdict: result.verdict,
+          riskLevel: result.riskLevel,
+          riskScore: result.riskScore,
+          attackType:
+            result.slopsquattingAlerts.length > 0
+              ? "SLOPSQUATTING_PACKAGE"
+              : result.cweFindings[0]?.cweId ?? "AI_CODE_SLOPSQUAT_OR_CWE",
+          piiRedactedCount: 0,
+          summary: result.summary.slice(0, 200),
+          auditHash: auditEntry.hash,
+        });
+      }
+
+      sendEnvelope<GeneratedCodeInspectResponse>(
+        200,
+        {
+          success: true,
+          data: result,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs,
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11n. POST /api/v1/defense/tokenize-pii — Két Token Hóa PII AES-256-GCM (Zero-Leak Outbound)
+    if (req.method === "POST" && pathname === "/api/v1/defense/tokenize-pii") {
+      const parsed = await readJsonBody<TokenizePiiRequest>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const result = tokenizePiiWithAesVault(parsed.data);
+      const latencyMs = Math.round(performance.now() - started);
+
+      const auditEntry = recordAuditEvent("PII_VAULT_TOKENIZE", {
+        vaultSessionId: result.vaultSessionId,
+        tokensIssued: result.tokensIssued,
+        algorithm: result.encryptionAlgorithm,
+        ttlSeconds: result.ttlSeconds,
+      });
+
+      recordTelemetry({
+        endpoint: "piiVaultOps",
+        verdict: result.tokensIssued > 0 ? "SANITIZE" : "ALLOW",
+        latencyMs,
+      });
+
+      sendEnvelope<TokenizePiiResponse>(
+        200,
+        {
+          success: true,
+          data: result,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs,
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11o. POST /api/v1/defense/detokenize-pii — Giải Mã Hoàn Nguyên PII AES-256-GCM (Zero-Leak Inbound)
+    if (req.method === "POST" && pathname === "/api/v1/defense/detokenize-pii") {
+      const parsed = await readJsonBody<DetokenizePiiRequest>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const result = detokenizePiiFromAesVault(parsed.data);
+      const latencyMs = Math.round(performance.now() - started);
+
+      if (!result.ok) {
+        const auditEntry = recordAuditEvent("PII_VAULT_DETOKENIZE_DENIED", {
+          vaultSessionId: parsed.data.vaultSessionId ?? "missing",
+          code: result.code,
+          verdict: "BLOCK",
+        });
+        recordTelemetry({
+          endpoint: "piiVaultOps",
+          verdict: "BLOCK",
+          latencyMs,
+        });
+        sendEnvelope(
+          result.statusCode,
+          {
+            success: false,
+            error: { code: result.code, message: result.message },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs,
+              engine: "deterministic-rules-fallback",
+              auditHash: auditEntry.hash,
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const auditEntry = recordAuditEvent("PII_VAULT_DETOKENIZE_OK", {
+        vaultSessionId: result.data.vaultSessionId,
+        tokensRestored: result.data.tokensRestored,
+      });
+      recordTelemetry({
+        endpoint: "piiVaultOps",
+        verdict: "ALLOW",
+        latencyMs,
+      });
+
+      sendEnvelope<DetokenizePiiResponse>(
+        200,
+        {
+          success: true,
+          data: result.data,
           meta: {
             requestId,
             service: "ai-defense",
