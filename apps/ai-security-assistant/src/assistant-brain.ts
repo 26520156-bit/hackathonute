@@ -39,6 +39,12 @@ export interface ChatInput {
   signal?: AbortSignal;
 }
 
+export interface QuickActionButton {
+  id: string;
+  label: string;
+  href: string;
+}
+
 export interface ChatResult {
   sessionId: string;
   mode: AssistantMode;
@@ -51,6 +57,7 @@ export interface ChatResult {
   guard: { riskScore: number; attackType: string; source: "live" | "local"; maskedText: string; masked: MaskedEntity[] };
   outputGuard: { canaryLeaked: boolean; imageExfilBlocked: boolean; linksDefanged: string[]; unverifiedNumbersRemoved: number; maskedCount: number };
   evidence: PublicEvidence[];
+  quickActions: QuickActionButton[];
   notes: { code: string; text: string }[];
   latencyMs: number;
 }
@@ -271,6 +278,28 @@ export async function runChatTurn(input: ChatInput, store: SessionStore, emit: (
   const latencyMs = Math.round(performance.now() - started);
   metrics.observe("chat_latency_ms", latencyMs);
   const r = outputGuard.report;
+  const quickActions: QuickActionButton[] = [];
+  const riskPeak = Math.max(headline?.risk ?? 0, ...evidence.map((e) => e.riskScore ?? 0));
+  if (mode === "scam" && (riskPeak >= 45 || loss.length > 0)) {
+    quickActions.push(
+      {
+        id: "open-legal-a05",
+        label: lang === "vi" ? "Mở Đơn Tố Giác A05" : "Open A05 Police Report",
+        href: "/legal/",
+      },
+      {
+        id: "open-voice-guard",
+        label: lang === "vi" ? "Mở Ghi Âm Cuộc Gọi AI" : "Open Live Call Guard",
+        href: "/voice-job/",
+      },
+      {
+        id: "open-screen-guardian",
+        label: lang === "vi" ? "Mở Khóa Màn Hình & PIN" : "Open Screen Guardian & PIN",
+        href: "/guardian/",
+      },
+    );
+  }
+
   return {
     sessionId: session.id,
     mode,
@@ -289,6 +318,7 @@ export async function runChatTurn(input: ChatInput, store: SessionStore, emit: (
       maskedCount: r.masked.reduce((n, e) => n + e.count, 0),
     },
     evidence: evidence.map(toPublic),
+    quickActions,
     notes,
     latencyMs,
   };

@@ -742,7 +742,7 @@ async function main(): Promise<void> {
     ["mail ng***@gmail.com, `a*b`", "mail ng***@gmail.com, [a*b]"],
   ] as const) check(`số đã che không bị vỡ thành chữ đậm: ${text.slice(0, 24)}`, shown(text) === expected, shown(text));
   check("chữ của AI không bao giờ thành HTML", !/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(/.test(js));
-  check("khóa API không được lưu trong trình duyệt", !/keep\([^)]*\bkey\b|setItem\([^)]*api/i.test(js.replace(/const keep =[\s\S]*?\n};/, "")) && html.includes('id="keyInput" type="password"'));
+  check("khóa API không bao giờ lưu localStorage, chỉ đồng bộ phiên sessionStorage tạm thời và có nút xóa", !/localStorage[^;\n]*(?:key|api)/i.test(js) && js.includes("trustshield_session_ai_key") && js.includes("trustshield_session_ai_provider") && html.includes('id="keyInput" type="password"') && html.includes('id="keyClear"'));
   check("HTML không có mã hay kiểu viết thẳng, không tải tệp ngoài", !/<script(?![^>]*\bsrc=)|\son\w+="|\sstyle="|https?:\/\//.test(html.replace(/http:\/\/www\.w3\.org/g, "")));
   check("CSS không tải tệp ngoài, có tối, có giảm chuyển động, có màn hình nhỏ", !/https?:\/\//.test(css) && css.includes('data-theme="dark"') && css.includes("prefers-reduced-motion") && css.includes("max-width: 720px"));
   check("đường dẫn tương đối để chạy được sau gateway", js.includes('const API = "api/v1/assistant"') && !/(?:href|src)="\//.test(html) && !/url\("\//.test(css));

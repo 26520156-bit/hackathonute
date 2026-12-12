@@ -670,11 +670,36 @@ async function runAllTests(): Promise<void> {
     assertTest("HTTP GET /styles.css 200 OK", cssRes.status === 200, `status=${cssRes.status}`);
 
     const manRes = await fetch(`${BASE_URL}/manifest.webmanifest`);
-    const manJson = (await manRes.json()) as { name?: string };
-    assertTest("PWA GET /manifest.webmanifest 200 + JSON", manRes.status === 200 && Boolean(manJson.name), String(manJson.name));
+    const manJson = (await manRes.json()) as { name?: string; display?: string; icons?: unknown[]; shortcuts?: unknown[] };
+    assertTest(
+      "PWA GET /manifest.webmanifest 200 + standalone + icons + shortcuts",
+      manRes.status === 200 &&
+        Boolean(manJson.name) &&
+        manJson.display === "standalone" &&
+        Array.isArray(manJson.icons) &&
+        manJson.icons.length >= 4 &&
+        Array.isArray(manJson.shortcuts) &&
+        manJson.shortcuts.length >= 4,
+      String(manJson.name),
+    );
 
     const swRes = await fetch(`${BASE_URL}/sw.js`);
     assertTest("PWA GET /sw.js 200 OK", swRes.status === 200, `status=${swRes.status}`);
+
+    const offRes = await fetch(`${BASE_URL}/offline.html`);
+    const offHtml = await offRes.text();
+    assertTest("PWA GET /offline.html 200 + VN 113/156/15 banks", offRes.status === 200 && offHtml.includes("tel:113") && offHtml.includes("Vietcombank"), `status=${offRes.status}`);
+
+    const assetLinksRes = await fetch(`${BASE_URL}/.well-known/assetlinks.json`);
+    assertTest("PWA GET /.well-known/assetlinks.json 200 OK", assetLinksRes.status === 200, `status=${assetLinksRes.status}`);
+
+    const iconRes = await fetch(`${BASE_URL}/icons/icon-192.png`);
+    const iconBuf = Buffer.from(await iconRes.arrayBuffer());
+    assertTest(
+      "PWA GET /icons/icon-192.png 200 + PNG magic bytes",
+      iconRes.status === 200 && iconBuf[0] === 0x89 && iconBuf[1] === 0x50 && iconBuf[2] === 0x4e && iconBuf[3] === 0x47,
+      `${iconBuf.length} bytes`,
+    );
 
     const publicFiles = await readdir(PUBLIC_DIR);
     const jsFiles = publicFiles.filter((f) => f.endsWith(".js")).sort();

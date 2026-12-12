@@ -52,15 +52,20 @@ export const EXTENDED_VN_BRANDS: readonly BrandTarget[] = [
   { brand: "EVN (Điện lực VN)", domains: ["evn.com.vn", "cskh.evnhanoi.vn", "cskh.evnhcmc.vn", "cskh.evnspc.vn", "cskh.evnnpc.vn", "cskh.evncpc.vn"], keywords: ["evnhanoi", "evnhcmc", "dienluc", "cskhevn", "thanhtoandien"] },
   { brand: "BHXH Việt Nam (VssID)", domains: ["baohiemxahoi.gov.vn"], keywords: ["vssid", "baohiemxahoi", "bhxhvn"] },
 
-  // Thương mại điện tử & Vận chuyển
+  // Thương mại điện tử, Vận chuyển & Ví Crypto phổ biến
   { brand: "Shopee", domains: ["shopee.vn"], keywords: ["shopee", "shopeemall", "ctvshopee"] },
-  { brand: "GiaoHangTietKiem", domains: ["giaohangtietkiem.vn", "ghtk.vn"], keywords: ["giaohangtietkiem", "ghtk"] },
+  { brand: "GiaoHangTietKiem", domains: ["giaohangtietkiem.vn", "ghtk.vn"], keywords: ["giaohangtietkiem", "ghtk", "giaohang", "huyhoivien"] },
   { brand: "GiaoHangNhanh", domains: ["ghn.vn"], keywords: ["giaohangnhanh", "ghnexpress"] },
   { brand: "Viettel Post", domains: ["viettelpost.com.vn", "viettelpost.vn"], keywords: ["viettelpost"] },
+  { brand: "Binance", domains: ["binance.com"], keywords: ["binance"] },
+  { brand: "MetaMask", domains: ["metamask.io"], keywords: ["metamask"] },
+  { brand: "OKX", domains: ["okx.com"], keywords: ["okx-airdrop", "okx-pro", "okxclaim"] },
+  { brand: "Bybit", domains: ["bybit.com"], keywords: ["bybit"] },
+  { brand: "TikTok", domains: ["tiktok.com"], keywords: ["tiktok-nhiemvu", "tiktokctv"] },
 ];
 
 const DANGEROUS_FILE_RE = /\.(apk|xapk|exe|bat|msi|scr|ps1|vbs|cmd|pif)(\b|\?|#|$)/i;
-const LOGIN_LURE_PATH_RE = /(login|signin|verify|xacminh|xacthuc|otp|kyc|update|capnhat|hoantien|nhanthuong|nhangia|nanghanmuc|huyphi|khoathe|dinhdanh|download|tai-app|install)/i;
+const LOGIN_LURE_PATH_RE = /(login|signin|verify|xacminh|xacthuc|otp|kyc|update|capnhat|hoantien|nhanthuong|nhangia|nanghanmuc|huyphi|khoathe|dinhdanh|download|tai-app|install|huyhoivien|airdrop|seed|staking|approve|claim|restore|nhiemvu|hoanthue|phatnguoi)/i;
 const REDIRECT_PARAM_KEYS = new Set([
   "redirect",
   "redirect_uri",

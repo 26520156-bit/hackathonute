@@ -87,11 +87,98 @@
     btn.textContent = state.voiceAlarmEnabled ? "Cảnh báo giọng nói: Bật" : "Cảnh báo giọng nói: Tắt";
   });
 
+  const SESSION_KEY_API = "trustshield_session_ai_key";
+  const SESSION_KEY_PROVIDER = "trustshield_session_ai_provider";
+
+  function readSessionSafe(k) {
+    try {
+      return window.sessionStorage ? window.sessionStorage.getItem(k) || "" : "";
+    } catch {
+      return "";
+    }
+  }
+
+  function writeSessionSafe(k, v) {
+    try {
+      if (!window.sessionStorage) return;
+      if (v) window.sessionStorage.setItem(k, v);
+      else window.sessionStorage.removeItem(k);
+    } catch {
+      // Ignore private browsing storage error
+    }
+  }
+
+  function syncAiKeyFromSession() {
+    const savedKey = readSessionSafe(SESSION_KEY_API);
+    const savedProv = readSessionSafe(SESSION_KEY_PROVIDER);
+    const keyInp = $("byokApiKeyInput");
+    const provSel = $("aiProviderSelect");
+    if (keyInp && savedKey) keyInp.value = savedKey;
+    if (provSel && savedProv) {
+      const hasOpt = Array.from(provSel.options).some((o) => o.value === savedProv);
+      if (hasOpt) provSel.value = savedProv;
+    }
+  }
+
+  function saveAiKeyToSession() {
+    const keyVal = $("byokApiKeyInput")?.value.trim() || "";
+    const provVal = $("aiProviderSelect")?.value || "auto";
+    writeSessionSafe(SESSION_KEY_API, keyVal);
+    if (provVal && provVal !== "auto") {
+      writeSessionSafe(SESSION_KEY_PROVIDER, provVal);
+    }
+  }
+
+  $("byokApiKeyInput")?.addEventListener("input", saveAiKeyToSession);
+  $("aiProviderSelect")?.addEventListener("change", saveAiKeyToSession);
+
   $("btnClearApiKey")?.addEventListener("click", () => {
     const inp = $("byokApiKeyInput");
     if (inp) inp.value = "";
-    showToast("Đã xóa API Key khỏi bộ nhớ phiên.");
+    writeSessionSafe(SESSION_KEY_API, "");
+    writeSessionSafe(SESSION_KEY_PROVIDER, "");
+    if ($("aiTestResultText")) {
+      $("aiTestResultText").textContent = "Đã xóa API Key khỏi phiên trình duyệt (áp dụng chung cho cả :4011, :4012, :4013).";
+    }
+    showToast("Đã xóa API Key khỏi phiên.");
   });
+
+  $("btnTestAiKey")?.addEventListener("click", async () => {
+    const statusEl = $("aiTestResultText");
+    if (statusEl) statusEl.textContent = "Đang kiểm tra kết nối AI...";
+    saveAiKeyToSession();
+    try {
+      const res = await fetch("./api/v1/voice-job/ai/test-key", {
+        method: "POST",
+        headers: buildAiHeaders(),
+        body: JSON.stringify({ provider: getSelectedAiProvider() }),
+      });
+      const data = await res.json();
+      if (statusEl) {
+        statusEl.textContent = data.ok
+          ? "Kết nối thành công: " + data.provider + " (" + data.model + ") · " + data.latencyMs + " ms"
+          : (data.message || "Chưa kết nối được AI ngoài — đang dùng lõi nội bộ.");
+      }
+      showToast(data.ok ? "Kết nối AI thành công (" + data.latencyMs + " ms)" : (data.message || "Dùng lõi nội bộ"));
+    } catch {
+      if (statusEl) statusEl.textContent = "Lỗi mạng khi kiểm tra kết nối AI.";
+    }
+  });
+
+  $("btnEmergencyHangupBank")?.addEventListener("click", () => {
+    audioCtrl.stopCapture();
+    updateCaptureUi(false);
+    const msg =
+      "Đã dừng thu âm an toàn. Hãy cúp máy cuộc gọi nghi ngờ ngay lập tức và tự bấm gọi tổng đài in sau thẻ ngân hàng hoặc 113 / Cục A05 (069.219.4053).";
+    showToast(msg);
+    if (state.voiceAlarmEnabled) {
+      window.TrustShieldLiveCall.speakVietnameseAlert(
+        "Vui lòng cúp máy ngay lập tức, không chuyển tiền, không đọc mã ô tê pê và gọi số tổng đài in sau thẻ ngân hàng hoặc 113.",
+      );
+    }
+  });
+
+  syncAiKeyFromSession();
 
   // --- Load Initial AI Status & Job Samples ---
   async function loadInitialStatus() {
@@ -146,6 +233,16 @@
   updateSessionLabel();
 
   function setCaptureModeUi(mode) {
+    const displaySupported = window.TrustShieldLiveCall.supportsDisplayAudio();
+    const fallbackNote = $("mobileAudioFallbackNote");
+    if (mode === "INTERNAL_SYSTEM_AUDIO" && !displaySupported) {
+      if (fallbackNote) fallbackNote.classList.remove("hidden");
+      showToast("Điện thoại không hỗ trợ getDisplayMedia — tự động gợi ý Chế độ A (Micro loa ngoài) hoặc tải .wav/.m4a.");
+      mode = "EXTERNAL_MIC";
+    } else if (fallbackNote) {
+      fallbackNote.classList.add("hidden");
+    }
+
     state.captureMode = mode;
     audioCtrl.setCaptureMode(mode);
     const btnA = $("btnModeExternalMic");
@@ -383,11 +480,16 @@
     let pcmBase64 = "";
 
     if (fileInp && fileInp.files && fileInp.files[0]) {
-      try {
-        pcmBase64 = await readFileAsBase64(fileInp.files[0]);
-      } catch (e) {
-        showToast(e.message);
-        return;
+      const f = fileInp.files[0];
+      if (/\.m4a$/i.test(f.name) && !transcriptChunk) {
+        showToast("Đã nhận tệp .m4a trên di động — hãy gõ nhanh tóm tắt lời thoại bên trên hoặc xuất .wav để chạy phân tích phổ FFT.");
+      } else if (/\.wav$/i.test(f.name) || f.type === "audio/wav" || f.type === "audio/x-wav") {
+        try {
+          pcmBase64 = await readFileAsBase64(f);
+        } catch (e) {
+          showToast(e.message);
+          return;
+        }
       }
     }
 

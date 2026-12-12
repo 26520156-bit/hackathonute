@@ -325,7 +325,73 @@ interface GeminiVisionOcrOutput {
 }
 
 const geminiVisionBreaker = new CircuitBreaker("gemini-vision-receipt", 3, 30_000);
-const GEMINI_VISION_TIMEOUT_MS = 3_500;
+const openAiVisionBreaker = new CircuitBreaker("openai-vision-receipt", 3, 30_000);
+const anthropicVisionBreaker = new CircuitBreaker("anthropic-vision-receipt", 3, 30_000);
+const VISION_TIMEOUT_MS = 3_500;
+
+const visionAiTelemetry = {
+  totalCalls: 0,
+  totalLatencyMs: 0,
+  lastProvider: "binary-ela-heuristic" as "gemini" | "openai" | "anthropic" | "binary-ela-heuristic",
+};
+
+export function getVisionAiStatus(): {
+  failoverOrder: readonly ["gemini", "openai", "anthropic", "binary-ela-heuristic"];
+  providers: ReadonlyArray<{ provider: "gemini" | "openai" | "anthropic"; envVar: string; configured: boolean; model: string }>;
+  avgLatencyMs: number;
+  totalCalls: number;
+  lastProvider: string;
+} {
+  return {
+    failoverOrder: ["gemini", "openai", "anthropic", "binary-ela-heuristic"],
+    providers: [
+      {
+        provider: "gemini",
+        envVar: "GEMINI_API_KEY",
+        configured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+        model: process.env.GEMINI_VISION_MODEL?.trim() || "gemini-2.5-flash",
+      },
+      {
+        provider: "openai",
+        envVar: "OPENAI_API_KEY",
+        configured: Boolean(process.env.OPENAI_API_KEY?.trim()),
+        model: process.env.OPENAI_VISION_MODEL?.trim() || "gpt-4o-mini",
+      },
+      {
+        provider: "anthropic",
+        envVar: "ANTHROPIC_API_KEY",
+        configured: Boolean(process.env.ANTHROPIC_API_KEY?.trim()),
+        model: process.env.ANTHROPIC_VISION_MODEL?.trim() || "claude-3-5-haiku-latest",
+      },
+    ],
+    avgLatencyMs:
+      visionAiTelemetry.totalCalls > 0
+        ? Math.round(visionAiTelemetry.totalLatencyMs / visionAiTelemetry.totalCalls)
+        : 0,
+    totalCalls: visionAiTelemetry.totalCalls,
+    lastProvider: visionAiTelemetry.lastProvider,
+  };
+}
+
+function buildVisionPrompt(redactedNote: string, claimedAmountVnd?: number): string {
+  return [
+    "Bạn là chuyên gia pháp y hình ảnh biên lai chuyển khoản ngân hàng Việt Nam.",
+    "Hãy đọc OCR từ ảnh biên lai và phát hiện dấu hiệu chỉnh sửa font chữ, căn lề, màu nền, cắt ghép số tiền.",
+    redactedNote ? `Ghi chú đi kèm (đã che PII): ${redactedNote.slice(0, 500)}` : "",
+    typeof claimedAmountVnd === "number" ? `Số tiền đối phương khai báo: ${claimedAmountVnd} VND.` : "",
+    "Trả về DUY NHẤT một JSON object hợp lệ:",
+    '{"bankName": string|null, "amountVnd": number|null, "transactionRef": string|null, "recipientAccountMasked": string|null, "aiSuspicionScore": number (0-100), "aiRiskLevel": "LOW"|"MEDIUM"|"HIGH"|"CRITICAL", "visualForgerySignals": string[]}',
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function normalizeVisionMime(mimeType: string): "image/png" | "image/jpeg" | "image/webp" {
+  const lower = mimeType.toLowerCase();
+  if (lower === "image/png") return "image/png";
+  if (lower === "image/webp") return "image/webp";
+  return "image/jpeg";
+}
 
 async function callGeminiVisionReceiptOcr(
   cleanBase64: string,
@@ -338,28 +404,13 @@ async function callGeminiVisionReceiptOcr(
 
   const model = process.env.GEMINI_VISION_MODEL?.trim() || "gemini-2.5-flash";
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-  const prompt = [
-    "Bạn là chuyên gia pháp y hình ảnh biên lai chuyển khoản ngân hàng Việt Nam.",
-    "Hãy đọc OCR từ ảnh biên lai và phát hiện dấu hiệu chỉnh sửa font chữ, căn lề, màu nền, cắt ghép số tiền.",
-    redactedNote ? `Ghi chú đi kèm (đã che PII): ${redactedNote.slice(0, 500)}` : "",
-    typeof claimedAmountVnd === "number" ? `Số tiền đối phương khai báo: ${claimedAmountVnd} VND.` : "",
-    "Trả về DUY NHẤT một JSON object hợp lệ:",
-    '{"bankName": string|null, "amountVnd": number|null, "transactionRef": string|null, "recipientAccountMasked": string|null, "aiSuspicionScore": number (0-100), "aiRiskLevel": "LOW"|"MEDIUM"|"HIGH"|"CRITICAL", "visualForgerySignals": string[]}',
-  ]
-    .filter(Boolean)
-    .join("\n");
-
-  const safeMime = /^image\/(png|jpeg|jpg|webp)$/i.test(mimeType)
-    ? mimeType === "image/jpg"
-      ? "image/jpeg"
-      : mimeType
-    : "image/jpeg";
+  const prompt = buildVisionPrompt(redactedNote, claimedAmountVnd);
+  const safeMime = normalizeVisionMime(mimeType);
 
   const res = await fetch(endpoint, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    signal: AbortSignal.timeout(GEMINI_VISION_TIMEOUT_MS),
+    signal: AbortSignal.timeout(VISION_TIMEOUT_MS),
     body: JSON.stringify({
       contents: [
         {
@@ -390,6 +441,155 @@ async function callGeminiVisionReceiptOcr(
   if (!jsonStr) return null;
 
   return JSON.parse(jsonStr) as GeminiVisionOcrOutput;
+}
+
+async function callOpenAiVisionReceiptOcr(
+  cleanBase64: string,
+  mimeType: string,
+  redactedNote: string,
+  claimedAmountVnd?: number,
+): Promise<GeminiVisionOcrOutput | null> {
+  const apiKey = process.env.OPENAI_API_KEY?.trim();
+  if (!apiKey || !cleanBase64) return null;
+
+  const baseUrl = (process.env.OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1").replace(/\/$/, "");
+  const model = process.env.OPENAI_VISION_MODEL?.trim() || "gpt-4o-mini";
+  const safeMime = normalizeVisionMime(mimeType);
+
+  const res = await fetch(`${baseUrl}/chat/completions`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${apiKey}`,
+    },
+    signal: AbortSignal.timeout(VISION_TIMEOUT_MS),
+    body: JSON.stringify({
+      model,
+      temperature: 0.1,
+      max_tokens: 400,
+      response_format: { type: "json_object" },
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: buildVisionPrompt(redactedNote, claimedAmountVnd) },
+            { type: "image_url", image_url: { url: `data:${safeMime};base64,${cleanBase64}` } },
+          ],
+        },
+      ],
+    }),
+  });
+
+  if (!res.ok) throw new Error(`OpenAI Vision HTTP ${res.status}`);
+  const payload = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+  const text = payload.choices?.[0]?.message?.content ?? "";
+  const jsonStr = extractFirstJsonObject(text);
+  if (!jsonStr) return null;
+  return JSON.parse(jsonStr) as GeminiVisionOcrOutput;
+}
+
+async function callAnthropicVisionReceiptOcr(
+  cleanBase64: string,
+  mimeType: string,
+  redactedNote: string,
+  claimedAmountVnd?: number,
+): Promise<GeminiVisionOcrOutput | null> {
+  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+  if (!apiKey || !cleanBase64) return null;
+
+  const model = process.env.ANTHROPIC_VISION_MODEL?.trim() || "claude-3-5-haiku-latest";
+  const safeMime = normalizeVisionMime(mimeType);
+
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+    },
+    signal: AbortSignal.timeout(VISION_TIMEOUT_MS),
+    body: JSON.stringify({
+      model,
+      max_tokens: 400,
+      temperature: 0.1,
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "image",
+              source: { type: "base64", media_type: safeMime, data: cleanBase64 },
+            },
+            { type: "text", text: buildVisionPrompt(redactedNote, claimedAmountVnd) },
+          ],
+        },
+      ],
+    }),
+  });
+
+  if (!res.ok) throw new Error(`Anthropic Vision HTTP ${res.status}`);
+  const payload = (await res.json()) as { content?: Array<{ type?: string; text?: string }> };
+  const text = payload.content?.find((c) => c.type === "text")?.text ?? "";
+  const jsonStr = extractFirstJsonObject(text);
+  if (!jsonStr) return null;
+  return JSON.parse(jsonStr) as GeminiVisionOcrOutput;
+}
+
+async function queryVisionOcrFailover(
+  cleanBase64: string,
+  mimeType: string,
+  redactedNote: string,
+  claimedAmountVnd?: number,
+): Promise<GeminiVisionOcrOutput | null> {
+  if (!cleanBase64) return null;
+
+  const steps: Array<{
+    name: "gemini" | "openai" | "anthropic";
+    enabled: boolean;
+    run: () => Promise<GeminiVisionOcrOutput | null>;
+  }> = [
+    {
+      name: "gemini",
+      enabled: Boolean(process.env.GEMINI_API_KEY?.trim()),
+      run: () =>
+        geminiVisionBreaker.execute(
+          () => callGeminiVisionReceiptOcr(cleanBase64, mimeType, redactedNote, claimedAmountVnd),
+          () => null,
+        ),
+    },
+    {
+      name: "openai",
+      enabled: Boolean(process.env.OPENAI_API_KEY?.trim()),
+      run: () =>
+        openAiVisionBreaker.execute(
+          () => callOpenAiVisionReceiptOcr(cleanBase64, mimeType, redactedNote, claimedAmountVnd),
+          () => null,
+        ),
+    },
+    {
+      name: "anthropic",
+      enabled: Boolean(process.env.ANTHROPIC_API_KEY?.trim()),
+      run: () =>
+        anthropicVisionBreaker.execute(
+          () => callAnthropicVisionReceiptOcr(cleanBase64, mimeType, redactedNote, claimedAmountVnd),
+          () => null,
+        ),
+    },
+  ];
+
+  for (const step of steps) {
+    if (!step.enabled) continue;
+    const started = performance.now();
+    const out = await step.run();
+    visionAiTelemetry.totalCalls += 1;
+    visionAiTelemetry.totalLatencyMs += Math.max(1, performance.now() - started);
+    if (out) {
+      visionAiTelemetry.lastProvider = step.name;
+      return out;
+    }
+  }
+  visionAiTelemetry.lastProvider = "binary-ela-heuristic";
+  return null;
 }
 
 export interface ReceiptForensicsExecutionResult {
@@ -477,19 +677,17 @@ export async function analyzeReceiptForensics(
     );
   }
 
-  // Tầng 2B: Multimodal Vision OCR (Gemini Vision nếu có GEMINI_API_KEY, tự động fallback heuristic < 10ms)
+  // Tầng 2B: Multimodal Vision OCR Failover (Gemini -> OpenAI -> Anthropic -> Binary/ELA Heuristic)
   const redactedNote = redactPiiForLlm(req.noteText).sanitizedText;
   let engine: "llm+rules" | "deterministic-rules-fallback" = "deterministic-rules-fallback";
-  let aiVision: GeminiVisionOcrOutput | null = null;
-
-  if (process.env.GEMINI_API_KEY?.trim() && cleanBase64.length > 0) {
-    aiVision = await geminiVisionBreaker.execute(
-      () => callGeminiVisionReceiptOcr(cleanBase64, mimeType, redactedNote, req.claimedAmountVnd),
-      () => null,
-    );
-    if (aiVision) {
-      engine = "llm+rules";
-    }
+  const aiVision = await queryVisionOcrFailover(
+    cleanBase64,
+    mimeType,
+    redactedNote,
+    req.claimedAmountVnd,
+  );
+  if (aiVision) {
+    engine = "llm+rules";
   }
 
   const fallbackOcr = heuristicOcrExtract(fileName, req.noteText, rawBytes);

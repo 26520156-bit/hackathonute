@@ -59,7 +59,8 @@ export function redactPiiStrict(raw: string, ephemeralKey?: string): {
   return { sanitizedText: text, entitiesCount: count };
 }
 
-export type AiProviderName = "auto" | "gemini" | "openai" | "anthropic" | "offline";
+export type AiProviderName = "auto" | "gemini" | "openai" | "anthropic" | "groq" | "offline";
+export type ConcreteAiProvider = "gemini" | "openai" | "anthropic" | "groq";
 
 export interface AiReasoningRequest {
   task: "LIVE_CALL_SCAM" | "JOB_SCAM";
@@ -73,7 +74,7 @@ export interface AiReasoningRequest {
 
 export interface AiReasoningOutcome {
   usedExternalAi: boolean;
-  providerUsed: "gemini" | "openai" | "anthropic" | "offline-fallback";
+  providerUsed: ConcreteAiProvider | "offline-fallback";
   modelUsed: string;
   keySource: "BYOK_HEADER" | "SERVER_ENV" | "NONE";
   aiRiskScore: number;
@@ -85,9 +86,19 @@ export interface AiReasoningOutcome {
   fallbackReason?: string;
 }
 
+export interface AiConnectionPingResult {
+  ok: boolean;
+  provider: ConcreteAiProvider | "offline";
+  model: string;
+  keySource: "BYOK_HEADER" | "SERVER_ENV" | "NONE";
+  latencyMs: number;
+  code: string;
+  message: string;
+}
+
 const aiCircuit = new CircuitBreaker("voice-job-llm-bridge", 4, 25_000);
 const SECRET_PATTERN_RE =
-  /\b(?:sk-ant-[A-Za-z0-9_-]{12,}|sk-proj-[A-Za-z0-9_-]{12,}|sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,})\b/g;
+  /\b(?:gsk_[A-Za-z0-9_-]{16,}|sk-ant-[A-Za-z0-9_-]{12,}|sk-proj-[A-Za-z0-9_-]{12,}|sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,})\b/g;
 
 /**
  * Rà soát sạch mọi chuỗi bí mật / khóa BYOK trước khi trả về client hoặc ghi nhật ký.
@@ -104,8 +115,9 @@ export function scrubApiSecrets(text: string, ephemeralKey?: string): string {
 function resolveProviderAndKey(
   requested: AiProviderName | undefined,
   byokHeader?: string,
+  allowEnvEvenIfDisabled = false,
 ): {
-  provider: "gemini" | "openai" | "anthropic" | null;
+  provider: ConcreteAiProvider | null;
   apiKey: string;
   keySource: "BYOK_HEADER" | "SERVER_ENV" | "NONE";
 } {
@@ -119,6 +131,9 @@ function resolveProviderAndKey(
     if (mode === "gemini" || (mode === "auto" && byok.startsWith("AIza"))) {
       return { provider: "gemini", apiKey: byok, keySource: "BYOK_HEADER" };
     }
+    if (mode === "groq" || (mode === "auto" && byok.startsWith("gsk_"))) {
+      return { provider: "groq", apiKey: byok, keySource: "BYOK_HEADER" };
+    }
     if (mode === "anthropic" || (mode === "auto" && byok.startsWith("sk-ant-"))) {
       return { provider: "anthropic", apiKey: byok, keySource: "BYOK_HEADER" };
     }
@@ -130,43 +145,56 @@ function resolveProviderAndKey(
   }
 
   // Không dùng khóa môi trường khi đang chạy chế độ test offline
-  if (process.env.DISABLE_EXTERNAL_LLM === "1") {
+  if (process.env.DISABLE_EXTERNAL_LLM === "1" && !allowEnvEvenIfDisabled) {
     return { provider: null, apiKey: "", keySource: "NONE" };
   }
 
   const envGemini = (process.env.GEMINI_API_KEY ?? "").trim();
   const envOpenAi = (process.env.OPENAI_API_KEY ?? "").trim();
   const envAnthropic = (process.env.ANTHROPIC_API_KEY ?? "").trim();
+  const envGroq = (process.env.GROQ_API_KEY ?? "").trim();
 
   if (mode === "gemini" && envGemini) return { provider: "gemini", apiKey: envGemini, keySource: "SERVER_ENV" };
   if (mode === "openai" && envOpenAi) return { provider: "openai", apiKey: envOpenAi, keySource: "SERVER_ENV" };
   if (mode === "anthropic" && envAnthropic) return { provider: "anthropic", apiKey: envAnthropic, keySource: "SERVER_ENV" };
+  if (mode === "groq" && envGroq) return { provider: "groq", apiKey: envGroq, keySource: "SERVER_ENV" };
 
   if (mode === "auto") {
     if (envGemini) return { provider: "gemini", apiKey: envGemini, keySource: "SERVER_ENV" };
     if (envOpenAi) return { provider: "openai", apiKey: envOpenAi, keySource: "SERVER_ENV" };
     if (envAnthropic) return { provider: "anthropic", apiKey: envAnthropic, keySource: "SERVER_ENV" };
+    if (envGroq) return { provider: "groq", apiKey: envGroq, keySource: "SERVER_ENV" };
   }
 
   return { provider: null, apiKey: "", keySource: "NONE" };
 }
 
+export const DEFAULT_MODELS: Readonly<Record<ConcreteAiProvider, string>> = {
+  gemini: "gemini-2.5-flash",
+  openai: "gpt-4o-mini",
+  anthropic: "claude-3-5-haiku-latest",
+  groq: "llama-3.3-70b-versatile",
+};
+
 export function getConfiguredAiStatus(): {
-  providers: Record<"gemini" | "openai" | "anthropic", { envConfigured: boolean; model: string }>;
+  providers: Record<ConcreteAiProvider, { envConfigured: boolean; model: string }>;
   byokSupported: boolean;
+  sharedSessionStorageKeys: { key: string; provider: string };
   piiRedactionMandatory: boolean;
   riskFloorEnforced: boolean;
 } {
   return {
     providers: {
-      gemini: { envConfigured: Boolean((process.env.GEMINI_API_KEY ?? "").trim()), model: "gemini-2.5-flash" },
-      openai: { envConfigured: Boolean((process.env.OPENAI_API_KEY ?? "").trim()), model: "gpt-4o-mini" },
-      anthropic: {
-        envConfigured: Boolean((process.env.ANTHROPIC_API_KEY ?? "").trim()),
-        model: "claude-3-5-haiku-20241022",
-      },
+      gemini: { envConfigured: Boolean((process.env.GEMINI_API_KEY ?? "").trim()), model: DEFAULT_MODELS.gemini },
+      openai: { envConfigured: Boolean((process.env.OPENAI_API_KEY ?? "").trim()), model: DEFAULT_MODELS.openai },
+      anthropic: { envConfigured: Boolean((process.env.ANTHROPIC_API_KEY ?? "").trim()), model: DEFAULT_MODELS.anthropic },
+      groq: { envConfigured: Boolean((process.env.GROQ_API_KEY ?? "").trim()), model: DEFAULT_MODELS.groq },
     },
     byokSupported: true,
+    sharedSessionStorageKeys: {
+      key: "trustshield_session_ai_key",
+      provider: "trustshield_session_ai_provider",
+    },
     piiRedactionMandatory: true,
     riskFloorEnforced: true,
   };
@@ -206,28 +234,31 @@ function parseJsonFromLlmText(rawText: string): { riskScore?: number; summaryVi?
 }
 
 async function callExternalProvider(
-  provider: "gemini" | "openai" | "anthropic",
+  provider: ConcreteAiProvider,
   apiKey: string,
   systemPrompt: string,
   userContent: string,
+  timeoutMs = 2_800,
+  maxTokens = 280,
 ): Promise<{ model: string; rawText: string }> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 2_800);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     if (provider === "gemini") {
-      const model = "gemini-2.5-flash";
+      const model = DEFAULT_MODELS.gemini;
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
       const resp = await fetch(url, {
         method: "POST",
         signal: controller.signal,
+        redirect: "error",
         headers: {
           "Content-Type": "application/json",
           "x-goog-api-key": apiKey,
         },
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: `${systemPrompt}\n\nNội dung cần phân tích:\n${userContent}` }] }],
-          generationConfig: { temperature: 0.1, maxOutputTokens: 280 },
+          generationConfig: { temperature: 0.1, maxOutputTokens: maxTokens },
         }),
       });
       if (!resp.ok) throw new Error(`Gemini HTTP ${resp.status}`);
@@ -238,11 +269,16 @@ async function callExternalProvider(
       return { model, rawText: text };
     }
 
-    if (provider === "openai") {
-      const model = "gpt-4o-mini";
-      const resp = await fetch("https://api.openai.com/v1/chat/completions", {
+    if (provider === "openai" || provider === "groq") {
+      const model = DEFAULT_MODELS[provider];
+      const endpoint =
+        provider === "groq"
+          ? "https://api.groq.com/openai/v1/chat/completions"
+          : "https://api.openai.com/v1/chat/completions";
+      const resp = await fetch(endpoint, {
         method: "POST",
         signal: controller.signal,
+        redirect: "error",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${apiKey}`,
@@ -250,24 +286,25 @@ async function callExternalProvider(
         body: JSON.stringify({
           model,
           temperature: 0.1,
-          max_tokens: 280,
+          max_tokens: maxTokens,
           messages: [
             { role: "system", content: systemPrompt },
             { role: "user", content: userContent },
           ],
         }),
       });
-      if (!resp.ok) throw new Error(`OpenAI HTTP ${resp.status}`);
+      if (!resp.ok) throw new Error(`${provider === "groq" ? "Groq" : "OpenAI"} HTTP ${resp.status}`);
       const json = (await resp.json()) as {
         choices?: Array<{ message?: { content?: string } }>;
       };
       return { model, rawText: json.choices?.[0]?.message?.content ?? "" };
     }
 
-    const model = "claude-3-5-haiku-20241022";
+    const model = DEFAULT_MODELS.anthropic;
     const resp = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       signal: controller.signal,
+      redirect: "error",
       headers: {
         "Content-Type": "application/json",
         "x-api-key": apiKey,
@@ -275,7 +312,7 @@ async function callExternalProvider(
       },
       body: JSON.stringify({
         model,
-        max_tokens: 280,
+        max_tokens: maxTokens,
         system: systemPrompt,
         messages: [{ role: "user", content: userContent }],
       }),
@@ -287,6 +324,80 @@ async function callExternalProvider(
     return { model, rawText: json.content?.[0]?.text ?? "" };
   } finally {
     clearTimeout(timeout);
+  }
+}
+
+/**
+ * Ping kiểm tra nhanh API Key AI thật (200 OK + độ trễ ms).
+ * TUYỆT ĐỐI không lưu khóa xuống đĩa/WAL hay in ra log/response!
+ */
+export async function testAiProviderConnection(params: {
+  provider?: AiProviderName;
+  byokApiKey?: string;
+}): Promise<AiConnectionPingResult> {
+  const started = performance.now();
+  const resolved = resolveProviderAndKey(params.provider, params.byokApiKey, true);
+
+  if (!resolved.provider || !resolved.apiKey) {
+    return {
+      ok: false,
+      provider: "offline",
+      model: "trustshield-deterministic-dsp-nlp-v1",
+      keySource: "NONE",
+      latencyMs: Math.round((performance.now() - started) * 100) / 100,
+      code: "NO_API_KEY",
+      message: "Chưa có API Key cho nhà cung cấp đã chọn. Hệ thống vẫn hoạt động 100% bằng bộ não Hybrid DSP/ML nội bộ.",
+    };
+  }
+
+  if (process.env.DISABLE_EXTERNAL_LLM === "1" && !params.byokApiKey) {
+    return {
+      ok: false,
+      provider: resolved.provider,
+      model: DEFAULT_MODELS[resolved.provider],
+      keySource: resolved.keySource,
+      latencyMs: Math.round((performance.now() - started) * 100) / 100,
+      code: "OFFLINE_TEST_MODE",
+      message: "Đang bật DISABLE_EXTERNAL_LLM=1 trong môi trường kiểm thử nội bộ.",
+    };
+  }
+
+  try {
+    const res = await callExternalProvider(
+      resolved.provider,
+      resolved.apiKey,
+      "Reply with exactly OK.",
+      "ping",
+      4_000,
+      16,
+    );
+    const latencyMs = Math.round((performance.now() - started) * 100) / 100;
+    return {
+      ok: true,
+      provider: resolved.provider,
+      model: res.model,
+      keySource: resolved.keySource,
+      latencyMs,
+      code: "CONNECTED",
+      message: `Kết nối ${resolved.provider} (${res.model}) thành công trong ${latencyMs} ms.`,
+    };
+  } catch (err) {
+    const latencyMs = Math.round((performance.now() - started) * 100) / 100;
+    const rawMsg = err instanceof Error ? err.message : "UNAVAILABLE";
+    const statusHint = /HTTP\s*(401|403|400)/.test(rawMsg)
+      ? "API Key không hợp lệ hoặc không có quyền truy cập model này."
+      : /HTTP\s*429/.test(rawMsg)
+        ? "API Key đang hết hạn mức hoặc bị giới hạn tốc độ (429)."
+        : "Không thể kết nối tới nhà cung cấp AI (lỗi mạng hoặc quá thời gian chờ).";
+    return {
+      ok: false,
+      provider: resolved.provider,
+      model: DEFAULT_MODELS[resolved.provider],
+      keySource: resolved.keySource,
+      latencyMs,
+      code: /HTTP\s*(401|403|400)/.test(rawMsg) ? "BAD_KEY" : "UNAVAILABLE",
+      message: scrubApiSecrets(statusHint, params.byokApiKey),
+    };
   }
 }
 

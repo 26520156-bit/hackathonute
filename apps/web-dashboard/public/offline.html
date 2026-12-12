@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0F172A" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="TrustShield" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <title>TrustShield AI — Hỗ Trợ Khẩn Cấp Ngoại Tuyến (Offline)</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --canvas: #fafaf8;
+      --surface: #ffffff;
+      --sunken: #f2f1ed;
+      --line: #e6e4df;
+      --ink: #111827;
+      --ink-2: #4b5563;
+      --accent: #1e4f8f;
+      --danger: #dc2626;
+      --danger-soft: #fdf0ef;
+      --danger-ink: #b91c1c;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --canvas: #0a0b0e;
+        --surface: #12141a;
+        --sunken: #1a1d26;
+        --line: #242834;
+        --ink: #f0f2f5;
+        --ink-2: #b0b7c6;
+        --accent: #8db4e8;
+        --danger: #ef6b62;
+        --danger-soft: #291819;
+        --danger-ink: #f69f98;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: max(20px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom));
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: "Be Vietnam Pro", "Inter", "Segoe UI", system-ui, sans-serif;
+      font-size: 16px;
+      line-height: 1.55;
+    }
+    .wrap { max-width: 720px; margin: 0 auto; display: grid; gap: 16px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .hero { border-color: var(--danger); background: var(--danger-soft); }
+    h1 { margin: 0 0 8px; font-size: 22px; line-height: 1.3; }
+    h2 { margin: 0 0 10px; font-size: 17px; }
+    p { margin: 0; color: var(--ink-2); }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-height: 46px; padding: 10px 18px; border-radius: 8px;
+      border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+      font: inherit; font-weight: 600; text-decoration: none; cursor: pointer;
+    }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .hotline-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 10px; margin-top: 10px; }
+    .hotline-card {
+      display: flex; flex-direction: column; gap: 4px; padding: 12px 14px;
+      border: 1px solid var(--line); border-radius: 10px; background: var(--sunken);
+      text-decoration: none; color: inherit;
+    }
+    .hotline-num { font-size: 20px; font-weight: 700; color: var(--danger-ink); font-variant-numeric: tabular-nums; }
+    .hotline-label { font-size: 13.5px; color: var(--ink-2); }
+    .bank-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-top: 10px; }
+    .bank-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px;
+      text-decoration: none; color: inherit; min-height: 44px;
+    }
+    .bank-row strong { font-weight: 600; }
+    .bank-row span { font-family: Consolas, monospace; color: var(--accent); font-weight: 600; }
+    .rules { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; color: var(--ink-2); }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="card hero">
+      <h1>Đang ngoại tuyến — Danh bạ khẩn cấp chống lừa đảo vẫn hoạt động</h1>
+      <p>Thiết bị hiện chưa có kết nối Internet. Nếu bạn đang gặp cuộc gọi nghi lừa đảo hoặc vừa lỡ chuyển tiền, hãy gọi ngay tổng đài chính thức dưới đây.</p>
+      <div class="actions">
+        <button type="button" class="btn btn-primary" onclick="location.reload()">Thử kết nối lại</button>
+        <a class="btn" href="/">Quay về TrustShield</a>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Tổng đài khẩn cấp toàn quốc (Bấm để gọi ngay)</h2>
+      <div class="hotline-grid">
+        <a class="hotline-card" href="tel:113">
+          <span class="hotline-num">113</span>
+          <span class="hotline-label">Cảnh sát phản ứng nhanh (24/7)</span>
+        </a>
+        <a class="hotline-card" href="tel:156">
+          <span class="hotline-num">156</span>
+          <span class="hotline-label">Báo cuộc gọi / SMS lừa đảo (Bộ TT&amp;TT)</span>
+        </a>
+        <a class="hotline-card" href="tel:0692194053">
+          <span class="hotline-num">069.219.4053</span>
+          <span class="hotline-label">Cục An ninh mạng &amp; Phòng chống tội phạm CNC (A05)</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>4 Nguyên tắc vàng khi chưa có mạng kiểm tra</h2>
+      <ol class="rules">
+        <li>Công an, Viện kiểm sát, Tòa án không bao giờ làm việc qua điện thoại, video call hay yêu cầu chuyển tiền để "xác minh".</li>
+        <li>Tuyệt đối không cài tệp .APK ngoài Google Play / App Store (như VNeID giả, Thuế giả, Điện lực giả).</li>
+        <li>Không đọc mã OTP, SmartOTP, mật khẩu ngân hàng hay 12 từ khôi phục ví cho bất kỳ ai.</li>
+        <li>Nếu lỡ chuyển tiền hoặc nghi lộ tài khoản, gọi ngay tổng đài khóa thẻ của ngân hàng dưới đây trong vòng 5 phút.</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>Tổng đài khóa thẻ / tài khoản khẩn cấp 15 Ngân hàng Việt Nam</h2>
+      <div class="bank-list">
+        <a class="bank-row" href="tel:1900545413"><strong>Vietcombank</strong><span>1900 5454 13</span></a>
+        <a class="bank-row" href="tel:1800588822"><strong>Techcombank</strong><span>1800 588 822</span></a>
+        <a class="bank-row" href="tel:1900545426"><strong>MBBank</strong><span>1900 5454 26</span></a>
+        <a class="bank-row" href="tel:19009247"><strong>BIDV</strong><span>1900 9247</span></a>
+        <a class="bank-row" href="tel:1900558868"><strong>VietinBank</strong><span>1900 558 868</span></a>
+        <a class="bank-row" href="tel:1900545486"><strong>ACB</strong><span>1900 5454 86</span></a>
+        <a class="bank-row" href="tel:1900545415"><strong>VPBank</strong><span>1900 5454 15</span></a>
+        <a class="bank-row" href="tel:1900585885"><strong>TPBank</strong><span>1900 585 885</span></a>
+        <a class="bank-row" href="tel:1800585888"><strong>Sacombank</strong><span>1800 585 888</span></a>
+        <a class="bank-row" href="tel:1900558818"><strong>Agribank</strong><span>1900 558 818</span></a>
+        <a class="bank-row" href="tel:18008180"><strong>VIB</strong><span>1800 8180</span></a>
+        <a class="bank-row" href="tel:19006060"><strong>HDBank</strong><span>1900 6060</span></a>
+        <a class="bank-row" href="tel:18006678"><strong>OCB</strong><span>1800 6678</span></a>
+        <a class="bank-row" href="tel:19006083"><strong>MSB</strong><span>1900 6083</span></a>
+        <a class="bank-row" href="tel:1800588856"><strong>SHB</strong><span>1800 588 856</span></a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

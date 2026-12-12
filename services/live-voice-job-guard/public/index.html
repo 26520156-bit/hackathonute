@@ -85,7 +85,7 @@
             </div>
           </div>
 
-          <!-- Cấu hình BYOK AI API Key (Chỉ giữ RAM phiên) -->
+          <!-- Cấu hình BYOK AI API Key (Chỉ giữ RAM + đồng bộ sessionStorage cùng miền) -->
           <div class="ai-bar stack">
             <div class="grid-2">
               <div class="field">
@@ -94,22 +94,30 @@
                   <option value="auto">Tự động (BYOK / Env / Nội bộ DSP+NLP)</option>
                   <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
                   <option value="openai">OpenAI (gpt-4o-mini)</option>
-                  <option value="anthropic">Anthropic Claude (claude-3-5-haiku)</option>
+                  <option value="anthropic">Anthropic Claude (claude-3-5-haiku-latest)</option>
+                  <option value="groq">Groq (llama-3.3-70b-versatile)</option>
                   <option value="offline">Chế độ Offline nội bộ (0ms mạng ngoài)</option>
                 </select>
               </div>
               <div class="field">
-                <label for="byokApiKeyInput">API Key AI riêng (BYOK — không lưu đĩa)</label>
+                <label for="byokApiKeyInput">API Key AI dùng chung phiên (không lưu đĩa)</label>
                 <div class="row" style="flex-wrap:nowrap">
-                  <input id="byokApiKeyInput" type="password" placeholder="AIza... / sk-... (để trống vẫn chạy 100%)" autocomplete="off" />
-                  <button id="btnClearApiKey" type="button" class="btn btn-sm">Xóa</button>
+                  <input id="byokApiKeyInput" type="password" placeholder="AIza... / sk-... / gsk_..." autocomplete="off" />
+                  <button id="btnClearApiKey" type="button" class="btn btn-sm">Xóa khóa khỏi phiên</button>
                 </div>
               </div>
             </div>
-            <p class="hint">Hệ thống luôn tự che sạch CCCD, SĐT, STK trước khi gửi AI và giữ sàn an toàn chống hạ mức rủi ro.</p>
+            <div class="row" style="justify-content:space-between">
+              <button id="btnTestAiKey" type="button" class="btn btn-sm">Kiểm tra kết nối AI</button>
+              <span id="aiTestResultText" class="hint" style="margin:0">Tự động đồng bộ API Key với Trợ Lý AI &amp; Screen Guardian trong cùng phiên.</span>
+            </div>
           </div>
 
-          <!-- Nhập lời thoại trực tiếp / Tải tệp .WAV để demo sân khấu -->
+          <div id="mobileAudioFallbackNote" class="hint hidden" style="padding:10px 12px;border-radius:8px;border:1px solid var(--warn);background:var(--warn-soft);color:var(--warn-ink)">
+            Điện thoại iOS/Android không hỗ trợ quay âm thanh tab (getDisplayMedia). Hãy dùng <strong>Chế độ A — Micro loa ngoài</strong> hoặc tải bản ghi âm <code>.wav</code>/<code>.m4a</code> ở bên dưới.
+          </div>
+
+          <!-- Nhập lời thoại trực tiếp / Tải tệp .WAV/.M4A để demo sân khấu & di động -->
           <div class="field">
             <label for="manualTranscriptInput">Lời thoại nhận dạng tiếng Việt (vi-VN) hoặc gõ mô phỏng đoạn nói</label>
             <textarea id="manualTranscriptInput" rows="3" placeholder="Nói trực tiếp qua micro hoặc gõ câu thoại cuộc gọi cần kiểm tra ngay..."></textarea>
@@ -117,8 +125,8 @@
 
           <div class="row">
             <div class="field" style="flex:1;min-width:210px">
-              <label for="wavFileInput">Hoặc đính kèm tệp ghi âm .WAV thật (kiểm định FFT Deepfake)</label>
-              <input id="wavFileInput" type="file" accept=".wav,audio/wav" />
+              <label for="wavFileInput">Hoặc đính kèm bản ghi âm cuộc gọi .WAV / .M4A</label>
+              <input id="wavFileInput" type="file" accept=".wav,.m4a,audio/wav,audio/mp4,audio/x-m4a" />
             </div>
             <button id="btnSendManualChunk" type="button" class="btn btn-primary" style="align-self:flex-end">Phân tích đoạn gọi này</button>
           </div>
@@ -138,6 +146,11 @@
             </div>
             <div class="meter-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
               <div id="safetyMeterFill" class="meter-fill"></div>
+            </div>
+            <div class="row" style="margin-top:10px">
+              <button id="btnEmergencyHangupBank" type="button" class="btn btn-danger" style="width:100%">
+                Cúp máy &amp; Gọi tổng đài ngân hàng / Công an 113
+              </button>
             </div>
           </div>
 

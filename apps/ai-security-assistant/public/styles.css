@@ -226,6 +226,10 @@ body[data-mode] > a[href="/"] { justify-self: center; padding: 4px 12px 10px; co
 .doc-page pre { overflow-x: auto; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .doc-op { padding-top: 16px; border-top: 1px solid var(--line); }
 
+.quick-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.quick-action-btn { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border: 1px solid var(--accent); border-radius: 8px; background: var(--surface); color: var(--accent); font-size: 0.9rem; font-weight: 600; text-decoration: none; }
+.quick-action-btn:hover { background: var(--accent); color: var(--on-accent); }
+
 @media (max-width: 720px) {
   .topbar { flex-wrap: wrap; padding: 8px 12px; gap: 6px 8px; }
   /* Một hàng cho nút, một hàng cho chế độ. Tên đã có ở tiêu đề tab. */
@@ -233,13 +237,20 @@ body[data-mode] > a[href="/"] { justify-self: center; padding: 4px 12px 10px; co
   .top-actions { flex: 1; }
   #aiOpen { margin-right: auto; }
   .switch { order: 3; flex: 1 1 100%; }
-  .switch button { flex: 1; min-height: 42px; }
+  .switch button { flex: 1; min-height: 44px; }
   .suggestions { grid-template-columns: 1fr; margin-top: 20px; }
   .turn-user { max-width: 92%; }
   .answer[data-tone] { padding: 16px 16px 20px; }
-  .evidence .detail { padding-left: 14px; }
+  .evidence .detail { padding-left: 14px; overflow-wrap: anywhere; }
   .answer-bar .hint { flex-basis: 100%; margin-left: 12px; }
   #aiStatus { max-width: 45vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (max-width: 640px) {
+  body { overflow-x: hidden; }
+  .dock { position: sticky; bottom: 0; z-index: 20; border-top: 1px solid var(--line); }
+  .composer textarea, dialog input, dialog select { font-size: 16px; }
+  .composer #micButton, .composer .send { min-width: 44px; min-height: 44px; }
+  .quick-action-btn { width: 100%; justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; }

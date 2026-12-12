@@ -214,7 +214,7 @@ const state = {
   lang: keep("localStorage", "assistant-lang") === "en" ? "en" : "vi",
   autoRead: keep("localStorage", "assistant-read") === "1",
   sessionId: keep("sessionStorage", "assistant-session"),
-  // Khóa API chỉ nằm ở đây. Không bao giờ ghi vào localStorage hay sessionStorage.
+  // Khóa API dùng chung giữa các ứng dụng qua sessionStorage (syncSharedSessionAi), đóng tab là mất. Không bao giờ vào localStorage.
   ai: { provider: "auto", model: "", key: "" },
   providers: [],
   request: null,
@@ -376,9 +376,10 @@ function addAnswerTurn() {
   const prose = el("div", { class: "prose" });
   const box = el("div", { class: "answer" }, headline, waiting, prose);
   const evidence = el("div", { class: "evidence" });
+  const quickBar = el("div", { class: "quick-actions", hidden: true });
   const notes = el("div", { class: "notes" });
   const bar = el("div", { class: "answer-bar", hidden: true });
-  thread.append(el("li", { class: "turn-answer" }, box, evidence, notes, bar));
+  thread.append(el("li", { class: "turn-answer" }, box, evidence, quickBar, notes, bar));
   let text = "";
   let frame = 0;
   const paint = () => {
@@ -395,6 +396,21 @@ function addAnswerTurn() {
     },
     addEvidence(e) {
       evidence.append(evidenceCard(e));
+    },
+    setQuickActions(actions) {
+      if (!Array.isArray(actions) || !actions.length) return;
+      quickBar.replaceChildren(
+        ...actions.map((a) =>
+          el("a", {
+            class: "quick-action-btn",
+            href: a.href,
+            textContent: a.label,
+            target: "_blank",
+            rel: "noopener",
+          }),
+        ),
+      );
+      quickBar.hidden = false;
     },
     setProvider() { waiting.textContent = t("writing"); },
     addToken(chunk) {
@@ -502,6 +518,7 @@ async function ask(message, { spoken = false } = {}) {
       else if (event === "error") throw new Error(data.message);
       else if (event === "done") {
         finished = true;
+        if (Array.isArray(data.quickActions)) answer.setQuickActions(data.quickActions);
         const label = data.provider === "offline" ? t("offline") : state.providers.find((p) => p.id === data.provider)?.label ?? data.provider;
         answer.finish(data.answer, data.model ? `${label}, ${data.model}` : label);
         if ((spoken || state.autoRead) && answer.listenButton) toggleSpeech(answer.spoken(), answer.listenButton);
@@ -678,6 +695,27 @@ async function testAi() {
   }
 }
 
+const SHARED_AI_KEY_STORAGE = "trustshield_session_ai_key";
+const SHARED_AI_PROVIDER_STORAGE = "trustshield_session_ai_provider";
+
+function syncSharedSessionAi(provider, key) {
+  keep("sessionStorage", SHARED_AI_KEY_STORAGE, key || null);
+  keep("sessionStorage", SHARED_AI_PROVIDER_STORAGE, provider && provider !== "offline" && provider !== "auto" ? provider : null);
+}
+
+function hydrateSharedSessionAi() {
+  const savedKey = keep("sessionStorage", SHARED_AI_KEY_STORAGE) || "";
+  const savedProvider = keep("sessionStorage", SHARED_AI_PROVIDER_STORAGE) || "";
+  if (savedKey) {
+    const inferred =
+      savedProvider ||
+      (savedKey.startsWith("AIza") ? "gemini" : savedKey.startsWith("gsk_") ? "groq" : savedKey.startsWith("sk-ant-") ? "anthropic" : savedKey.startsWith("sk-") ? "openai" : "gemini");
+    if (specOf(inferred)) {
+      state.ai = { provider: inferred, model: specOf(inferred)?.models[0] || "", key: savedKey };
+    }
+  }
+}
+
 function saveAi(event) {
   const id = $("providerSelect").value;
   const spec = specOf(id);
@@ -689,6 +727,7 @@ function saveAi(event) {
     return;
   }
   state.ai = { provider: id, model: spec ? $("modelInput").value.trim() : "", key };
+  syncSharedSessionAi(id, key);
   $("aiStatus").textContent = aiLabel();
 }
 
@@ -892,6 +931,7 @@ $("keyReveal").addEventListener("click", () => {
 $("keyClear").addEventListener("click", () => {
   $("keyInput").value = "";
   state.ai.key = "";
+  syncSharedSessionAi("", "");
   $("aiStatus").textContent = aiLabel();
   showAiResult(t("keyCleared"));
 });
@@ -906,6 +946,7 @@ fetch(`${API}/providers`)
   .then((r) => (r.ok ? r.json() : { data: [] }))
   .then(({ data }) => {
     state.providers = data;
+    hydrateSharedSessionAi();
     fillProviders();
   })
   .catch(() => {})

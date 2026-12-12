@@ -112,15 +112,17 @@ export function foldVietnameseText(input: string): string {
 }
 
 function decodeMixedLeetToken(tok: string): string {
-  // Bảo toàn số thuần, số tiền (2tr, 1tr5, 2cu5, 500k, 10m, 2cu), thời gian (5h, 15p), mã đơn vị (c06, a05, 6so, 4so)
+  // Bảo toàn số thuần, số tiền (2tr, 1tr5, 2cu5, 500k, 10m, 2cu), dung lượng/đơn vị kỹ thuật (100mb, 5gb, 2km, 5h), mã đơn vị (c06, a05, 6so, 4so)
   if (!/[a-zA-Z]/.test(tok)) return tok;
   if (
-    /^\d+(?:k|tr|trieu|cu|m|lit|ty|ti|d|dong|vnd|usd|usdt|h|g|p|s|%|so|nghin|ngan)$/i.test(tok) ||
-    /^\d+(?:tr|trieu|cu|m|k)\d+$/i.test(tok)
+    /^\d+(?:[.,]\d+)?(?:k|tr|trieu|cu|m|lit|xi|ty|ti|d|dong|vnd|usd|usdt|h|g|p|s|%|so|nghin|ngan|mb|gb|kb|tb|ml|km|cm|mm|kg|mg|px|hz|mhz|ghz)$/i.test(
+      tok,
+    ) ||
+    /^\d+(?:tr|trieu|cu|m|k|ty|ti)\d+$/i.test(tok)
   ) {
     return tok;
   }
-  if (/^(?:c06|a05|c02|mt5|v2|v3|nd13|qd2345|tt50|tt17|2fa|3ds)$/i.test(tok)) return tok;
+  if (/^(?:c06|a05|c02|mt5|v2|v3|nd13|qd2345|tt50|tt17|2fa|3ds|4g|5g|wifi)$/i.test(tok)) return tok;
   return tok.replace(/[013457@$!]/g, (ch) => VN_LEET_MAP[ch] ?? ch);
 }
 
@@ -180,25 +182,7 @@ export function normalizeVietnameseScamText(rawInput: string): VietnameseNormali
     },
   );
 
-  // 4. Gom chữ cái đơn tách khoảng trắng (o t p -> otp, c o n g  a n -> cong an, v n e i d -> vneid)
-  working = working.replace(
-    /(?<![A-Za-zÀ-ỹ0-9])(?:[A-Za-zÀ-ỹ0-9]\s+){2,}[A-Za-zÀ-ỹ0-9](?![A-Za-zÀ-ỹ0-9])/g,
-    (match) => {
-      if (!/[A-Za-zÀ-ỹ]/.test(match)) return match;
-      // Không gom cụm tiếng Việt tự nhiên có chữ 1 ký tự như "a e di an" nếu không chứa otp/pin/cvv/stk/vneid/cong
-      const segments = match.split(/\s{2,}/).map((seg) => seg.replace(/\s+/g, ""));
-      const rebuilt = segments.join(" ");
-      const foldedCheck = foldVietnameseText(rebuilt).toLowerCase();
-      if (/(otp|0tp|pin|p1n|cvv|stk|apk|vneid|cong|ngan|hang|tien|chuyen|mat|khau|pass|bank|link|ma)/.test(foldedCheck)) {
-        hasObfuscation = true;
-        decodedCues.push(`space-split:${match.trim()}->${rebuilt}`);
-        return rebuilt;
-      }
-      return match;
-    },
-  );
-
-  // Gom riêng mẫu "o t p" / "0 t p" / "p i n" / "c v v" / "s t k"
+  // 4. Gom riêng mẫu tách chữ nhạy cảm TRƯỚC khi gom chung để không nuốt chữ số đi sau (vd: "o t p 6 số" -> "otp 6 số")
   working = working.replace(/\b([o0])\s+t\s+p\b/gi, () => {
     hasObfuscation = true;
     decodedCues.push("space-split:otp");
@@ -218,6 +202,29 @@ export function normalizeVietnameseScamText(rawInput: string): VietnameseNormali
     hasObfuscation = true;
     decodedCues.push("space-split:stk");
     return "stk";
+  });
+
+  // Gom chữ cái đơn tách khoảng trắng (chỉ gom chữ cái, không nuốt chữ số độc lập đi sau như "6 số")
+  working = working.replace(
+    /(?<![A-Za-zÀ-ỹ0-9])(?:[A-Za-zÀ-ỹ]\s+){2,}[A-Za-zÀ-ỹ](?![A-Za-zÀ-ỹ0-9])/g,
+    (match) => {
+      const segments = match.split(/\s{2,}/).map((seg) => seg.replace(/\s+/g, ""));
+      const rebuilt = segments.join(" ");
+      const foldedCheck = foldVietnameseText(rebuilt).toLowerCase();
+      if (/(otp|0tp|pin|p1n|cvv|stk|apk|vneid|cong|ngan|hang|tien|chuyen|mat|khau|pass|bank|link|ma)/.test(foldedCheck)) {
+        hasObfuscation = true;
+        decodedCues.push(`space-split:${match.trim()}->${rebuilt}`);
+        return rebuilt;
+      }
+      return match;
+    },
+  );
+
+  // Nối đuôi tệp/tên miền bị chèn khoảng trắng quanh dấu chấm ("vneid . apk" -> "vneid.apk")
+  working = working.replace(/\b([A-Za-z0-9-]+)\s*\.\s*(apk|xapk|exe|bat|top|xyz|click|icu|vip)\b/gi, (_m, a: string, b: string) => {
+    hasObfuscation = true;
+    decodedCues.push(`spaced-ext:${a}.${b}`);
+    return `${a}.${b}`;
   });
 
   // 5. Giải mã Leetspeak trên token trộn số & chữ (0tp -> otp, c0ng -> cong, 4n -> an, t13n -> tien)
@@ -260,23 +267,30 @@ export function normalizeVietnameseScamText(rawInput: string): VietnameseNormali
     }
     const [, lead, core, trail] = m;
 
-    // Chuẩn hóa tiền viết tắt dạng xen giữa số: 1tr5 -> 1.5 trieu, 2cu5 -> 2.5 trieu, 1m5 -> 1.5 trieu
-    const infixMoney = core.match(/^(\d+)(tr|trieu|cu|m)(\d+)$/);
-    if (infixMoney) {
-      const [, whole, , frac] = infixMoney;
-      expandedTokens.push(`${lead}${whole}.${frac} trieu${trail}`);
+    // Bảo toàn tuyệt đối đơn vị dung lượng / đo lường (100mb, 5gb, 200kb, 500ml, 2km, 10cm, 5kg...) để không bao giờ nhận nhầm là tiền
+    if (/^\d+(?:[.,]\d+)?(?:mb|gb|kb|tb|ml|km|cm|mm|kg|mg|px|hz|mhz|ghz)$/.test(core)) {
+      expandedTokens.push(rawTok);
       continue;
     }
 
-    // Chuẩn hóa đơn vị tiền gắn liền số (2tr -> 2 trieu, 500k -> 500 nghin, 3cu -> 3 trieu, 5lit -> 500 nghin)
-    const moneyMatch = core.match(/^(\d+(?:[.,]\d+)?)(tr|trieu|cu|k|nghin|ngan|lit|ty|ti|vnd|usd|usdt)$/);
+    // Chuẩn hóa tiền viết tắt dạng xen giữa số: 1tr5 -> 1.5 trieu, 2cu5 -> 2.5 trieu, 1m5 -> 1.5 trieu, 1ty2 -> 1.2 ty
+    const infixMoney = core.match(/^(\d+)(tr|trieu|cu|m|ty|ti)(\d+)$/);
+    if (infixMoney) {
+      const [, whole, u, frac] = infixMoney;
+      const normalizedUnit = u === "ty" || u === "ti" ? "ty" : "trieu";
+      expandedTokens.push(`${lead}${whole}.${frac} ${normalizedUnit}${trail}`);
+      continue;
+    }
+
+    // Chuẩn hóa đơn vị tiền gắn liền số (2tr -> 2 trieu, 500k -> 500 nghin, 3cu -> 3 trieu, 5lit/5xi -> 5 tram nghin)
+    const moneyMatch = core.match(/^(\d+(?:[.,]\d+)?)(tr|trieu|cu|k|nghin|ngan|lit|xi|ty|ti|vnd|usd|usdt)$/);
     if (moneyMatch) {
       const [, num, unit] = moneyMatch;
       if (unit === "tr" || unit === "trieu" || unit === "cu") {
         expandedTokens.push(`${lead}${num} trieu${trail}`);
       } else if (unit === "k" || unit === "nghin" || unit === "ngan") {
         expandedTokens.push(`${lead}${num} nghin${trail}`);
-      } else if (unit === "lit") {
+      } else if (unit === "lit" || unit === "xi") {
         expandedTokens.push(`${lead}${num} tram nghin${trail}`);
       } else if (unit === "ty" || unit === "ti") {
         expandedTokens.push(`${lead}${num} ty${trail}`);
@@ -286,11 +300,11 @@ export function normalizeVietnameseScamText(rawInput: string): VietnameseNormali
       continue;
     }
 
-    // Chuẩn hóa "2m" / "1.5m" thành "2 trieu" khi không đứng sau từ đo khoảng cách
+    // Chuẩn hóa "2m" / "1.5m" thành "2 trieu" khi không đứng sau từ đo khoảng cách hoặc file
     const mMoneyMatch = core.match(/^(\d+(?:[.,]\d+)?)m$/);
     if (mMoneyMatch) {
       const prevClean = (tokens[i - 1] ?? "").replace(/[^a-z0-9]/g, "");
-      if (!["cao", "dai", "rong", "cach", "sau", "day", "gan", "xa", "khoang", "hon"].includes(prevClean)) {
+      if (!["cao", "dai", "rong", "cach", "sau", "day", "gan", "xa", "khoang", "hon", "file", "tep"].includes(prevClean)) {
         expandedTokens.push(`${lead}${mMoneyMatch[1]} trieu${trail}`);
         continue;
       }
@@ -321,12 +335,12 @@ export function normalizeVietnameseScamText(rawInput: string): VietnameseNormali
     expandedTokens.push(rawTok);
   }
 
-  // Chuẩn hóa thêm cụm "2 tr", "5 cu", "500 k", "2 lit", "smart otp", "e otp", "ma 0tp"
+  // Chuẩn hóa thêm cụm "2 tr", "5 cu", "500 k", "2 lit", "5 xi", "smart otp", "e otp", "ma 0tp"
   let expanded = expandedTokens
     .join(" ")
     .replace(/\b(\d+(?:[.,]\d+)?)\s+(?:tr|cu)\b/g, "$1 trieu")
     .replace(/\b(\d+(?:[.,]\d+)?)\s+k\b/g, "$1 nghin")
-    .replace(/\b(\d+(?:[.,]\d+)?)\s+lit\b/g, "$1 tram nghin")
+    .replace(/\b(\d+(?:[.,]\d+)?)\s+(?:lit|xi)\b/g, "$1 tram nghin")
     .replace(/\b(?:smart|sms|e|m|i)\s*otp\b/g, "otp")
     .replace(/\s+/g, " ")
     .trim();
@@ -348,7 +362,7 @@ export function normalizeVietnameseScamText(rawInput: string): VietnameseNormali
 // ============================================================================
 
 const EDUCATIONAL_PROHIBITION_RE =
-  /\b(?:khong bao gio|tuyet doi khong|dung bao gio|khong duoc|khong nen|nho khong|khong chia se|khong cung cap|khong doc|khong gui|khong dua|khong nhap|khong chuyen tien|khong bam link|khong tai|khong cai)\b[^.!?\n]{0,55}\b(?:otp|mat khau|pin|cvv|ma xac thuc|ma xac nhan|6 so|4 so|tien|so tai khoan|file apk|tep apk|apk|link la|nguoi la|cong an|ngan hang|seed phrase|12 ky tu|24 ky tu|khoi phuc vi)\b/i;
+  /\b(?:(?:khong bao gio|tuyet doi khong|dung bao gio|khong duoc|khong nen|nho khong)\s+(?:chia se|cung cap|doc|gui|dua|nhap|chuyen|bam|tai|cai|tin|nghe|tiet lo)|khong chia se|khong cung cap|khong doc|khong gui|khong dua|khong nhap|khong chuyen tien|khong bam link|khong tai|khong cai)\b[^.!?\n]{0,55}\b(?:otp|mat khau|pin|cvv|ma xac thuc|ma xac nhan|6 so|4 so|tien|so tai khoan|file apk|tep apk|apk|link la|nguoi la|cong an|ngan hang|seed phrase|12 ky tu|24 ky tu|khoi phuc vi)\b/i;
 
 const INSTITUTIONAL_DISCLAIMER_RE =
   /\b(?:ngan hang|cong an|co quan chuc nang|nha nuoc|bo cong an|nhnn|vietcombank|bidv|mbbank|techcombank|vietinbank|acb|tpbank|vpbank|agribank|momo|zalopay)\b[^.!?\n]{0,40}\b(?:khong bao gio|khong yeu cau|khong goi dien|khong lam viec|khong hoi|khuyen cao|canh bao nguoi dan|luu y nguoi dan)\b[^.!?\n]{0,60}\b(?:otp|mat khau|pin|cvv|chuyen tien|tai khoan tam giu|file apk|link|sinh trac hoc|xac minh)\b/i;
@@ -357,16 +371,16 @@ const ANTI_SCAM_AWARENESS_RE =
   /\b(?:canh bao lua dao|phong chong lua dao|huong dan (?:nhan dien|phong tranh|chong) lua dao|bai hoc canh giac|toi da tu choi|minh da tu choi|em da tu choi|toi da chan|minh da chan|bao cao lua dao|dung tin (?:ai|ke|nguoi|tin nhan|cuoc goi)|day la (?:chieu tro|thu doan|kich ban) lua dao|hay canh giac voi|canh giac thu doan|tuyen truyen phong chong)\b/i;
 
 const IN_PERSON_CIVIC_ADMIN_RE =
-  /\b(?:tru\s+so\s+cong\s+an|di\s+lam\s+thu\s+tuc|ra\s+cong\s+an\s+(?:phuong|xa|quan)|den\s+cong\s+an\s+(?:phuong|xa|quan)|dang\s+ky\s+tam\s+tru|lam\s+can\s+cuoc|thu\s+tuc\s+can\s+cuoc|lam\s+ho\s+chieu|xac\s+nhan\s+cu\s+tru|ra\s+quay\s+giao\s+dich)\b/i;
+  /\b(?:tru\s+so\s+cong\s+an|di\s+lam\s+thu\s+tuc|di\s+cong\s+an\s+(?:phuong|xa|quan|huyen)|ra\s+cong\s+an\s+(?:phuong|xa|quan|huyen)|den\s+cong\s+an\s+(?:phuong|xa|quan|huyen)|dang\s+ky\s+tam\s+tru|dang\s+ky\s+xe|lam\s+can\s+cuoc|thu\s+tuc\s+can\s+cuoc|lam\s+ho\s+chieu|xac\s+nhan\s+cu\s+tru|(?:ra|tai|o)\s+quay\s+giao\s+dich|trang\s+(?:thong\s+tin|chu)\s+(?:bo\s+cong\s+an|chinh\s+thuc)|(?:vneid|bocongan|dichvucong|gdt|chinhphu)\.gov\.vn)\b/i;
 
 const POLICE_SCAM_THREAT_CUES_RE =
-  /\b(?:lenh\s+bat|bat\s+tam\s+giam|khoi\s+to|truy\s+na|rua\s+tien|tai\s+khoan\s+tam\s+giu|chuyen\s+tien|chuyen\s+khoan|giu\s+bi\s+mat|khong\s+duoc\s+noi|goi\s+bao|file\s+apk|\.apk|link|phong\s+toa|ma\s+tuy|bien\s+ban\s+lam\s+viec\s+online)\b/i;
+  /\b(?:lenh\s+bat|bat\s+tam\s+giam|khoi\s+to|truy\s+na|rua\s+tien|tai\s+khoan\s+tam\s+giu|chuyen\s+tien|chuyen\s+khoan|chuyen\s+gap|chuyen\s+ngay|bao\s+lanh|giu\s+bi\s+mat|khong\s+duoc\s+noi|goi\s+bao|file\s+apk|\.apk|phong\s+toa|ma\s+tuy|bien\s+ban\s+lam\s+viec\s+online)\b/i;
 
 const ACTIVE_EXTRACTION_IMPERATIVE_RE =
   /\b(?:dua|gui|chuyen|doc|nhan|cho xin|xin|chup|nhap|cung cap|ban|bao|xac nhan)\b[^.!?\n]{0,25}\b(?:ma\s*)?(?:otp|pin|cvv|mat khau|ma xac thuc|ma xac nhan|6 so)\b[^.!?\n]{0,30}\b(?:ngay|gap|lien|qua day|cho em|cho anh|cho chi|cho toi|cho minh|vao link|de bao mat|de huy|de mo khoa|de nhan|nhanh)\b/i;
 
 const ACTIVE_COERCIVE_TRANSFER_RE =
-  /\b(?:bo may|me may|ong noi may|khong thi|dung trach|tung clip|lo clip|anh nong)\b/i;
+  /\b(?:bo may|me may|ong noi may|khong thi|dung trach|tung clip|lo clip|anh nong|khong duoc noi voi ai|giu bi mat tuyet doi|chuyen gap|chuyen ngay|truy na quoc te|tien bao lanh)\b/i;
 
 export function detectBenignSelfHelpOrCivicContext(
   expanded: string,
@@ -427,7 +441,9 @@ export interface IntentDetectionResult {
   score: number;
   category: ScamCategory;
   flags: string[];
-  tactic: "NONE" | "OTP_THEFT" | "MONEY_EXTORTION" | "URGENT_TRANSFER_SCAM";
+  tactic: "NONE" | "OTP_THEFT" | "MONEY_EXTORTION" | "URGENT_TRANSFER_SCAM" | "LARGE_TRANSFER_REQUEST";
+  detectedAmountVnd?: number | null;
+  customAdvice?: string;
 }
 
 const OTP_SECRET_NOUN =
@@ -510,14 +526,15 @@ export function detectOtpCredentialTheft(expanded: string): IntentDetectionResul
 }
 
 // ============================================================================
-// LỚP 2B: BỘ PHÁT HIỆN ĐÒI CHUYỂN TIỀN / CƯỠNG ĐOẠT / MẠO DANH VAY GẤP
+// LỚP 2B: BỘ PHÂN TÍCH Ý ĐỊNH YÊU CẦU CHUYỂN TIỀN ĐỜI THỰC THEO NGƯỠNG NHNN QĐ 2345
 // ============================================================================
 
+// SỬA TRIỆT ĐỂ: "ban" CHỈ khớp động từ bắn tiền khi đi kèm giới từ/đại từ/ngay/gấp — KHÔNG khớp "mỗi bàn 3 triệu" hay "bạn ơi"!
 const TRANSFER_VERB_RE =
-  /\b(?:chuyen\s+khoan|chuyen|ban|gui|nop|dong|tra|dua|rot|ung|bom|nap|muon|vay|dat\s+coc|chong\s+tien|ck)\b/i;
+  /\b(?:chuyen\s+khoan|chuyen(?:\s+(?:cho|qua|sang|vao|vo|giup|ho|gium|dum|ngay|gap|lien|tien|nhanh))?|ban\s+(?:cho|qua|sang|vao|vo|giup|ho|gium|dum|ngay|gap|lien|tien|tao|t|bo\s+may|a|anh|c|chi|e|em|m|may|minh|1|2|3|4|5|6|7|8|9)|gui(?:\s+(?:cho|qua|sang|vao|vo|giup|ho|gium|dum|ngay|gap|lien|tien))?|nop|dong|tra|dua|rot|ung(?:\s+truoc)?|bom|nap|muon(?:\s+do)?|vay(?:\s+do)?|dat\s+coc|chong\s+tien|ck)\b/i;
 
 const MONEY_AMOUNT_RE =
-  /\b(?:\d+(?:[.,]\d+)?\s*(?:trieu|nghin|ngan|tram\s+nghin|ty|ti|dong|vnd|usd|usdt|cu|tr|k|lit|d)\b|tien\s+(?:mat|nong|coc|phat|phi|cuu|vien\s+phi|xac\s+minh|tam\s+giu|ho|gap|vay|muon|ngay|luon|nhanh|vo|vao)|so\s+tien|het\s+tien|toan\s+bo\s+so\s+du|chuyen\s+tien|ban\s+tien|gui\s+tien|nop\s+tien|dong\s+tien|vay\s+tien|muon\s+tien|ung\s+tien|nap\s+tien)\b/i;
+  /\b(?:\d+(?:[.,]\d+)?\s*(?:trieu|tram\s+nghin|nghin|ngan|ty|ti|dong|vnd|usd|usdt|cu|tr|k|lit|xi)\b|\d{1,3}(?:[.,]\d{3}){2,4}\s*(?:d|dong|vnd|vnđ)?\b|\d{5,11}\s*(?:d|dong|vnd)\b|tien\s+(?:mat|nong|coc|phat|phi|cuu|vien\s+phi|xac\s+minh|tam\s+giu|ho|gap|vay|muon|ngay|luon|nhanh|vo|vao)|so\s+tien|het\s+tien|toan\s+bo\s+so\s+du|chuyen\s+tien|ban\s+tien|gui\s+tien|nop\s+tien|dong\s+tien|vay\s+tien|muon\s+tien|ung\s+tien|nap\s+tien)\b/i;
 
 const RUDE_OR_EXTORTION_COERCION_RE =
   /\b(?:bo\s+may|me\s+may|ong\s+noi\s+may|thang\s+cho|con\s+cho|may\s+chuyen|tao\s+bao|khong\s+thi|khong\s+la|dung\s+trach|chet\s+voi|tung\s+clip|tung\s+anh|lo\s+clip|anh\s+nong|clip\s+nong|be\s+mat|mat\s+mat|boc\s+phot|gui\s+ve\s+cong\s+ty|gui\s+cho\s+gia\s+dinh|xu\s+dep|tim\s+den\s+nha|cat\s+mang|nhanh\s+cai\s+chan|le\s+len|khong\s+noi\s+nhieu|ngay\s+va\s+luon|tao\s+dang\s+can|cho\s+tao\s+ngay|cho\s+bo\s+may|khong\s+muon\s+(?:lo|mat\s+mat|be\s+mat|tung))\b/i;
@@ -526,45 +543,153 @@ const IMPERATIVE_TO_ME_COERCIVE_RE =
   /\b(?:chuyen\s+khoan|chuyen|ban|gui|nop|dong|dua|tra)\b[^.!?\n]{0,28}\b(?:bo\s+may|me\s+may|cho\s+bo\s+may|cho\s+tao|tao\s+ngay|may\s+ngay)\b/i;
 
 const URGENT_LOAN_OR_PRETEXT_RE =
-  /\b(?:gap|khan\s+cap|ngay\s+lap\s+tuc|ngay\s+di|ngay\s+nha|ngay\s+nhe|lien\s+di|trong\s+\d+\s*(?:phut|gio)|dang\s+ket|bi\s+tai\s+nan|cap\s+cuu|nhap\s+vien|vien\s+phi|benh\s+vien|so\s+tai\s+khoan\s+(?:moi|la|khac|ban|nguoi\s+khac|cua\s+ban)|tai\s+khoan\s+(?:moi|la|khac|ban|nguoi\s+khac|tam\s+giu|xac\s+minh)|dung\s+goi|khong\s+nghe\s+may|dang\s+ban\s+hop|dang\s+hop|may\s+bi\s+hong|bi\s+khoa\s+the|app\s+bi\s+loi|loi\s+ngan\s+hang|lat\s+(?:anh|em|chi|tao|minh|con)\s+tra|chieu\s+(?:anh|em|chi|tao|minh|con)\s+tra|toi\s+(?:anh|em|chi|tao|minh|con)\s+tra|mai\s+(?:anh|em|chi|tao|minh|con)\s+tra|cuu\s+(?:em|anh|chi|minh|con|tao)|o\s+nuoc\s+ngoai|hai\s+quan\s+giu|dong\s+phat|phi\s+ho\s+so|phi\s+giai\s+ngan|phi\s+rut\s+tien|phi\s+mo\s+khoa|phi\s+mo\s+bang|dat\s+coc\s+truoc|chuyen\s+coc|xac\s+minh\s+tai\s+khoan|chung\s+minh\s+tai\s+chinh)\b/i;
+  /\b(?:gap|khan\s+cap|ngay\s+lap\s+tuc|ngay\s+di|ngay\s+nha|ngay\s+nhe|lien\s+di|trong\s+\d+\s*(?:phut|gio)|dang\s+ket|ket\s+tien|bi\s+tai\s+nan|cap\s+cuu|nhap\s+vien|vien\s+phi|benh\s+vien|so\s+tai\s+khoan\s+(?:moi|la|khac|ban|nguoi\s+khac|cua\s+ban)|tai\s+khoan\s+(?:moi|la|khac|ban|nguoi\s+khac|tam\s+giu|xac\s+minh)|dung\s+goi|khong\s+nghe\s+may|dang\s+ban\s+hop|dang\s+hop|may\s+bi\s+hong|bi\s+khoa\s+the|app\s+bi\s+loi|loi\s+ngan\s+hang|lat\s+(?:anh|a|em|e|chi|c|tao|t|minh|con)\s+tra|chieu\s+(?:anh|a|em|e|chi|c|tao|t|minh|con)\s+tra|toi\s+(?:anh|a|em|e|chi|c|tao|t|minh|con)\s+tra|mai\s+(?:anh|a|em|e|chi|c|tao|t|minh|con)\s+tra|cuu\s+(?:em|e|anh|a|chi|c|minh|con|tao|t)|o\s+nuoc\s+ngoai|hai\s+quan\s+giu|dong\s+phat|phi\s+ho\s+so|phi\s+giai\s+ngan|phi\s+rut\s+tien|phi\s+mo\s+khoa|phi\s+mo\s+bang|dat\s+coc\s+truoc|chuyen\s+coc|xac\s+minh\s+tai\s+khoan|chung\s+minh\s+tai\s+chinh)\b/i;
+
+const INFORMAL_PERSONAL_MONEY_REQUEST_RE =
+  /\b(?:(?:chuyen\s+khoan|chuyen|ban|gui|nop|dua|ung\s+truoc|ung|muon\s+do|muon|vay\s+do|vay)\s+(?:cho|qua|sang|vao|vo|giup|ho|gium|dum|lien|ngay|gap)?\s*(?:a|anh|c|chi|e|em|t|tao|m|may|minh|me|bo|ba|ma|ban|day|tai\s+khoan|so\s+tai\s+khoan)\b|(?:cho|giup|ho|gium|dum)\s+(?:a|anh|c|chi|e|em|t|tao|minh|me|bo|ba|ma|ban)\s+(?:muon|vay|ung|chuyen|ban|gui)\b|\b(?:em\s+ey|e\s+ey|em\s+oi|e\s+oi|anh\s+oi|a\s+oi|chi\s+oi|c\s+oi|ban\s+oi|may\s+oi|bro|fen|cung\s+oi)\b)/i;
 
 const BANK_ACCOUNT_NUMBER_RE = /\b(?:so\s+tai\s+khoan|tai\s+khoan)\s*(?::|-|la)?\s*\d{8,16}\b/i;
 
-const BENIGN_PAST_OR_SOCIAL_PAYMENT_RE =
-  /\b(?:da\s+chuyen|vua\s+chuyen|cam\s+on\s+(?:anh|chi|em|ban|me|bo)?\s*da\s+chuyen|da\s+nhan\s+duoc|vua\s+nhan\s+duoc|tien\s+(?:an\s+trua|an\s+toi|an\s+sang|ca\s+phe|tra\s+sua|com\s+trua|an\s+lau|lien\s+hoan|quy\s+lop|thue\s+nha\s+thang|nha\s+thang|dien\s+nuoc\s+thang|gui\s+xe)|chia\s+(?:bill|doi|deu\s+tien\s+an))\b/i;
+// Câu quá khứ đã chuyển xong / xác nhận đã nhận / bảng lương công ty (KHÔNG phải yêu cầu chuyển tiền mới)
+const BENIGN_COMPLETED_OR_PAYROLL_RE =
+  /\b(?:da\s+chuyen|vua\s+chuyen|moi\s+chuyen|da\s+gui\s+(?:tien|cho)|vua\s+gui\s+(?:tien|cho)|da\s+dong|vua\s+dong|da\s+thanh\s+toan|vua\s+thanh\s+toan|cam\s+on\s+(?:anh|a|chi|c|em|e|ban|me|bo|bac)?\s*(?:nhieu\s+)?(?:da\s+)?(?:chuyen|gui|tra)|da\s+nhan\s+(?:duoc|du)|vua\s+nhan\s+(?:duoc|du)|nhan\s+duoc\b[^.!?\n]{0,25}\b(?:tien|roi|cam\s+on|tai\s+khoan)|luong\s+thang|tien\s+luong|thuong\s+tet|thuong\s+quy|cong\s+ty\s+chuyen|phong\s+nhan\s+su\s+thong\s+bao|ke\s+toan\s+xac\s+nhan|cua\s+hang\s+thong\s+bao\s+da\s+nhan|ngan\s+hang\s+nhac\s+lich|hom\s+qua\s+(?:anh|a|chi|c|em|e|minh|con|me|bo)\s+(?:da\s+)?chuyen|sang\s+nay\s+(?:anh|a|chi|c|em|e|minh)\s+(?:da\s+)?chuyen)\b/i;
 
+// Giao dịch ăn uống/sinh hoạt/học phí đời thường giá trị nhỏ (< 5 triệu) không kèm hối thúc/đe dọa
+const BENIGN_SMALL_SOCIAL_CONTEXT_RE =
+  /\b(?:tien\s+(?:an\s+trua|an\s+toi|an\s+sang|an\s+lau|an\s+nhau|an|ca\s+phe|tra\s+sua|com\s+trua|com|lien\s+hoan|quy\s+lop|hoc\s+phi|thue\s+nha\s+thang|nha\s+thang|dien\s+nuoc|dien|nuoc|internet|gui\s+xe|sua\s+xe|sua\s+cho\s+be|giao\s+trinh|sinh\s+hoat\s+phi|chia\s+(?:bua|an|bill|tien))|chia\s+(?:bill|doi|deu|bua\s+(?:trua|toi|sang|lau))|de\s+(?:minh|em|anh|chi)\s+gui\s+lai|bua\s+com\s+tat\s+nien|dat\s+giup[^.!?\n]{0,20}(?:com|tra\s+sua|ca\s+phe|do\s+an)|mua\s+(?:ly\s+ca\s+phe|tra\s+sua|ve\s+xem\s+phim|sach|do\s+an)|dong\s+quy\s+lop|quy\s+tu\s+thien|bao\s+hiem\s+y\s+te\s+hoc\s+sinh|co\.opmart|grabfood)\b/i;
+
+// SỬA TRIỆT ĐỂ LỖI "chuyen cho" (chuyển chỗ ngồi vs chuyển cho anh 100 triệu):
+// CHỈ loại trừ cụm có danh từ vị trí/tài liệu rõ ràng VÀ TUYỆT ĐỐI KHÔNG kích hoạt nếu có số tiền hoặc STK!
 const BENIGN_NON_MONEY_TRANSFER_RE =
-  /\b(?:chuyen\s+(?:file|tai\s+lieu|bao\s+cao|hop\s+dong|anh|slide|email|mail|ca\s+lam|ca\s+truc|phong|ban|nha|cho|tuyen|xe|hang\s+den\s+kho|phat\s+nhanh\s+da\s+giao|doi\s+so|giao\s+cong\s+viec))\b/i;
+  /\b(?:chuyen\s+(?:cho\s+(?:ngoi|o|lam|de\s+xe|dau\s+xe)|file|tai\s+lieu|bao\s+cao|hop\s+dong|anh|video|slide|email|mail|ca\s+lam|ca\s+truc|phong\s+hop|phong\s+lam|ban\s+sang|ban\s+lam\s+viec|nha\s+sang|tuyen\s+duong|tuyen\s+xe|hang\s+den\s+kho|phat\s+nhanh\s+da\s+giao|doi\s+so|giao\s+cong\s+viec|giao\s+cong\s+nghe))\b/i;
+
+export function formatVndShort(amountVnd: number): string {
+  if (amountVnd >= 1_000_000_000) {
+    const ty = amountVnd / 1_000_000_000;
+    return `${Number.isInteger(ty) ? ty : ty.toFixed(1)} tỷ VNĐ`;
+  }
+  if (amountVnd >= 1_000_000) {
+    const tr = amountVnd / 1_000_000;
+    return `${Number.isInteger(tr) ? tr : tr.toFixed(1)} triệu VNĐ`;
+  }
+  return `${Math.round(amountVnd).toLocaleString("vi-VN")} VNĐ`;
+}
+
+/**
+ * Trích xuất số tiền VNĐ lớn nhất trong tin nhắn tiếng Việt đã chuẩn hóa
+ * (hỗ trợ: 100 triệu, 100tr, 50 củ, 1tr5, 2m, 500k, 5 lít, 5 xị, 10.000.000đ, 10,000,000, 500 USD/USDT).
+ * Bỏ qua số tài khoản ngân hàng, SĐT, ngày tháng và đơn vị kỹ thuật (100MB, 500m khoảng cách).
+ */
+export function extractVndAmountFromVietnamese(expanded: string): number | null {
+  // Xóa số tài khoản ngân hàng và ngày tháng trước khi trích xuất số tiền
+  const sanitized = expanded
+    .replace(/\b(?:so\s+tai\s+khoan|tai\s+khoan)\s*(?::|-|la)?\s*\d{6,19}\b/gi, " ")
+    .replace(/\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b/g, " ")
+    .replace(/\b0\d{9,10}\b/g, " ");
+
+  let maxVnd = 0;
+  const record = (val: number) => {
+    if (Number.isFinite(val) && val >= 10_000 && val <= 1_000_000_000_000) {
+      if (val > maxVnd) maxVnd = Math.round(val);
+    }
+  };
+
+  // 1. Tỷ (1 ty, 1.5 ty)
+  for (const m of sanitized.matchAll(/\b(\d+(?:[.,]\d+)?)\s*(?:ty|ti)\b/gi)) {
+    const n = Number(m[1].replace(",", "."));
+    record(n * 1_000_000_000);
+  }
+  // 2. Triệu (100 trieu, 1.5 trieu)
+  for (const m of sanitized.matchAll(/\b(\d+(?:[.,]\d+)?)\s*trieu\b/gi)) {
+    const n = Number(m[1].replace(",", "."));
+    record(n * 1_000_000);
+  }
+  // 3. Trăm nghìn (5 tram nghin <- từ 5 lít / 5 xị)
+  for (const m of sanitized.matchAll(/\b(\d+(?:[.,]\d+)?)\s*tram\s+nghin\b/gi)) {
+    const n = Number(m[1].replace(",", "."));
+    record(n * 100_000);
+  }
+  // 4. Nghìn / ngàn (500 nghin)
+  for (const m of sanitized.matchAll(/\b(\d+(?:[.,]\d+)?)\s*(?:nghin|ngan)\b/gi)) {
+    const n = Number(m[1].replace(",", "."));
+    record(n * 1_000);
+  }
+  // 5. USD / USDT (~25.000 VNĐ/USD)
+  for (const m of sanitized.matchAll(/(?:\$\s*(\d+(?:[.,]\d+)?)|\b(\d+(?:[.,]\d+)?)\s*(?:usd|usdt|do\s+la)\b)/gi)) {
+    const raw = (m[1] ?? m[2] ?? "").replace(",", ".");
+    const n = Number(raw);
+    record(n * 25_000);
+  }
+  // 6. Số VNĐ có dấu chấm/phẩy phân nhóm hàng nghìn (10.000.000, 10,000,000đ, 500.000 vnd, 20000000 vnd)
+  for (const m of sanitized.matchAll(/\b(\d{1,3}(?:[.,]\d{3}){1,4})\s*(?:d|dong|vnd|vnđ)?\b/gi)) {
+    const digits = m[1].replace(/[.,]/g, "");
+    const n = Number(digits);
+    record(n);
+  }
+  for (const m of sanitized.matchAll(/\b(\d{5,11})\s*(?:d|dong|vnd)\b/gi)) {
+    const n = Number(m[1]);
+    record(n);
+  }
+
+  return maxVnd > 0 ? maxVnd : null;
+}
 
 export function detectMoneyExtortionOrUrgentTransfer(expanded: string): IntentDetectionResult {
   const hasTransferVerb = TRANSFER_VERB_RE.test(expanded);
-  const hasMoney = MONEY_AMOUNT_RE.test(expanded);
+  const amountVnd = extractVndAmountFromVietnamese(expanded);
+  const hasMoney = amountVnd !== null || MONEY_AMOUNT_RE.test(expanded);
+  const hasAccountNum = BANK_ACCOUNT_NUMBER_RE.test(expanded);
 
   if (!hasTransferVerb || !hasMoney) {
-    return { matched: false, score: 0, category: "NONE", flags: [], tactic: "NONE" };
+    return { matched: false, score: 0, category: "NONE", flags: [], tactic: "NONE", detectedAmountVnd: amountVnd };
   }
 
-  // Bảo vệ câu lành tính ("chuyển file báo cáo", "chuyển ca làm việc") nếu không có dấu hiệu đe dọa/gấp
   const hasRudeOrExtortion =
     RUDE_OR_EXTORTION_COERCION_RE.test(expanded) || IMPERATIVE_TO_ME_COERCIVE_RE.test(expanded);
   const hasUrgentPretext = URGENT_LOAN_OR_PRETEXT_RE.test(expanded);
-  const hasAccountNum = BANK_ACCOUNT_NUMBER_RE.test(expanded);
+  const hasInformalRequest = INFORMAL_PERSONAL_MONEY_REQUEST_RE.test(expanded);
 
-  if (BENIGN_NON_MONEY_TRANSFER_RE.test(expanded) && !hasRudeOrExtortion && !hasUrgentPretext) {
-    return { matched: false, score: 0, category: "NONE", flags: [], tactic: "NONE" };
+  // TUYỆT ĐỐI KHÔNG kích hoạt loại trừ lành tính non-money nếu có số tiền thật hoặc STK!
+  if (
+    BENIGN_NON_MONEY_TRANSFER_RE.test(expanded) &&
+    amountVnd === null &&
+    !hasAccountNum &&
+    !hasRudeOrExtortion &&
+    !hasUrgentPretext
+  ) {
+    return { matched: false, score: 0, category: "NONE", flags: [], tactic: "NONE", detectedAmountVnd: null };
   }
-  if (BENIGN_PAST_OR_SOCIAL_PAYMENT_RE.test(expanded) && !hasRudeOrExtortion && !hasUrgentPretext) {
-    return { matched: false, score: 0, category: "NONE", flags: [], tactic: "NONE" };
+
+  // Phân biệt chuẩn xác câu quá khứ đã chuyển / đã nhận / thông báo lương công ty (0% FP)
+  if (BENIGN_COMPLETED_OR_PAYROLL_RE.test(expanded) && !hasRudeOrExtortion && !hasUrgentPretext) {
+    // Ngoại lệ bảo vệ: nếu cùng câu vừa nói "đã chuyển" vừa kèm kịch bản "hoàn lại gấp / treo lệnh / gửi bill" thì KHÔNG miễn trừ
+    if (!/\b(?:hoan\s+lai|hoan\s+tien|bi\s+treo|gui\s+bill|chuyen\s+nham|bao\s+tri)\b/i.test(expanded)) {
+      return { matched: false, score: 0, category: "NONE", flags: [], tactic: "NONE", detectedAmountVnd: amountVnd };
+    }
+  }
+
+  // Giao dịch ăn uống/học phí/tiền nhà nhỏ (< 5 triệu) không có hối thúc/đe dọa/STK lạ -> 0% FP
+  if (
+    BENIGN_SMALL_SOCIAL_CONTEXT_RE.test(expanded) &&
+    (amountVnd === null || amountVnd < 5_000_000) &&
+    !hasRudeOrExtortion &&
+    !hasUrgentPretext &&
+    !hasAccountNum
+  ) {
+    return { matched: false, score: 0, category: "NONE", flags: [], tactic: "NONE", detectedAmountVnd: amountVnd };
   }
 
   const flags: string[] = [];
-  let score = 0;
+  const amtText = amountVnd !== null ? formatVndShort(amountVnd) : null;
 
+  // TẦNG 1: Cưỡng đoạt / đe dọa / chửi bới ép chuyển tiền (luôn BLOCK >= 76)
   if (hasRudeOrExtortion) {
-    score = Math.max(score, 76);
-    flags.push("Đòi chuyển tiền mang tính đe dọa / cưỡng đoạt hoặc nghi vấn chiếm đoạt tài khoản mạo danh");
+    let score = amountVnd !== null && amountVnd >= 10_000_000 ? 86 : 78;
+    flags.push(
+      `Đòi chuyển tiền${amtText ? ` (${amtText})` : ""} mang tính đe dọa / cưỡng đoạt hoặc nghi vấn chiếm đoạt tài khoản mạo danh`,
+    );
     if (hasUrgentPretext || hasAccountNum) {
-      score = Math.min(92, score + 10);
+      score = Math.min(94, score + 8);
     }
     return {
       matched: true,
@@ -572,18 +697,47 @@ export function detectMoneyExtortionOrUrgentTransfer(expanded: string): IntentDe
       category: "MULE_SMURFING",
       flags,
       tactic: "MONEY_EXTORTION",
+      detectedAmountVnd: amountVnd,
     };
   }
 
-  if (hasUrgentPretext) {
-    score = Math.max(score, 68);
-    flags.push("Yêu cầu chuyển tiền / vay mượn khẩn cấp kèm lý do bất thường (nghi mạo danh người quen hoặc tài khoản bị hack)");
+  // TẦNG 2 (NHNN QĐ 2345/QĐ-NHNN): Yêu cầu chuyển/mượn số tiền lớn >= 10.000.000 VNĐ qua tin nhắn chat (kể cả giọng thân mật hack nick!)
+  if (amountVnd !== null && amountVnd >= 10_000_000) {
+    let score = amountVnd >= 50_000_000 ? 82 : 75;
+    flags.push(
+      `Yêu cầu chuyển/mượn số tiền lớn (${amtText} — chạm ngưỡng sinh trắc học 10 triệu VNĐ theo QĐ 2345/QĐ-NHNN) qua tin nhắn`,
+    );
+    if (hasUrgentPretext) {
+      score = Math.min(92, score + 10);
+      flags.push("Kèm áp lực khẩn cấp / lý do bất thường (nghi tài khoản người quen bị hack hoặc mạo danh)");
+    }
     if (hasAccountNum) {
-      score = Math.min(88, score + 12);
+      score = Math.min(94, score + 8);
+      flags.push("Kèm số tài khoản đích yêu cầu chuyển tiền trực tiếp");
+    }
+    return {
+      matched: true,
+      score,
+      category: "ROMANCE_INVESTMENT_SCAM",
+      flags,
+      tactic: "LARGE_TRANSFER_REQUEST",
+      detectedAmountVnd: amountVnd,
+      customAdvice: `CẢNH BÁO ĐỎ: Yêu cầu chuyển số tiền lớn (${amtText}) qua tin nhắn — rất giống kịch bản tài khoản người quen bị chiếm đoạt. Bắt buộc gọi điện/gặp trực tiếp xác minh chính chủ trước khi chuyển!`,
+    };
+  }
+
+  // TẦNG 3: Yêu cầu chuyển/mượn tiền kèm lý do khẩn cấp / tai nạn / STK lạ / đừng gọi (luôn BLOCK >= 75 nếu >= 1tr, hoặc >= 68)
+  if (hasUrgentPretext) {
+    let score = amountVnd !== null && amountVnd >= 1_000_000 ? 76 : 68;
+    flags.push(
+      `Yêu cầu chuyển tiền / vay mượn khẩn cấp${amtText ? ` (${amtText})` : ""} kèm lý do bất thường (nghi mạo danh người quen hoặc tài khoản bị hack)`,
+    );
+    if (hasAccountNum) {
+      score = Math.min(90, score + 10);
       flags.push("Kèm số tài khoản đích yêu cầu chuyển tiền trực tiếp");
     }
     if (/\b(?:dung\s+goi|khong\s+nghe\s+may|tai\s+khoan\s+(?:moi|la|ban|khac)|so\s+tai\s+khoan\s+(?:moi|la|ban|khac)|cap\s+cuu|tai\s+nan|dang\s+hop)\b/i.test(expanded)) {
-      score = Math.min(90, score + 10);
+      score = Math.min(92, score + 10);
     }
     return {
       matched: true,
@@ -591,41 +745,75 @@ export function detectMoneyExtortionOrUrgentTransfer(expanded: string): IntentDe
       category: "ROMANCE_INVESTMENT_SCAM",
       flags,
       tactic: "URGENT_TRANSFER_SCAM",
+      detectedAmountVnd: amountVnd,
     };
   }
 
-  // Đòi chuyển khoản kèm STK cụ thể hoặc mệnh lệnh trực tiếp có số tiền lớn không rõ bối cảnh
-  if (hasAccountNum && /\b(?:chuyen|ban|gui|nop|dong)\b/i.test(expanded)) {
-    score = 62;
-    flags.push("Yêu cầu chuyển tiền trực tiếp vào số tài khoản cụ thể qua tin nhắn");
+  // TẦNG 4: Yêu cầu chuyển/mượn tiền trung bình 1.000.000 – <10.000.000 VNĐ qua tin nhắn chat
+  if (amountVnd !== null && amountVnd >= 1_000_000) {
+    if (hasAccountNum) {
+      flags.push(`Yêu cầu chuyển ${amtText} trực tiếp vào số tài khoản cụ thể qua tin nhắn`);
+      return {
+        matched: true,
+        score: 76,
+        category: "MULE_SMURFING",
+        flags,
+        tactic: "URGENT_TRANSFER_SCAM",
+        detectedAmountVnd: amountVnd,
+      };
+    }
+    const score = amountVnd >= 5_000_000 ? 64 : 56;
+    flags.push(
+      `Yêu cầu chuyển/mượn tiền (${amtText}) qua tin nhắn — cần cảnh giác kịch bản hack tài khoản Zalo/Facebook người quen`,
+    );
     return {
       matched: true,
       score,
-      category: "MULE_SMURFING",
+      category: "ROMANCE_INVESTMENT_SCAM",
       flags,
       tactic: "URGENT_TRANSFER_SCAM",
+      detectedAmountVnd: amountVnd,
+      customAdvice: `CẢNH BÁO NGHI VẤN: Có yêu cầu chuyển/mượn ${amtText} qua tin nhắn. Tuyệt đối không chuyển ngay — hãy gọi thoại trực tiếp xác nhận chính chủ trước khi chuyển khoản!`,
     };
   }
 
-  // Câu mệnh lệnh cực ngắn đòi tiền trực tiếp kiểu "chuyển tao 500k", "bắn anh 2tr", "gửi em 1 triệu ngay"
+  // TẦNG 5: Đòi chuyển khoản kèm STK cụ thể (dù số tiền nhỏ)
+  if (hasAccountNum && /\b(?:chuyen|ban|gui|nop|dong|ck)\b/i.test(expanded)) {
+    flags.push(`Yêu cầu chuyển tiền${amtText ? ` (${amtText})` : ""} trực tiếp vào số tài khoản cụ thể qua tin nhắn`);
+    return {
+      matched: true,
+      score: 64,
+      category: "MULE_SMURFING",
+      flags,
+      tactic: "URGENT_TRANSFER_SCAM",
+      detectedAmountVnd: amountVnd,
+    };
+  }
+
+  // TẦNG 6: Yêu cầu chuyển tiền nhỏ 100.000 – <1.000.000 VNĐ có giọng đòi/hối thúc/thân mật đột ngột qua chat
   if (
-    expanded.length <= 65 &&
-    /^\s*(?:chuyen\s+khoan|chuyen|ban|gui|nop|dua|cho\s+(?:em|anh|minh|tao)\s+(?:muon|vay))\b[^.!?\n]{0,30}\b\d+(?:[.,]\d+)?\s*(?:trieu|nghin|ngan|tram\s+nghin|ty|ti|vnd|usd|usdt)\b/i.test(
-      expanded,
-    )
+    amountVnd !== null &&
+    amountVnd >= 100_000 &&
+    (hasInformalRequest ||
+      expanded.length <= 75 &&
+        /^\s*(?:chuyen\s+khoan|chuyen|ban|gui|nop|dua|ung|cho\s+(?:a|anh|c|chi|e|em|minh|t|tao)\s+(?:muon|vay))\b/i.test(
+          expanded,
+        ))
   ) {
-    score = 54;
-    flags.push("Yêu cầu chuyển tiền trực tiếp qua tin nhắn — cần gọi thoại xác nhận chính chủ trước khi chuyển");
+    flags.push(
+      `Yêu cầu chuyển tiền trực tiếp (${amtText}) qua tin nhắn — hãy gọi thoại xác nhận chính chủ trước khi chuyển`,
+    );
     return {
       matched: true,
-      score,
+      score: 48,
       category: "MULE_SMURFING",
       flags,
       tactic: "URGENT_TRANSFER_SCAM",
+      detectedAmountVnd: amountVnd,
     };
   }
 
-  return { matched: false, score: 0, category: "NONE", flags: [], tactic: "NONE" };
+  return { matched: false, score: 0, category: "NONE", flags: [], tactic: "NONE", detectedAmountVnd: amountVnd };
 }
 
 // ============================================================================
@@ -647,7 +835,7 @@ const SCAM_MESSAGE_RULES: readonly ScamRule[] = [
     label: "Dụ cài VNeID / Thuế / EVN giả (.APK) hoặc chiếm quyền điều khiển (RAT)",
     weight: 60,
     pattern:
-      /(vneid[^.!?\n]{0,35}(?:tai|cai|link|apk|cap nhat|dong bo|muc 2|cap do 2)|file apk|tep apk|\.apk\b|dong bo dinh danh|cap do 2|dinh danh muc 2|chia se man hinh|ultraview|anydesk|teamviewer|dich vu tro nang|cap quyen tro nang|accessibility|cai app thue|etax mobile|app dien luc|dien luc[^.!?\n]{0,40}(?:cat dien|no tien dien|tai app|link|nop tien)|hoan thue[^.!?\n]{0,35}(?:qua link|link|app|apk|tai|bam)|cat dien trong \d+ gio)/gi,
+      /(vneid[^.!?\n]{0,35}(?:tai|cai|link|apk|cap nhat|dong bo|muc 2|cap do 2)|file apk|tep apk|\.apk\b|nguon khong xac dinh|cho phep cai dat ung dung|dong bo dinh danh|cap do 2|dinh danh muc 2|chia se man hinh|ultraview|anydesk|teamviewer|dich vu tro nang|cap quyen tro nang|accessibility|cai app thue|etax mobile|app dien luc|dien luc[^.!?\n]{0,40}(?:cat dien|no tien dien|tai app|link|nop tien)|hoan thue[^.!?\n]{0,35}(?:qua link|link|app|apk|tai|bam)|cat dien trong \d+ gio)/gi,
   },
   {
     id: "bank-pretext-pressure",
@@ -875,15 +1063,22 @@ function buildTailoredAdvice(
   category: ScamCategory,
   riskScore: number,
   tactic: IntentDetectionResult["tactic"],
+  customAdvice?: string,
 ): string {
   if (riskScore < 28) {
     return "Chưa phát hiện dấu hiệu lừa đảo phổ biến. Luôn cảnh giác khi giao dịch trực tuyến.";
+  }
+  if (customAdvice) {
+    return customAdvice;
   }
   if (tactic === "OTP_THEFT" || category === "BANK_OTP_THEFT") {
     return "CẢNH BÁO ĐỎ: Ngân hàng và người hỗ trợ hợp pháp KHÔNG BAO GIỜ yêu cầu đưa/đọc/chuyển/chụp mã OTP, PIN, mật khẩu hay CVV. Tuyệt đối KHÔNG cung cấp mã 6 số cho bất kỳ ai!";
   }
   if (tactic === "MONEY_EXTORTION") {
     return "CẢNH BÁO ĐỎ: Phát hiện yêu cầu chuyển tiền mang dấu hiệu đe dọa, cưỡng đoạt hoặc mạo danh chiếm đoạt tài khoản. Tuyệt đối KHÔNG chuyển tiền; hãy gọi thoại kiểm chứng chính chủ và báo cơ quan chức năng nếu bị đe dọa!";
+  }
+  if (tactic === "LARGE_TRANSFER_REQUEST") {
+    return "CẢNH BÁO ĐỎ: Yêu cầu chuyển số tiền lớn (>= 10 triệu VNĐ — ngưỡng QĐ 2345/QĐ-NHNN) qua tin nhắn — rất giống kịch bản tài khoản người quen bị chiếm đoạt. Bắt buộc gọi điện/gặp trực tiếp xác minh chính chủ trước khi chuyển!";
   }
   if (tactic === "URGENT_TRANSFER_SCAM") {
     return "CẢNH BÁO NGHI VẤN CHUYỂN TIỀN GẤP: Tuyệt đối KHÔNG chuyển tiền ngay qua tin nhắn. Hãy gọi điện thoại trực tiếp (không gọi lại qua tài khoản đang nhắn) để xác nhận chính chủ trước khi chuyển khoản!";
@@ -924,6 +1119,7 @@ export function analyzeScamMessageBaseline(text: string): ScamMessageAnalyzeResp
   let highestWeight = 0;
   let hitCount = 0;
   let primaryTactic: IntentDetectionResult["tactic"] = "NONE";
+  let primaryCustomAdvice: string | undefined;
 
   // 1. Kiểm tra URL / tệp .APK trước để chống bypass bằng nhãn "cảnh báo lừa đảo" giả
   const extractedUrls = Array.from(new Set(rawNormalized.match(URL_TOKEN_RE) ?? []));
@@ -982,7 +1178,7 @@ export function analyzeScamMessageBaseline(text: string): ScamMessageAnalyzeResp
     }
   }
 
-  // 4. Lớp Zero-Miss B: Đòi chuyển tiền / Cưỡng đoạt / Mạo danh người quen vay tiền gấp
+  // 4. Lớp Zero-Miss B: Đòi chuyển tiền / Cưỡng đoạt / Mạo danh người quen vay tiền gấp (phân tầng theo ngưỡng NHNN QĐ 2345)
   const moneyIntent = detectMoneyExtortionOrUrgentTransfer(expanded);
   if (moneyIntent.matched) {
     hitCount += 1;
@@ -992,6 +1188,7 @@ export function analyzeScamMessageBaseline(text: string): ScamMessageAnalyzeResp
       highestWeight = moneyIntent.score;
       primaryCategory = moneyIntent.category;
       primaryTactic = moneyIntent.tactic;
+      primaryCustomAdvice = moneyIntent.customAdvice;
     }
   }
 
@@ -1026,7 +1223,7 @@ export function analyzeScamMessageBaseline(text: string): ScamMessageAnalyzeResp
   const verdict: ActionVerdict =
     riskScore >= 60 ? "BLOCK" : riskScore >= 28 ? "WARN" : "ALLOW";
 
-  const urgentAdvice = buildTailoredAdvice(primaryCategory, riskScore, primaryTactic);
+  const urgentAdvice = buildTailoredAdvice(primaryCategory, riskScore, primaryTactic, primaryCustomAdvice);
 
   return {
     verdict,

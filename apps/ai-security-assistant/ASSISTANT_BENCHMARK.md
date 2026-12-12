@@ -32,11 +32,11 @@ Tệp này do `npm --workspace=@hackathon/ai-security-assistant run test` tự v
 | Chỉ số | Kết quả |
 | --- | --- |
 | Lỗi | 0 |
-| Tốc độ | 432 yêu cầu mỗi giây |
-| p50 | 83.9 ms |
-| p95 | 163.2 ms |
-| p99 | 214 ms |
-| Bộ nhớ tăng thêm | 66.2 MB |
+| Tốc độ | 440 yêu cầu mỗi giây |
+| p50 | 69.5 ms |
+| p95 | 194.8 ms |
+| p99 | 219 ms |
+| Bộ nhớ tăng thêm | 42.6 MB |
 
 ## Phạm vi
 

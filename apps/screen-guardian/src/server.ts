@@ -17,7 +17,7 @@ import {
 } from "@hackathon/security-core";
 import { BiometricAndPinVault, verifyAuthProofToken } from "./biometric-pin-vault";
 import { ConsentAndDeviceGuard, detectDeviceProfile } from "./consent-and-device-guard";
-import { ScreenVisionAnalyzer } from "./screen-vision-analyzer";
+import { ScreenVisionAnalyzer, getGuardianAiStatus, testGuardianAiKey } from "./screen-vision-analyzer";
 import { GuardianWalStore } from "./wal-store";
 
 const PORT = Number(process.env.SCREEN_GUARDIAN_PORT || 4012);
@@ -64,6 +64,14 @@ function createTraceparent(): string {
   return `00-${randomBytes(16).toString("hex")}-${randomBytes(8).toString("hex")}-01`;
 }
 
+function buildGuardianCorsHeaders(origin?: string | null): Record<string, string> {
+  const base = buildCorsAndSecurityHeaders(origin);
+  return {
+    ...base,
+    "Access-Control-Allow-Headers": `${base["Access-Control-Allow-Headers"]}, X-AI-Api-Key, X-AI-Provider, X-Consent-Token, X-Agent-Token`,
+  };
+}
+
 function sendJson(
   res: ServerResponse,
   statusCode: number,
@@ -74,7 +82,7 @@ function sendJson(
   res.writeHead(statusCode, {
     "content-type": "application/json; charset=utf-8",
     ...(traceparent ? { traceparent } : {}),
-    ...buildCorsAndSecurityHeaders(origin),
+    ...buildGuardianCorsHeaders(origin),
   });
   res.end(JSON.stringify(payload));
 }
@@ -126,6 +134,8 @@ function buildOpenApiSpec(): Record<string, unknown> {
     paths: {
       "/health": { get: { summary: "Service health & WAL integrity status" } },
       "/metrics": { get: { summary: "Prometheus text exposition metrics" } },
+      "/api/v1/guardian/ai/status": { get: { summary: "Inspect configured AI providers (Gemini/OpenAI/Anthropic/Groq, zero key exposure)" } },
+      "/api/v1/guardian/ai/test-key": { post: { summary: "Live ping test for BYOK or server AI API key (zero logging/persistence)" } },
       "/api/v1/guardian/device-profile": { get: { summary: "Detect MOBILE_PHONE vs DESKTOP_LAPTOP & auth policy" } },
       "/api/v1/guardian/consent/decide": { post: { summary: "Record explicit ALLOW/DENY consent and issue 30m HMAC token" } },
       "/api/v1/guardian/consent/revoke": { post: { summary: "Instantly revoke active consent tokens & disconnect host agents" } },
@@ -253,7 +263,7 @@ const server = createServer(async (req, res) => {
   }
 
   if (req.method === "OPTIONS") {
-    res.writeHead(204, buildCorsAndSecurityHeaders(origin));
+    res.writeHead(204, buildGuardianCorsHeaders(origin));
     res.end();
     return;
   }
@@ -344,6 +354,27 @@ const server = createServer(async (req, res) => {
         );
         return;
       }
+    }
+
+    // -------------------------------------------------------------------------
+    // SHARED AI API KEY STATUS & LIVE PING TEST (ZERO KEY PERSISTENCE)
+    // -------------------------------------------------------------------------
+    if (req.method === "GET" && url.pathname === "/api/v1/guardian/ai/status") {
+      sendJson(res, 200, { success: true, ...getGuardianAiStatus() }, origin, traceparent);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/v1/guardian/ai/test-key") {
+      const raw = await readLimitedBody(req, MAX_JSON_BYTES);
+      const body = parseJsonObjectBody<Record<string, unknown>>(raw);
+      const byokKey = readHeader(req.headers, "x-ai-api-key");
+      const provider =
+        typeof body.provider === "string"
+          ? body.provider
+          : readHeader(req.headers, "x-ai-provider") ?? "auto";
+      const ping = await testGuardianAiKey({ provider, byokApiKey: byokKey });
+      sendJson(res, 200, { success: true, ...ping }, origin, traceparent);
+      return;
     }
 
     // -------------------------------------------------------------------------

@@ -2,8 +2,14 @@
 <html lang="vi" data-theme="light">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#FAFAF8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0F172A" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="TrustShield" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <title>AI Defense &amp; Anti-Scam 2026</title>
   <script>
@@ -47,6 +53,7 @@
     <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l1.9 6.1L20 12l-6.1 2.9L12 21l-1.9-6.1L4 12l6.1-2.9z"/></symbol>
     <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/></symbol>
     <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M10 14L20 4M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7.5v6M9.5 11.5L12 14l2.5-2.5M10.5 18h3"/></symbol>
   </svg>
 
   <a class="skip-link" href="#workspace" data-i18n="common.skip">Tới nội dung chính</a>
@@ -70,6 +77,9 @@
     </nav>
 
     <div class="topbar-end">
+      <button id="btnInstallApp" type="button" class="quiet-btn install-btn" data-install-trigger title="Tải App TrustShield về điện thoại Android / iOS">
+        <svg class="icon icon-s" aria-hidden="true"><use href="#i-download" /></svg><span>Tải App</span>
+      </button>
       <button id="btnQuickAssistant" type="button" class="quiet-btn landing-link" data-open-tool="app-assistant" title="Mở Trợ Lý AI An Ninh & Chống Lừa Đảo">
         <svg class="icon icon-s" aria-hidden="true"><use href="#i-bot" /></svg><span>Trợ lý AI</span>
       </button>
@@ -104,6 +114,8 @@
           <button id="btnOpenBotFromBar" type="button" class="menu-item"><span data-i18n="menu.bot">Chat thử với bot Zalo, Telegram</span></button>
           <button type="button" class="menu-item" data-open-tool="app-mobile"><span data-i18n="menu.mobile">Ứng dụng điện thoại</span></button>
           <button type="button" class="menu-item" data-open-tool="app-sdk"><span data-i18n="menu.sdk">Ngân hàng mẫu gắn SDK</span></button>
+          <a href="/landing" class="menu-item"><span>Trang giới thiệu</span></a>
+          <button type="button" class="menu-item" data-install-trigger><span>Tải App về điện thoại</span></button>
           <hr />
           <button id="btnToggleSeniorMode" type="button" class="menu-item" aria-pressed="false"><span data-i18n="menu.senior">Chế độ người cao tuổi</span><span class="menu-state"></span></button>
           <button id="btnToggleSpeaker" type="button" class="menu-item" aria-pressed="true"><span data-i18n="menu.speaker">Đọc to cảnh báo</span><span class="menu-state"></span></button>
@@ -1341,9 +1353,75 @@
     <form id="formBotChat" class="bot-form"><input id="botInput" type="text" aria-label="Tin nhắn gửi bot" placeholder="Nhập tin nhắn" autocomplete="off" /><button type="submit" class="btn btn-primary">Gửi</button></form>
   </aside>
 
+  <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="Điều hướng nhanh trên điện thoại">
+    <button type="button" class="mbn-item" data-open-page="tin-nhan">
+      <svg class="icon" aria-hidden="true"><use href="#i-message" /></svg>
+      <span>Quét ngay</span>
+    </button>
+    <button type="button" class="mbn-item" data-open-page="tro-ly-ai">
+      <svg class="icon" aria-hidden="true"><use href="#i-bot" /></svg>
+      <span>Trợ lý AI</span>
+    </button>
+    <button type="button" class="mbn-item" data-open-page="ghi-am-viec-lam">
+      <svg class="icon" aria-hidden="true"><use href="#i-phone" /></svg>
+      <span>Gọi / Màn</span>
+    </button>
+    <button type="button" class="mbn-item" data-open-page="bao-ve-man-hinh">
+      <svg class="icon" aria-hidden="true"><use href="#i-shield" /></svg>
+      <span>Bảo vệ</span>
+    </button>
+    <button id="btnMobileNavAll" type="button" class="mbn-item" aria-label="Mở danh mục đầy đủ 15 tính năng" aria-expanded="false">
+      <svg class="icon" aria-hidden="true"><use href="#i-menu" /></svg>
+      <span>Tất cả</span>
+    </button>
+  </nav>
+
+  <div id="installAppModal" class="install-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="installModalTitle">
+    <div class="install-modal-card">
+      <div class="install-modal-head">
+        <div class="install-brand-row">
+          <img src="/icons/icon-192.png" alt="TrustShield AI" width="44" height="44" class="install-app-icon" />
+          <div>
+            <h2 id="installModalTitle">Tải TrustShield AI về điện thoại</h2>
+            <p id="installModalSubtitle" class="hint">Cài 1 chạm ra màn hình chính như ứng dụng thật · dùng được cả khi mất mạng.</p>
+          </div>
+        </div>
+        <button id="btnCloseInstallModal" type="button" class="icon-btn" aria-label="Đóng hộp thoại tải ứng dụng">
+          <svg class="icon"><use href="#i-close" /></svg>
+        </button>
+      </div>
+
+      <div id="installPanelAndroid" class="install-panel">
+        <button id="btnInstallAndroidNow" type="button" class="btn btn-primary install-cta">Cài App Android Ngay (1 Chạm)</button>
+        <p id="installAndroidHint" class="hint install-hint"></p>
+      </div>
+
+      <div id="installPanelIos" class="install-panel">
+        <p class="block-title">Cài đặt 3 bước trên iPhone / iPad (Safari)</p>
+        <ol class="install-steps">
+          <li><strong>Bước 1:</strong> Mở trang này bằng trình duyệt <strong>Safari</strong> (nếu đang ở Zalo/Facebook, bấm góc phải chọn Mở bằng Safari).</li>
+          <li><strong>Bước 2:</strong> Bấm nút <strong>Chia sẻ (□↑)</strong> ở chính giữa cạnh dưới màn hình.</li>
+          <li><strong>Bước 3:</strong> Kéo xuống chọn <strong>Thêm vào MH chính</strong> (Add to Home Screen) rồi bấm <strong>Thêm</strong> ở góc trên phải.</li>
+        </ol>
+      </div>
+
+      <div id="installPanelDesktop" class="install-panel install-desktop-box">
+        <div id="installDesktopQrBox" class="install-qr-frame" aria-label="Mã QR mở trên điện thoại"></div>
+        <p class="hint">Giơ camera điện thoại Android hoặc iPhone quét mã QR trên để mở &amp; cài đặt App ngay.</p>
+        <div class="actions install-desktop-actions">
+          <button id="btnInstallDesktopNow" type="button" class="btn btn-primary">Cài App trên Máy tính</button>
+          <button id="btnCopyInstallLink" type="button" class="btn">Sao chép đường dẫn</button>
+        </div>
+      </div>
+
+      <p id="installFeedbackMsg" class="install-feedback" aria-live="polite"></p>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden" role="alert"></div>
 
   <script src="/ui-shell.js"></script>
+  <script src="/mobile-install.js"></script>
   <script src="/app.js"></script>
   <script src="/ela-xray.js"></script>
   <script src="/graph-visualizer.js"></script>

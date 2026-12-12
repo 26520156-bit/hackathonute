@@ -155,7 +155,7 @@ import {
   type SoarIncidentAlert,
   type SoarQueueSnapshot,
 } from "../integrations/soar-alert-dispatcher";
-import { handleStreamingOpenAiProxy } from "../production-core/live-llm-router";
+import { getAiDefenseAiStatus, handleStreamingOpenAiProxy } from "../production-core/live-llm-router";
 import {
   observePromAttack,
   observePromPiiRedacted,
@@ -358,6 +358,26 @@ export function createAiDefenseServer(): Server {
           timestamp: new Date().toISOString(),
         }),
       );
+      return;
+    }
+
+    if (req.method === "GET" && pathname === "/api/v1/defense/ai-status") {
+      const status = getAiDefenseAiStatus();
+      sendEnvelope(200, {
+        success: true,
+        data: {
+          ...status,
+          mlClassifierCorpusSize: mlInjectionClassifier.getMetrics().corpusSize,
+          knowledgeBaseDocs: getRagKnowledgeBaseSize(),
+        },
+        meta: {
+          requestId,
+          service: "ai-defense",
+          latencyMs: Math.max(1, Math.round(performance.now() - started)),
+          engine: status.activeMode === "llm-gateway-live" ? "llm+rules" : "deterministic-rules-fallback",
+          timestamp: new Date().toISOString(),
+        },
+      });
       return;
     }
 
