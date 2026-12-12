@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +13,8 @@ import {
   investigateScamGraph,
   listScamGraphCampaigns,
 } from "./scam-knowledge-graph.js";
+import { analyzeCryptoScam } from "./crypto-scam-inspector.js";
+import { TrustGuardSDK } from "../../sdk/trustguard-sdk.js";
 
 /**
  * MÁY 3 (QUÂN) — HEAVY LAB #4: PHÒNG THÍ NGHIỆM TẠO MẪU TẤN CÔNG & KIỂM THỬ HẠNG NẶNG
@@ -263,6 +266,7 @@ async function runHeavyTestSuite(): Promise<void> {
       "popup.html",
       "popup.js",
       "styles.css",
+      "test-phishing-page.html",
       "README.md",
     ];
     for (const f of requiredFiles) {
@@ -281,6 +285,7 @@ async function runHeavyTestSuite(): Promise<void> {
     };
 
     assert.equal(manifest.manifest_version, 3, "Must be Manifest V3");
+    assert.equal(manifest.version, "2.0.0", "Must be upgraded to v2.0.0");
     assert.ok(manifest.permissions.includes("contextMenus"), "Must request contextMenus");
     assert.ok(manifest.host_permissions.includes("http://localhost:4002/*"), "Must allow :4002");
     assert.ok(manifest.host_permissions.includes("http://localhost:4001/*"), "Must allow :4001");
@@ -289,7 +294,134 @@ async function runHeavyTestSuite(): Promise<void> {
     assert.ok(manifest.content_scripts[0].js.includes("content.js"));
     assert.ok(manifest.content_scripts[0].css.includes("styles.css"));
 
-    return `MV3 valid (${manifest.name} v${manifest.version}), ${requiredFiles.length}/7 files verified`;
+    const contentJs = readFileSync(resolve(extDir, "content.js"), "utf8");
+    assert.ok(contentJs.includes("chatgpt.com") && contentJs.includes("claude.ai") && contentJs.includes("gemini.google.com"), "Must protect ChatGPT/Claude/Gemini paste");
+
+    return `MV3 v${manifest.version} valid (${manifest.name}), ${requiredFiles.length}/8 files + AI Paste Guard verified`;
+  });
+
+  // TEST 7: Crypto / Pig-Butchering / Web3 Wallet Drainer (approve MAX_UINT256, Seed Phrase, Thuế 20%)
+  await check("7. Crypto Pig-Butchering, Seed Phrase & Web3 Drainer (MAX_UINT256)", () => {
+    const drainer = analyzeCryptoScam({
+      txDataHex:
+        "0x095ea7b3000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeefffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      url: "https://binance-vip.top/airdrop-claim",
+    });
+    assert.equal(drainer.verdict, "BLOCK");
+    assert.ok(drainer.riskScore >= 95);
+    assert.equal(drainer.web3Inspection.unlimitedApprovalDetected, true);
+    assert.equal(drainer.impersonatedExchange, "Binance");
+
+    const seedTheft = analyzeCryptoScam({
+      text: "Vui lòng gửi 12 từ khóa khôi phục (Seed Phrase) ví MetaMask để hỗ trợ mở băng tài khoản.",
+    });
+    assert.equal(seedTheft.verdict, "BLOCK");
+    assert.equal(seedTheft.threatType, "SEED_PHRASE_PRIVATE_KEY_THEFT");
+    assert.equal(seedTheft.web3Inspection.seedOrPrivateKeyExposure, true);
+
+    const taxScam = analyzeCryptoScam({
+      text: "Sàn okx-pro.xyz cam kết lãi 3%/ngày, bạn cần đóng thuế 20% mới cho rút tiền USDT!",
+      claimedDailyReturnPct: 3,
+    });
+    assert.equal(taxScam.verdict, "BLOCK");
+    assert.ok(taxScam.riskScore >= 85);
+    assert.equal(taxScam.impersonatedExchange, "OKX");
+
+    return `drainer=${drainer.riskScore}(MAX_UINT256), seedTheft=${seedTheft.riskScore}, tax20%=${taxScam.riskScore}(OKX spoof)`;
+  });
+
+  // TEST 8: TrustGuardSDK Signed Decision Token (SHA-256 Canonical JSON + Tamper Check)
+  await check("8. TrustGuardSDK Signed Decision Token & Tamper Verification", () => {
+    const sdk = TrustGuardSDK.init({
+      apiBase: "http://localhost:4002",
+      appId: "viettrust-digibank",
+      signingKey: "TEST_SIGN_KEY_2026",
+    });
+    const token = sdk.createSignedDecisionToken({
+      action: "PRE_TRANSFER",
+      verdict: "BLOCK",
+      riskScore: 98,
+      riskLevel: "CRITICAL",
+      coolingOffSec: 15,
+      subjectDigest: "abc123",
+    });
+    assert.equal(token.signatureSha256.length, 64, "SHA-256 hex must be 64 chars");
+    assert.equal(sdk.verifyDecisionToken(token), true, "Valid token must verify true");
+    // Giả mạo hạ điểm rủi ro trong canonicalPayload -> chữ ký phải fail!
+    const tampered = { ...token, canonicalPayload: token.canonicalPayload.replace("98", "0") };
+    assert.equal(sdk.verifyDecisionToken(tampered), false, "Tampered token must fail verification");
+    return `decisionId=${token.decisionId.slice(0, 8)}..., sha256=${token.signatureSha256.slice(0, 16)}..., verify=true, tamperReject=true`;
+  });
+
+  // TEST 9: Live HTTP Smoke Test GET /sdk/demo-bank, GET /sdk/trustguard.js & POST /api/v1/scam/analyze-crypto-scam
+  await check("9. Live HTTP Smoke Test (/sdk/demo-bank, /sdk/trustguard.js, /analyze-crypto-scam)", async () => {
+    const testPort = 4095;
+    const here = dirname(fileURLToPath(import.meta.url));
+    const entryPath = resolve(here, "../index.ts");
+    const child = spawn(process.platform === "win32" ? "cmd.exe" : "npx", process.platform === "win32" ? ["/c", "npx", "tsx", entryPath] : ["tsx", entryPath], {
+      env: { ...process.env, ANTI_SCAM_PORT: String(testPort) },
+      stdio: "ignore",
+    });
+
+    try {
+      // Chờ server mở cổng (tối đa 5 giây)
+      let ready = false;
+      for (let i = 0; i < 25; i++) {
+        try {
+          const h = await fetch(`http://localhost:${testPort}/health`);
+          if (h.ok) {
+            ready = true;
+            break;
+          }
+        } catch {
+          // retry
+        }
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      assert.ok(ready, "Anti-Scam server did not start on ephemeral test port");
+
+      const demoRes = await fetch(`http://localhost:${testPort}/sdk/demo-bank`);
+      assert.equal(demoRes.status, 200);
+      const demoHtml = await demoRes.text();
+      assert.ok(demoHtml.includes("VietTrust Digibank") && demoHtml.includes("/sdk/trustguard.js"));
+
+      const jsRes = await fetch(`http://localhost:${testPort}/sdk/trustguard.js`);
+      assert.equal(jsRes.status, 200);
+      const sdkJs = await jsRes.text();
+      assert.ok(sdkJs.includes("TrustGuardSDK") && sdkJs.includes("onBeforeTransferConfirm"));
+
+      const cryptoRes = await fetch(`http://localhost:${testPort}/api/v1/scam/analyze-crypto-scam`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          text: "Sàn binance-vip.top bắt đóng thuế 20% mới cho rút tiền USDT!",
+          txMethodName: "setApprovalForAll",
+        }),
+      });
+      assert.equal(cryptoRes.status, 200);
+      const cryptoJson = (await cryptoRes.json()) as { success: boolean; data: { verdict: string; riskScore: number } };
+      assert.equal(cryptoJson.success, true);
+      assert.equal(cryptoJson.data.verdict, "BLOCK");
+
+      // Kiểm thử TrustGuardSDK.preTransferGuard live vào server vừa bật!
+      const liveSdk = TrustGuardSDK.init({ apiBase: `http://localhost:${testPort}`, appId: "viettrust-digibank" });
+      const liveGuard = await liveSdk.preTransferGuard({
+        amountVnd: 9_800_000,
+        recipientAccount: "220***9900",
+        recipientName: "CAN BO DIEU TRA",
+        transferNote: "Chuyển tiền vào tài khoản tạm giữ giữ bí mật tuyệt đối",
+      });
+      assert.equal(liveGuard.verdict, "BLOCK");
+      assert.equal(liveGuard.coolingOffSec, 15);
+      assert.equal(liveSdk.verifyDecisionToken(liveGuard.decisionToken), true);
+
+      return `/sdk/demo-bank=200, /sdk/trustguard.js=200, /analyze-crypto-scam=BLOCK(${cryptoJson.data.riskScore}), liveSDK=BLOCK(coolingOff=${liveGuard.coolingOffSec}s)`;
+    } finally {
+      child.kill("SIGKILL");
+      if (process.platform === "win32" && child.pid) {
+        spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+      }
+    }
   });
 
   console.log("=== M3 HEAVY LAB — AUTOMATED FORENSICS, GRAPH & CHROME MV3 TEST SUITE ===");

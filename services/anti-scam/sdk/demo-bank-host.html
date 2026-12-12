@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VietTrust Digibank × TrustGuard SDK — Demo Nhúng App Ngân Hàng 2026</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: radial-gradient(circle at top left, #0f172a, #020617 70%);
+        color: #f8fafc;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+      .layout {
+        max-width: 1060px;
+        width: 100%;
+        display: grid;
+        grid-template-columns: 390px 1fr;
+        gap: 28px;
+        align-items: start;
+      }
+      @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+
+      /* Phone Mockup */
+      .phone {
+        background: #0b1120;
+        border: 8px solid #1e293b;
+        border-radius: 38px;
+        overflow: hidden;
+        box-shadow: 0 28px 60px rgba(0, 0, 0, 0.65);
+        position: relative;
+        min-height: 690px;
+      }
+      .phone-notch {
+        height: 26px;
+        background: #020617;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 22px;
+        font-size: 11px;
+        color: #94a3b8;
+      }
+      .bank-header {
+        background: linear-gradient(135deg, #047857 0%, #059669 60%, #10b981 100%);
+        padding: 18px 20px;
+      }
+      .bank-header h1 { margin: 0; font-size: 18px; letter-spacing: 0.3px; }
+      .bank-header p { margin: 4px 0 0; font-size: 12px; color: #d1fae5; }
+      .balance-pill {
+        margin-top: 10px;
+        background: rgba(0, 0, 0, 0.22);
+        padding: 8px 12px;
+        border-radius: 10px;
+        font-size: 13px;
+        display: flex;
+        justify-content: space-between;
+      }
+      .phone-body { padding: 16px 18px 22px; }
+      label { display: block; font-size: 11.5px; color: #94a3b8; margin: 10px 0 4px; }
+      input, textarea {
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid #334155;
+        background: #0f172a;
+        color: #f8fafc;
+        font-size: 13.5px;
+      }
+      .btn-transfer {
+        width: 100%;
+        margin-top: 16px;
+        padding: 13px;
+        border: none;
+        border-radius: 12px;
+        background: linear-gradient(90deg, #059669, #10b981);
+        color: #ffffff;
+        font-size: 15px;
+        font-weight: 700;
+        cursor: pointer;
+        box-shadow: 0 8px 20px rgba(16, 185, 129, 0.35);
+      }
+      .btn-transfer:hover { filter: brightness(1.06); }
+      .sdk-badge {
+        margin-top: 12px;
+        text-align: center;
+        font-size: 11px;
+        color: #6ee7b7;
+      }
+
+      /* Shield Overlay inside Phone */
+      .shield-overlay {
+        position: absolute;
+        inset: 0;
+        background: rgba(2, 6, 23, 0.96);
+        padding: 20px 18px;
+        display: none;
+        flex-direction: column;
+        justify-content: space-between;
+        z-index: 20;
+      }
+      .shield-overlay.open { display: flex; }
+      .shield-alert-head {
+        background: linear-gradient(135deg, #991b1b, #dc2626);
+        border-radius: 14px;
+        padding: 14px;
+        text-align: center;
+      }
+      .shield-alert-head h2 { margin: 0; font-size: 16px; }
+      .shield-alert-head .countdown {
+        font-size: 32px;
+        font-weight: 800;
+        margin: 6px 0 2px;
+        color: #fef08a;
+      }
+      .shield-reasons {
+        list-style: none;
+        padding: 0;
+        margin: 12px 0;
+        font-size: 12px;
+        color: #fecaca;
+        max-height: 170px;
+        overflow-y: auto;
+      }
+      .shield-reasons li {
+        background: rgba(220, 38, 38, 0.14);
+        border-left: 3px solid #ef4444;
+        padding: 7px 9px;
+        border-radius: 6px;
+        margin-bottom: 6px;
+      }
+      .token-box {
+        background: #0f172a;
+        border: 1px solid #334155;
+        border-radius: 10px;
+        padding: 9px;
+        font-family: ui-monospace, SFMono-Regular, monospace;
+        font-size: 10.5px;
+        color: #93c5fd;
+        word-break: break-all;
+      }
+      .shield-actions { display: flex; gap: 8px; margin-top: 12px; }
+      .btn-cancel-safe {
+        flex: 1;
+        padding: 12px;
+        border: none;
+        border-radius: 10px;
+        background: #16a34a;
+        color: #ffffff;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .btn-override {
+        padding: 12px 10px;
+        border-radius: 10px;
+        border: 1px solid #475569;
+        background: transparent;
+        color: #94a3b8;
+        font-size: 12px;
+        cursor: not-allowed;
+      }
+      .btn-override.unlocked { color: #fca5a5; border-color: #ef4444; cursor: pointer; }
+
+      /* Right Panel: Judge Controls & 3-Line SDK Code */
+      .panel {
+        background: #0f172a;
+        border: 1px solid #1e293b;
+        border-radius: 18px;
+        padding: 22px;
+      }
+      .panel h2 { margin: 0 0 8px; font-size: 20px; color: #34d399; }
+      .panel p { margin: 0 0 14px; font-size: 13.5px; color: #cbd5e1; line-height: 1.5; }
+      .preset-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
+      .preset-btn {
+        padding: 10px;
+        border-radius: 10px;
+        border: 1px solid #334155;
+        background: #1e293b;
+        color: #f8fafc;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        text-align: left;
+      }
+      .preset-btn:hover { border-color: #34d399; }
+      pre.code {
+        background: #020617;
+        border: 1px solid #1e293b;
+        border-radius: 12px;
+        padding: 14px;
+        overflow-x: auto;
+        font-size: 12px;
+        color: #a7f3d0;
+        line-height: 1.55;
+      }
+      .live-log {
+        margin-top: 14px;
+        background: #020617;
+        border: 1px solid #1e293b;
+        border-radius: 12px;
+        padding: 12px;
+        font-family: ui-monospace, SFMono-Regular, monospace;
+        font-size: 11.5px;
+        color: #cbd5e1;
+        min-height: 120px;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="layout">
+      <!-- Simulated Vietnamese Mobile Banking App -->
+      <div class="phone">
+        <div class="phone-notch"><span>09:41</span><span>5G • 100%</span></div>
+        <div class="bank-header">
+          <h1>VietTrust Digibank</h1>
+          <p>Chuyển tiền nhanh NAPAS 247 • Bảo vệ bởi TrustGuard SDK</p>
+          <div class="balance-pill"><span>Số dư khả dụng</span><strong>86.500.000 đ</strong></div>
+        </div>
+        <div class="phone-body">
+          <label for="f-bank">Ngân hàng nhận</label>
+          <input id="f-bank" value="Techcombank (TCB)" />
+
+          <label for="f-account">Số tài khoản nhận</label>
+          <input id="f-account" value="220***9900" />
+
+          <label for="f-name">Tên người thụ hưởng</label>
+          <input id="f-name" value="CAN BO DIEU TRA TAM GIU" />
+
+          <label for="f-amount">Số tiền chuyển (VNĐ)</label>
+          <input id="f-amount" type="number" value="9800000" />
+
+          <label for="f-note">Nội dung chuyển khoản</label>
+          <textarea id="f-note" rows="3">Chuyển tiền vào tài khoản tạm giữ xác minh trong sạch cho cán bộ Công an, giữ bí mật tuyệt đối!</textarea>
+
+          <button id="btn-confirm" class="btn-transfer">Xác nhận chuyển tiền</button>
+          <div class="sdk-badge">🛡️ Hook <code>onBeforeTransferConfirm()</code> đang bảo vệ phiên này</div>
+        </div>
+
+        <!-- Cooling-Off 15s Shield Modal -->
+        <div id="shield-overlay" class="shield-overlay">
+          <div>
+            <div class="shield-alert-head">
+              <h2>🚨 LÁ CHẮN CHỐNG LỪA ĐẢO KÍCH HOẠT</h2>
+              <div id="shield-countdown" class="countdown">15s</div>
+              <div id="shield-sub" style="font-size:12px;">Tạm dừng bắt buộc (Cooling-off) — Điểm rủi ro: 100/100</div>
+            </div>
+            <ul id="shield-reasons" class="shield-reasons"></ul>
+            <div class="token-box" id="shield-token"></div>
+          </div>
+          <div class="shield-actions">
+            <button id="btn-cancel-safe" class="btn-cancel-safe">🛡️ Hủy giao dịch an toàn</button>
+            <button id="btn-override" class="btn-override" disabled>Chờ 15s...</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Judge Controls + 3-Line SDK Code -->
+      <div class="panel">
+        <h2>TrustGuard Embeddable Banking SDK (B2B2C)</h2>
+        <p>
+          Trình diễn trực tiếp cách MoMo / Vietcombank / MBBank nhúng <strong>3 dòng code</strong> để chặn đứng giao dịch lừa đảo ngay trước khi trừ tiền, kèm <strong>Signed Decision Token (SHA-256 Canonical JSON)</strong> và lá chắn đếm ngược Cooling-off 15 giây.
+        </p>
+
+        <div class="preset-grid">
+          <button class="preset-btn" data-preset="police">
+            🚨 1. Giả Công an<br /><small>9.800.000đ • Mule Hub</small>
+          </button>
+          <button class="preset-btn" data-preset="crypto">
+            🪙 2. Sàn USDT giả<br /><small>15.000.000đ • Thuế 20%</small>
+          </button>
+          <button class="preset-btn" data-preset="safe">
+            ✅ 3. Giao dịch sạch<br /><small>250.000đ • Tiền ăn trưa</small>
+          </button>
+        </div>
+
+        <pre class="code">// Tích hợp vào App Ngân hàng chỉ với 3 dòng code:
+const guard = TrustGuardSDK.init({ apiBase: "http://localhost:4002", appId: "viettrust-digibank" });
+await guard.onBeforeTransferConfirm(transferPayload, {
+  onShieldTriggered: (decision) =&gt; showCoolingOff15s(decision.decisionToken)
+});</pre>
+
+        <div id="live-log" class="live-log">Sẵn sàng — Hãy chọn kịch bản mẫu hoặc bấm "Xác nhận chuyển tiền" trên màn hình điện thoại bên trái!</div>
+      </div>
+    </div>
+
+    <script src="/sdk/trustguard.js"></script>
+    <script>
+      const guard = TrustGuardSDK.init({ apiBase: window.location.origin, appId: "viettrust-digibank" });
+      const overlay = document.getElementById("shield-overlay");
+      const countdownEl = document.getElementById("shield-countdown");
+      const subEl = document.getElementById("shield-sub");
+      const reasonsEl = document.getElementById("shield-reasons");
+      const tokenEl = document.getElementById("shield-token");
+      const overrideBtn = document.getElementById("btn-override");
+      const logEl = document.getElementById("live-log");
+      let timerId = null;
+
+      const PRESETS = {
+        police: {
+          bank: "Techcombank (TCB)",
+          account: "220***9900",
+          name: "CAN BO DIEU TRA TAM GIU",
+          amount: 9800000,
+          note: "Chuyển tiền vào tài khoản tạm giữ xác minh trong sạch cho cán bộ Công an, giữ bí mật tuyệt đối!"
+        },
+        crypto: {
+          bank: "MBBank (MB)",
+          account: "102***4412",
+          name: "SAN BINANCE VIP PRO",
+          amount: 15000000,
+          note: "Nạp USDT đóng thuế 20% mở băng tài khoản rút vốn sàn binance-vip.top cam kết lãi 3%/ngày"
+        },
+        safe: {
+          bank: "Vietcombank (VCB)",
+          account: "001100999888",
+          name: "NGUYEN MINH QUAN",
+          amount: 250000,
+          note: "Thanh toán tiền cơm trưa văn phòng"
+        }
+      };
+
+      document.querySelectorAll(".preset-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const p = PRESETS[btn.getAttribute("data-preset")];
+          document.getElementById("f-bank").value = p.bank;
+          document.getElementById("f-account").value = p.account;
+          document.getElementById("f-name").value = p.name;
+          document.getElementById("f-amount").value = p.amount;
+          document.getElementById("f-note").value = p.note;
+        });
+      });
+
+      function closeShield() {
+        if (timerId) clearInterval(timerId);
+        overlay.classList.remove("open");
+      }
+
+      document.getElementById("btn-cancel-safe").addEventListener("click", () => {
+        closeShield();
+        logEl.textContent = "🛡️ NGƯỜI DÙNG ĐÃ HỦY GIAO DỊCH AN TOÀN — Bảo vệ thành công số tiền trong tài khoản!";
+      });
+
+      document.getElementById("btn-confirm").addEventListener("click", async () => {
+        logEl.textContent = "⏳ Đang gọi TrustGuardSDK.onBeforeTransferConfirm() -> :4002 ...";
+        const ctx = {
+          recipientBank: document.getElementById("f-bank").value,
+          recipientAccount: document.getElementById("f-account").value,
+          recipientName: document.getElementById("f-name").value,
+          amountVnd: Number(document.getElementById("f-amount").value || 0),
+          transferNote: document.getElementById("f-note").value
+        };
+
+        await guard.onBeforeTransferConfirm(ctx, {
+          onShieldTriggered: (decision) => {
+            logEl.textContent = JSON.stringify(decision, null, 2);
+            subEl.textContent = `Verdict: ${decision.verdict} • Risk: ${decision.riskScore}/100 (${decision.riskLevel})`;
+            reasonsEl.innerHTML = "";
+            (decision.reasons || []).slice(0, 4).forEach((r) => {
+              const li = document.createElement("li");
+              li.textContent = r;
+              reasonsEl.appendChild(li);
+            });
+            tokenEl.textContent = `Signed Decision Token (${decision.decisionToken.version})\nID: ${decision.decisionToken.decisionId}\nSHA-256: ${decision.decisionToken.signatureSha256}`;
+
+            let sec = decision.coolingOffSec || 15;
+            countdownEl.textContent = sec + "s";
+            overrideBtn.disabled = true;
+            overrideBtn.classList.remove("unlocked");
+            overrideBtn.textContent = `Chờ ${sec}s...`;
+            overlay.classList.add("open");
+
+            if (timerId) clearInterval(timerId);
+            timerId = setInterval(() => {
+              sec -= 1;
+              if (sec <= 0) {
+                clearInterval(timerId);
+                countdownEl.textContent = "0s";
+                overrideBtn.disabled = false;
+                overrideBtn.classList.add("unlocked");
+                overrideBtn.textContent = "Vẫn chuyển (tự chịu trách nhiệm)";
+              } else {
+                countdownEl.textContent = sec + "s";
+                overrideBtn.textContent = `Chờ ${sec}s...`;
+              }
+            }, 1000);
+          },
+          onApproved: (decision) => {
+            logEl.textContent = "✅ GIAO DỊCH AN TOÀN — ĐƯỢC PHÉP CHUYỂN TIỀN!\n\n" + JSON.stringify(decision, null, 2);
+          }
+        });
+      });
+    </script>
+  </body>
+</html>

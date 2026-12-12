@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import type {
   ApiEnvelope,
   PhishingUrlAnalyzeRequest,
@@ -59,6 +62,11 @@ import {
   investigateScamGraph,
   listScamGraphCampaigns,
 } from "./heavy-lab/scam-knowledge-graph.js";
+import {
+  type CryptoScamAnalyzeRequest,
+  type CryptoScamAnalyzeResponse,
+  analyzeCryptoScam,
+} from "./heavy-lab/crypto-scam-inspector.js";
 
 /**
  * MÁY 3 (QUÂN) — ANTI-SCAM SERVICE (Port 4002)
@@ -71,6 +79,7 @@ import {
 
 const PORT = Number(process.env.ANTI_SCAM_PORT || 4002);
 const MAX_BODY_BYTES = 8 * 1024 * 1024; // 8MB cho ảnh biên lai base64
+const SDK_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../sdk");
 
 let latestAuditEntry: AuditChainEntry | null = null;
 
@@ -160,16 +169,33 @@ const server = createServer(async (req, res) => {
           "POST /api/v1/scam/inspect-vietqr",
           "POST /api/v1/scam/analyze-deepfake-call",
           "POST /api/v1/scam/analyze-apk",
+          "POST /api/v1/scam/analyze-crypto-scam",
           "POST /api/v1/scam/format-bot-reply",
           "POST /api/v1/scam/graph/investigate",
           "GET /api/v1/scam/graph/campaigns",
           "GET /api/v1/scam/stream",
           "GET /api/v1/scam/metrics",
           "GET /api/v1/scam/demo-scenarios",
+          "GET /sdk/demo-bank",
+          "GET /sdk/trustguard.js",
           "ANY /api/v1/scam/intel/*",
         ],
       }),
     );
+    return;
+  }
+
+  if (req.method === "GET" && pathname === "/sdk/demo-bank") {
+    const html = readFileSync(resolve(SDK_DIR, "demo-bank-host.html"), "utf8");
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8", ...secHeaders });
+    res.end(html);
+    return;
+  }
+
+  if (req.method === "GET" && pathname === "/sdk/trustguard.js") {
+    const js = readFileSync(resolve(SDK_DIR, "trustguard.js"), "utf8");
+    res.writeHead(200, { "content-type": "application/javascript; charset=utf-8", ...secHeaders });
+    res.end(js);
     return;
   }
 
@@ -745,6 +771,52 @@ const server = createServer(async (req, res) => {
           service: "anti-scam",
           latencyMs: Math.round(performance.now() - started),
           engine: "deterministic-rules-fallback",
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 13. POST /api/v1/scam/analyze-crypto-scam (Pig-Butchering / Forex / Web3 Drainer)
+    if (req.method === "POST" && pathname === "/api/v1/scam/analyze-crypto-scam") {
+      const body = parseJsonBody<CryptoScamAnalyzeRequest>(rawBody);
+      const data: CryptoScamAnalyzeResponse = analyzeCryptoScam(body);
+      const latencyMs = Math.round(performance.now() - started);
+      const blocked = data.verdict === "BLOCK";
+      const auditHash = recordAudit("CRYPTO_SCAM_ANALYZED", {
+        verdict: data.verdict,
+        riskScore: data.riskScore,
+        threatType: data.threatType,
+        unlimitedApproval: data.web3Inspection.unlimitedApprovalDetected,
+      });
+      recordScamTelemetry({
+        endpoint: pathname,
+        category: data.riskScore >= 28 ? "ROMANCE_INVESTMENT_SCAM" : "NONE",
+        blocked,
+        latencyMs,
+      });
+      if (blocked) {
+        broadcastBlockedScamEvent({
+          endpoint: pathname,
+          category: "ROMANCE_INVESTMENT_SCAM",
+          verdict: data.verdict,
+          riskScore: data.riskScore,
+          riskLevel: data.riskLevel,
+          summary: data.redFlags[0] ?? "Chặn lừa đảo tiền ảo / Web3 Wallet Drainer.",
+          protectedAmountVnd: 30_000_000,
+          latencyMs,
+        });
+      }
+
+      sendJson<CryptoScamAnalyzeResponse>(200, {
+        success: true,
+        data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs,
+          engine: "deterministic-rules-fallback",
+          auditHash,
           timestamp: new Date().toISOString(),
         },
       });
