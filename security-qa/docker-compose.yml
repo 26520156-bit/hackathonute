@@ -1,38 +1,88 @@
+name: hackathon-2026-ai-defense-antiscam
+
+networks:
+  hackathon-sec-net:
+    driver: bridge
+    name: hackathon-sec-net
+
 services:
   ai-defense:
     image: node:20-alpine
+    container_name: hackathon-ai-defense
     working_dir: /workspace
+    restart: unless-stopped
     volumes:
       - ../:/workspace
     environment:
+      - NODE_ENV=production
       - AI_DEFENSE_PORT=4001
+      - CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://web-dashboard:3000
+      - TRUST_CF_HEADERS=0
+      - SERVICE_SHARED_SECRET=${SERVICE_SHARED_SECRET:-dev-hackathon-shared-secret}
     ports:
       - "4001:4001"
+    networks:
+      - hackathon-sec-net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     command: npx tsx services/ai-defense/src/index.ts
 
   anti-scam:
     image: node:20-alpine
+    container_name: hackathon-anti-scam
     working_dir: /workspace
+    restart: unless-stopped
     volumes:
       - ../:/workspace
     environment:
+      - NODE_ENV=production
       - ANTI_SCAM_PORT=4002
+      - CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://web-dashboard:3000
+      - TRUST_CF_HEADERS=0
+      - SERVICE_SHARED_SECRET=${SERVICE_SHARED_SECRET:-dev-hackathon-shared-secret}
     ports:
       - "4002:4002"
+    networks:
+      - hackathon-sec-net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4002/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     command: npx tsx services/anti-scam/src/index.ts
 
   web-dashboard:
     image: node:20-alpine
+    container_name: hackathon-web-dashboard
     working_dir: /workspace
+    restart: unless-stopped
     volumes:
       - ../:/workspace
     environment:
+      - NODE_ENV=production
       - WEB_DASHBOARD_PORT=3000
       - AI_DEFENSE_URL=http://ai-defense:4001
       - ANTI_SCAM_URL=http://anti-scam:4002
+      - CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+      - TRUST_CF_HEADERS=0
     ports:
       - "3000:3000"
+    networks:
+      - hackathon-sec-net
     depends_on:
-      - ai-defense
-      - anti-scam
+      ai-defense:
+        condition: service_healthy
+      anti-scam:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     command: npx tsx apps/web-dashboard/src/server.ts
