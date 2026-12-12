@@ -1,10 +1,14 @@
 import { createHash, createHmac, randomBytes, randomInt } from "node:crypto";
 import {
   HttpSecurityError,
+  SENSITIVE_LABEL_VI,
   canonicalJson,
+  detectSensitive,
+  maskSensitive,
   redactPiiForLlm,
   sha256HexSync,
   timingSafeStringEqual,
+  type SensitiveKind,
 } from "@hackathon/security-core";
 import type { GuardianWalStore } from "./wal-store";
 
@@ -720,6 +724,7 @@ export class ConsentAndDeviceGuard {
       windowTitle?: string;
       url?: string;
       clipboardSample?: string;
+      detectedTypes?: unknown;
       cpuLoadPercent?: number;
     },
   ): {
@@ -757,9 +762,11 @@ export class ConsentAndDeviceGuard {
       .filter(Boolean)
       .join(" | ");
 
-    // ALWAYS redact PII immediately (Nghị định 13/2023)
-    const redacted = redactPiiForLlm(combinedRaw);
-    const detectedTypes = redacted.entities.map((e) => e.kind);
+    // Che ngay khi nhận, kể cả khi agent đã che ở máy người dùng (Luật 91/2025/QH15).
+    const redacted = redactPiiForLlm(maskSensitive(combinedRaw));
+    // Agent chỉ gửi loại dữ liệu đã nhận ra, không gửi giá trị. Loại lạ bị bỏ để nhật ký không chứa chữ tùy ý.
+    const reported = Array.isArray(input.detectedTypes) ? input.detectedTypes.filter((t): t is SensitiveKind => typeof t === "string" && t in SENSITIVE_LABEL_VI) : [];
+    const detectedTypes = [...new Set<string>([...redacted.entities.map((e) => e.kind), ...detectSensitive(combinedRaw).map((h) => h.kind), ...reported])];
     const suspiciousUrl =
       /(vietcombamk|vneid-capnhat|mbbank-verify|chinhphu-xacthuc|\.(top|xyz|tk|ml)\b|http:\/\/\d{1,3}\.)/i.test(
         combinedRaw,
@@ -772,11 +779,11 @@ export class ConsentAndDeviceGuard {
     if (suspiciousUrl || (detectedTypes.length > 0 && suspiciousLogin)) {
       severity = "CRITICAL";
       adviceVi =
-        "Dừng lại — Phát hiện dữ liệu cá nhân (PII) trên clipboard hoặc cửa sổ đăng nhập khả nghi. Yêu cầu xác thực PIN trước khi dán thông tin.";
+        "Dừng lại — Phát hiện dữ liệu cá nhân (PII) trên clipboard hoặc cửa sổ đăng nhập khả nghi. Kiểm tra lại cửa sổ trước khi dán thông tin.";
     } else if (detectedTypes.length > 0) {
       severity = "HIGH";
       adviceVi =
-        "Cẩn thận — Clipboard/cửa sổ hiện tại có chứa dữ liệu nhạy cảm (đã ẩn danh theo NĐ 13). Không dán vào trang web lạ.";
+        "Cẩn thận — Clipboard/cửa sổ hiện tại có chứa dữ liệu nhạy cảm (đã che ký tự giữa). Không dán vào trang web lạ.";
     } else if (suspiciousLogin) {
       severity = "MEDIUM";
       adviceVi = "Phát hiện cửa sổ đăng nhập/xác thực — hãy kiểm tra kỹ tên miền HTTPS trước khi nhập mật khẩu.";

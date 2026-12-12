@@ -6,7 +6,7 @@ import { canonicalJson, sha256HexSync } from "@hackathon/security-core";
 /**
  * Crash-Safe Hash-Chained JSONL Write-Ahead Log (WAL) for Screen Guardian (:4012).
  *
- * Security & Privacy Invariants (Nghị định 13/2023/NĐ-CP):
+ * Security & Privacy Invariants (Luật 91/2025/QH15):
  * - Every entry is cryptographically chained via SHA-256 (prevHash -> entryHash).
  * - Recovers cleanly across process restarts and ignores torn partial trailing lines.
  * - Supports SCREEN_GUARDIAN_WAL_PATH env override (Vercel /tmp or isolated test runs).

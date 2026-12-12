@@ -136,7 +136,7 @@
 
       ctx.fillStyle = "#111827";
       ctx.font = "600 17px 'Segoe UI', sans-serif";
-      ctx.fillText("Bản tin An toàn thông tin & Hướng dẫn Nghị định 13 (Mô phỏng)", 36, 94);
+      ctx.fillText("Bản tin An toàn thông tin & Hướng dẫn Luật 91/2025 (Mô phỏng)", 36, 94);
       ctx.fillStyle = "#4b5563";
       ctx.font = "400 13.5px 'Segoe UI', sans-serif";
       ctx.fillText("Trang đọc tin tức công khai — Không có biểu mẫu thu thập CCCD hay OTP.", 36, 126);
@@ -160,7 +160,7 @@
 
   async function startDisplayCapture(onPeriodicFrame) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-      throw new Error("Trình duyệt di động không hỗ trợ getDisplayMedia. Đã bật Chế độ Bảo Vệ Màn Hình Di Động — hãy tải ảnh chụp màn hình lên để quét CV/AI Vision.");
+      throw new Error("Trình duyệt này không cho trang web quay màn hình.");
     }
     stopDisplayCapture();
     displayStream = await navigator.mediaDevices.getDisplayMedia({

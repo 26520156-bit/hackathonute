@@ -42,7 +42,7 @@
       <div class="workbench-card">
         <div class="card-head">
           <div>
-            <h1 class="page-title">Cổng cấp phép tường minh (Zero-Stealth · Nghị định 13)</h1>
+            <h1 class="page-title">Cổng cấp phép tường minh (Luật 91/2025/QH15)</h1>
             <p class="muted">Hệ thống tuyệt đối không theo dõi ngầm. Mọi quyền quay màn hình, camera khuôn mặt hay kết nối máy chủ đều cần bạn bấm Cho phép (ALLOW) và có thể thu hồi ngay lập tức.</p>
           </div>
           <span id="devicePolicyBadge" class="status-chip">Máy tính · Yêu cầu Mã PIN 6 số</span>
@@ -95,6 +95,7 @@
             <div>
               <h2 class="section-title">Quay màn hình thời gian thực (CV &amp; AI Vision)</h2>
               <p class="muted">Sau khi cấp phép ALLOW, bấm bắt đầu quay màn hình (chu kỳ quét 2.5 giây/lần) hoặc dùng mẫu khung hình mô phỏng để kiểm tra ngay.</p>
+              <p class="muted small-note">Chưa nhập khóa AI thì phần này chỉ nhận ra bố cục ô nhập, không đọc được chữ trên màn hình. Nhập khóa AI bên dưới để đọc được nội dung.</p>
             </div>
             <span id="screenCaptureStateChip" class="status-chip">Đang dừng</span>
           </div>
@@ -117,8 +118,9 @@
           </div>
 
           <div id="mobileScreenFallbackBox" class="recovery-box" style="margin-top:12px">
-            <div class="sub-title">Chế độ Bảo Vệ Màn Hình Di Động (iPhone / Android / Ảnh chụp)</div>
-            <p class="muted small-note" style="margin:4px 0 8px">Trên điện thoại không có getDisplayMedia, sau khi bấm ALLOW hãy tải ảnh chụp màn hình lên để phân tích CV/AI Vision tức thì.</p>
+            <div class="sub-title">Trên điện thoại</div>
+            <p id="mobileScreenNote" class="muted small-note" style="margin:4px 0 8px">iPhone và nhiều máy Android không cho trang web quay màn hình. Bạn chụp màn hình rồi chọn ảnh ở đây để quét. Ô nhập trên trang này vẫn được canh khi bạn gõ.</p>
+            <p class="muted small-note" style="margin:4px 0 8px">Muốn canh cả khi dùng ứng dụng khác thì phải cài bản ứng dụng trong thư mục mobile-app (Android MediaProjection, iOS ReplayKit). Trang web không làm được việc đó.</p>
             <div class="action-row">
               <input id="mobileScreenshotInput" type="file" accept="image/jpeg,image/png,image/webp" class="input-field" style="max-width:290px" />
               <button id="btnUploadMobileScreenshot" type="button" class="btn-soft">Quét ảnh chụp màn hình</button>
@@ -506,6 +508,7 @@
   </div>
 
   <script src="/face-biometric.js"></script>
+  <script src="/pii-detector.js"></script>
   <script src="/screen-capture.js"></script>
   <script src="/guardian-app.js"></script>
 </body>

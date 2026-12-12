@@ -4,8 +4,11 @@ import {
   CircuitBreaker,
   HttpSecurityError,
   LLM_DEFAULT_MODELS,
+  SENSITIVE_LABEL_VI,
   canonicalJson,
   claudeFastOptions,
+  detectSensitive,
+  maskSensitive,
   readClaudeText,
   readGeminiText,
   redactPiiForLlm,
@@ -137,6 +140,7 @@ interface VisionAiResult {
   sensitiveFormDetected: boolean;
   phishingSuspected: boolean;
   aiRiskScore: number;
+  piiTypes?: string[];
   summaryVi: string;
 }
 
@@ -353,8 +357,9 @@ async function runOptionalMultimodalVisionAi(params: {
 
   const prompt =
     "Bạn là chuyên gia an ninh mạng. Phân tích ảnh chụp màn hình này và trả lời DUY NHẤT 1 JSON object có các trường: " +
-    '{"sensitiveFormDetected":boolean,"phishingSuspected":boolean,"riskScore":number(0-100),"summaryVi":string}. ' +
-    "Kiểm tra xem màn hình có phải form đăng ký/đăng nhập/chuyển khoản đang yêu cầu nhập CCCD, mật khẩu, OTP, số thẻ ngân hàng không và có dấu hiệu trang web lừa đảo giả mạo không.";
+    '{"sensitiveFormDetected":boolean,"phishingSuspected":boolean,"riskScore":number(0-100),"piiTypes":string[],"summaryVi":string}. ' +
+    "piiTypes chỉ gồm các loại nhìn thấy trên màn hình, chọn trong: CCCD, CMND, PASSPORT, PHONE, CARD_NUMBER, CVV, OTP, PASSWORD, BANK_ACCOUNT, EMAIL, ADDRESS. Không chép lại giá trị. " +
+    "Kiểm tra xem màn hình có phải form đăng ký/đăng nhập/chuyển khoản đang yêu cầu nhập CCCD, hộ chiếu, mật khẩu, OTP, số thẻ ngân hàng không và có dấu hiệu trang web lừa đảo giả mạo không.";
 
   return aiVisionBreaker.execute<VisionAiResult>(
     async () => {
@@ -476,6 +481,7 @@ async function runOptionalMultimodalVisionAi(params: {
           sensitiveFormDetected: Boolean(parsed.sensitiveFormDetected),
           phishingSuspected: Boolean(parsed.phishingSuspected),
           aiRiskScore: Math.max(0, Math.min(100, Number(parsed.riskScore ?? 0) || 0)),
+          piiTypes: Array.isArray(parsed.piiTypes) ? parsed.piiTypes.filter((t) => typeof t === "string" && t in SENSITIVE_LABEL_VI).map(String) : [],
           summaryVi:
             typeof parsed.summaryVi === "string" && parsed.summaryVi.trim()
               ? parsed.summaryVi.trim().slice(0, 260)
@@ -521,6 +527,7 @@ const PHISHING_DOMAIN_PATTERNS: { re: RegExp; reason: string; weight: number }[]
 
 const SENSITIVE_FIELD_PATTERNS: { re: RegExp; label: string; weight: number }[] = [
   { re: /(cccd|cmnd|căn cước|citizen.?id|national.?id)/i, label: "CCCD_CMND", weight: 36 },
+  { re: /(passport|hộ chiếu|ho chieu)/i, label: "PASSPORT", weight: 36 },
   { re: /(mật khẩu|mat khau|password|passwd|passcode|pin\b)/i, label: "PASSWORD_CREDENTIAL", weight: 38 },
   { re: /(otp|smart.?otp|mã xác thực|verification.?code)/i, label: "OTP_TOKEN", weight: 42 },
   { re: /(số tài khoản|stk|bank.?account|số thẻ|card.?number|cvv|cvc)/i, label: "BANK_CARD_ACCOUNT", weight: 40 },
@@ -594,13 +601,17 @@ export class ScreenVisionAnalyzer {
       .filter(Boolean)
       .join("\n");
 
-    const redacted = redactPiiForLlm(combinedText);
-    const detectedPiiTypes = new Set<string>(redacted.entities.map((e) => e.kind));
+    // Nhãn ô nhập và tiêu đề trang là ngữ cảnh: "482913" chỉ là OTP khi trang đang hỏi OTP.
+    const context = `${focusedField} ${pageTitle} ${visibleText}`;
+    const detectedPii = detectSensitive(combinedText, context);
+    const redacted = redactPiiForLlm(maskSensitive(combinedText, context));
+    const detectedPiiTypes = new Set<string>([...redacted.entities.map((e) => e.kind), ...detectedPii.map((h) => h.kind)]);
     const signals: string[] = [];
     let deterministicScore = 0;
 
-    if (redacted.entities.length > 0) {
-      deterministicScore += Math.min(55, 24 + redacted.entities.length * 14);
+    const directHits = Math.max(redacted.entities.length, detectedPii.length);
+    if (directHits > 0) {
+      deterministicScore += Math.min(55, 24 + directHits * 14);
       signals.push(
         `Phát hiện dữ liệu cá nhân trực tiếp trong trường nhập: ${Array.from(detectedPiiTypes).join(", ")}`,
       );
@@ -662,6 +673,7 @@ export class ScreenVisionAnalyzer {
         byokProvider: input.byokProvider,
       });
       if (aiVision.used) {
+        for (const type of aiVision.piiTypes ?? []) detectedPiiTypes.add(type);
         if (aiVision.sensitiveFormDetected) {
           detectedPiiTypes.add("AI_VISION_SENSITIVE_FORM");
           signals.push(`AI Vision (${aiVision.provider}): ${aiVision.summaryVi}`);
@@ -742,6 +754,7 @@ export class ScreenVisionAnalyzer {
         status,
         riskScore,
         detectedPiiTypes: Array.from(detectedPiiTypes),
+        detectedPii,
         challengeId: challenge?.challengeId,
         requiredAuthMethod,
         headlineVi,
@@ -758,12 +771,13 @@ export class ScreenVisionAnalyzer {
       headlineVi,
       requiresTwoStepConfirmation,
       confirmationPromptVi: requiresTwoStepConfirmation
-        ? "Hệ thống phát hiện thao tác nhập thông tin cá nhân nhạy cảm (CCCD / Mật khẩu / Ngân hàng / OTP). Bạn có THỰC SỰ đồng ý chia sẻ thông tin này cho trang này không?"
+        ? "Hệ thống phát hiện thao tác nhập thông tin cá nhân nhạy cảm (CCCD / Hộ chiếu / Mật khẩu / Ngân hàng / OTP). Bạn có THỰC SỰ đồng ý chia sẻ thông tin này cho trang này không?"
         : null,
       requiredAuthMethod,
       deviceType,
       challengeId: challenge?.challengeId ?? null,
       detectedPiiTypes: Array.from(detectedPiiTypes),
+      detectedPii: detectedPii.map((h) => ({ ...h, label: SENSITIVE_LABEL_VI[h.kind] })),
       signals,
       redactedSnippet: redacted.sanitizedText.slice(0, 220),
       binaryFeatures,

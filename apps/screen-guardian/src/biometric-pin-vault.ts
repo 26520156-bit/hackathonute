@@ -555,6 +555,10 @@ export class BiometricAndPinVault {
     if (!/^\d{6}$/.test(pin)) {
       throw new HttpSecurityError(400, "INVALID_PIN_FORMAT", "Mã PIN phải gồm đúng 6 chữ số (0-9).");
     }
+    // Cho tạo lại tự do thì người ngồi vào máy chỉ cần đặt PIN mới là qua được lớp xác thực.
+    if (this.pins.has(userId)) {
+      throw new HttpSecurityError(409, "PIN_ALREADY_CONFIGURED", "Máy này đã có Mã PIN. Dùng Khôi phục Mã PIN để đặt lại.");
+    }
 
     const fullName = normalizeTextField(input.fullName);
     const dateOfBirth = normalizeDateOfBirth(input.dateOfBirth);

@@ -6,6 +6,7 @@
 export * from "./sha256";
 export * from "./text-normalize";
 export * from "./pii-masking";
+export * from "./pii-detector";
 export * from "./prompt-guard";
 export * from "./edge-rate-limit";
 export * from "./service-auth";

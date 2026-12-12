@@ -1,8 +1,21 @@
 (() => {
   const $ = (id) => document.getElementById(id);
 
+  /** Mỗi trình duyệt một hồ sơ PIN và khuôn mặt riêng, dùng chung với dashboard qua cùng khóa này. */
+  function guardianUserId() {
+    try {
+      const saved = localStorage.getItem("ts_guardian_user");
+      if (saved) return saved;
+      const id = `u-${crypto.randomUUID()}`;
+      localStorage.setItem("ts_guardian_user", id);
+      return id;
+    } catch {
+      return "demo-citizen-vn";
+    }
+  }
+
   const state = {
-    userId: "demo-citizen-vn",
+    userId: guardianUserId(),
     sessionId: `sg-web-${Math.random().toString(36).slice(2, 10)}`,
     deviceType: "DESKTOP_LAPTOP",
     consentToken: null,
@@ -268,7 +281,7 @@
       : `<span class="pii-tag">SENSITIVE_FORM</span>`;
 
     $("modalPiiRedacted").textContent = challengeData.redactedSnippet
-      ? `Dữ liệu đã che theo NĐ 13: ${challengeData.redactedSnippet}`
+      ? `Đã che: ${challengeData.redactedSnippet}`
       : "Biểu mẫu nhập liệu nhạy cảm đang kích hoạt bảo vệ 2 bước.";
 
     $("modalStep1Actions").classList.remove("hidden");
@@ -472,15 +485,26 @@
     });
 
     // Consent controls
-    $("btnConsentAllow").addEventListener("click", () => handleConsentDecision("ALLOW"));
+    $("btnConsentAllow").addEventListener("click", async () => {
+      await handleConsentDecision("ALLOW");
+      if (!state.consentToken || !state.allowedScopes.includes("SCREEN_CAPTURE")) return;
+      if (window.ScreenGuardianScreen.supportsDisplayMedia()) await startLiveCapture();
+      else useMobileMode();
+    });
     $("btnConsentDeny").addEventListener("click", () => handleConsentDecision("DENY"));
     $("btnConsentRevoke").addEventListener("click", handleEmergencyRevoke);
     $("btnEmergencyRevokeTop").addEventListener("click", handleEmergencyRevoke);
 
     // Live screen capture buttons
-    $("btnStartScreenShare").addEventListener("click", async () => {
+    $("btnStartScreenShare").addEventListener("click", startLiveCapture);
+
+    async function startLiveCapture() {
       if (!state.consentToken || !state.allowedScopes.includes("SCREEN_CAPTURE")) {
         showStrip("consentFeedbackBox", "Cần bấm Cho phép (ALLOW) quyền SCREEN_CAPTURE trước khi quay màn hình.", "danger");
+        return;
+      }
+      if (!window.ScreenGuardianScreen.supportsDisplayMedia()) {
+        useMobileMode();
         return;
       }
       try {
@@ -495,9 +519,32 @@
           });
         });
       } catch (err) {
-        showStrip("consentFeedbackBox", err.message || "Người dùng đã hủy chọn màn hình.", "warn");
-        $("mobileScreenFallbackBox")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        const cancelled = err?.name === "NotAllowedError" || err?.name === "AbortError";
+        showStrip("consentFeedbackBox", cancelled ? "Bạn chưa chọn màn hình nào. Ô nhập trên trang này vẫn được canh." : err.message || "Không quay được màn hình.", "warn");
       }
+    }
+
+    /** iPhone và nhiều máy Android không cho web quay màn hình: đổi sang quét ảnh chụp và canh ô nhập. */
+    function useMobileMode() {
+      showStrip("consentFeedbackBox", "Điện thoại này không cho trang web quay màn hình, đó là quy định của hệ điều hành chứ không phải lỗi. Đã bật canh ô nhập trên trang này. Muốn quét màn hình thì chụp lại rồi chọn ảnh bên dưới.", "safe");
+      $("mobileScreenFallbackBox")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    // Canh ngay lúc gõ hoặc dán. Chỉ gửi loại dữ liệu và bản đã che, không gửi nội dung ô nhập.
+    let typingTimer = 0;
+    let warned = "";
+    $("protectedDemoForm").addEventListener("input", (event) => {
+      const field = event.target;
+      if (!(field instanceof HTMLInputElement) || field.id === "demoFormUrl" || !state.consentToken || !state.allowedScopes.includes("PII_FORM_GUARD")) return;
+      clearTimeout(typingTimer);
+      typingTimer = setTimeout(() => {
+        const label = field.closest("label")?.textContent?.trim() ?? "";
+        const hits = window.PiiDetector.detectSensitive(field.value, label, field.type === "password");
+        const key = hits.map((h) => h.kind + h.masked).join();
+        if (!hits.length || key === warned || state.activeChallenge) return;
+        warned = key;
+        void sendFrameForAnalysis({ pageUrl: $("demoFormUrl").value.trim(), pageTitle: "Đang gõ vào biểu mẫu", focusedFieldName: hits.map((h) => window.PiiDetector.SENSITIVE_LABEL_VI[h.kind]).join(", "), visibleText: hits.map((h) => h.masked).join(" ") });
+      }, 500);
     });
 
     $("btnUploadMobileScreenshot")?.addEventListener("click", async () => {
@@ -519,7 +566,7 @@
           fileName: snap.fileName,
           pageUrl: $("demoFormUrl").value,
           pageTitle: "Ảnh chụp màn hình di động (Mobile Screen Guardian)",
-          visibleText: $("demoFormCccd").value || "Ảnh chụp màn hình di động",
+          visibleText: "Ảnh chụp màn hình di động",
           clientMetrics: snap.cvMetrics,
         });
       } catch (err) {
@@ -559,17 +606,18 @@
     });
 
     $("btnScanFrameNow").addEventListener("click", async () => {
-      const snap =
-        window.ScreenGuardianScreen.snapshotLiveVideoToCanvas() ||
-        window.ScreenGuardianScreen.renderSyntheticScreen("phishing");
-      if (!snap) return;
+      const snap = window.ScreenGuardianScreen.snapshotLiveVideoToCanvas();
+      if (!snap) {
+        showStrip("consentFeedbackBox", "Chưa quay màn hình nên chưa có khung hình thật để quét. Bấm Bắt đầu quay, hoặc dùng nút Thử khung hình mô phỏng.", "warn");
+        return;
+      }
       await sendFrameForAnalysis({
         frameBase64: snap.frameBase64,
         mimeType: "image/jpeg",
         fileName: "manual-frame.jpg",
         pageUrl: $("demoFormUrl").value,
         pageTitle: "Quét khung hình thủ công",
-        visibleText: $("demoFormCccd").value || "Kiểm tra khung hình hiện tại",
+        visibleText: "Kiểm tra khung hình hiện tại",
         clientMetrics: snap.cvMetrics,
       });
     });
@@ -620,9 +668,9 @@
       await sendFrameForAnalysis({
         pageUrl: $("demoFormUrl").value.trim(),
         pageTitle: "Biểu mẫu đăng ký / xác thực ngân hàng (Mô phỏng)",
-        visibleText: `Họ tên: ${$("demoFormFullName").value} | CCCD: ${cccd} | OTP: ${otp}`,
+        visibleText: window.PiiDetector.maskSensitive(`CCCD: ${cccd} | OTP: ${otp}`),
         focusedFieldName: pwd ? "password_cccd_otp" : "cccd_form",
-        typedPreview: `${cccd} ${otp}`,
+        typedPreview: window.PiiDetector.maskSensitive(`${cccd} ${otp}`, "cccd otp"),
         clientMetrics: { formInputCount: 4, passwordFieldCount: pwd ? 1 : 0 },
       });
     });
@@ -656,9 +704,13 @@
 
     $("btnModalVerifyFaceCam").addEventListener("click", async () => {
       try {
-        const frames = window.ScreenGuardianFace.isCameraActive()
-          ? await window.ScreenGuardianFace.captureLiveThreeFrames()
-          : window.ScreenGuardianFace.buildSyntheticFaceFrames("ownerLive");
+        // Không có camera thì không được qua bằng khuôn mặt mẫu: mở camera, hoặc dùng PIN.
+        if (!window.ScreenGuardianFace.isCameraActive()) {
+          await window.ScreenGuardianFace.startCamera();
+          showStrip("modalAuthFeedback", "Camera đã mở. Nhìn thẳng, chớp mắt rồi bấm quét lần nữa.", "safe");
+          return;
+        }
+        const frames = await window.ScreenGuardianFace.captureLiveThreeFrames();
         const r = await api("/api/v1/guardian/face/verify", {
           body: { userId: state.userId, frameVectors: frames, blinkDetected: true },
         });

@@ -141,11 +141,74 @@ async function run(): Promise<void> {
   if (existsSync(TEST_WAL_PATH)) rmSync(TEST_WAL_PATH, { force: true });
 
   // -------------------------------------------------------------------------
+  // 0. BỘ NHẬN DIỆN PII DÙNG CHUNG VÀ AGENT MÁY TÍNH
+  // -------------------------------------------------------------------------
+  const { detectSensitive, maskSensitive } = await import("@hackathon/security-core");
+  const kinds = (text: string, context = "", password = false) => detectSensitive(text, context, password).map((h) => h.kind).join();
+  for (const [label, text, context, expected, secret] of [
+    ["CCCD 12 số", "079203001234", "", "CCCD", "203001"],
+    ["CCCD có dấu cách", "079 203 001 234", "", "CCCD", "203 001"],
+    ["CMND khi có ngữ cảnh", "272123456", "Số CMND", "CMND", "2123"],
+    ["hộ chiếu Việt Nam", "C0123456", "", "PASSPORT", "0123456"],
+    ["hộ chiếu nước ngoài có ngữ cảnh", "AB1234567", "Passport number", "PASSPORT", "1234567"],
+    ["số điện thoại", "0912345678", "", "PHONE", "12345678"],
+    ["số điện thoại +84", "+84 912 345 678", "", "PHONE", "912 345"],
+    ["số thẻ qua Luhn", "4111 1111 1111 1111", "", "CARD_NUMBER", "1111 1111"],
+    ["CVV khi có ngữ cảnh", "123", "Mã CVV", "CVV", "123"],
+    ["OTP khi có ngữ cảnh", "482913", "Nhập mã OTP", "OTP", "482913"],
+    ["số tài khoản khi có ngữ cảnh", "19034567890123", "Số tài khoản", "BANK_ACCOUNT", "0345678"],
+    ["email", "nguyenvana@gmail.com", "", "EMAIL", "nguyenvana"],
+    ["địa chỉ nhà", "12/3 đường Lê Lợi, phường Bến Nghé, quận 1", "", "ADDRESS", "Lê Lợi"],
+  ] as const) {
+    const hits = detectSensitive(text, context);
+    check(hits.length === 1 && hits[0]?.kind === expected, `Nhận diện ${label}`, JSON.stringify(hits));
+    check(!JSON.stringify(hits).includes(secret), `${label}: kết quả chỉ có bản đã che`, JSON.stringify(hits));
+  }
+  check(kinds("bất kỳ nội dung", "", true) === "PASSWORD" && kinds("mật khẩu: hunter2x") === "PASSWORD", "Nhận diện mật khẩu trong ô mật khẩu và trong câu");
+  for (const clean of ["099203001234", "4111 1111 1111 1112", "482913", "272123456", "AB1234567", "mật khẩu là gì", "giá 1.250.000đ ngày 12/12/2026", "Chuyển 25.000.000 đồng"]) {
+    check(kinds(clean) === "", `Không báo nhầm "${clean}"`, kinds(clean));
+  }
+  check(!/0123456|203001/.test(maskSensitive("Hộ chiếu C0123456, CCCD 079203001234")), "maskSensitive che cả hộ chiếu và CCCD");
+
+  const { DETECTOR_TARGETS, renderClientDetector } = await import("./build-client-detector");
+  const freshDetector = renderClientDetector();
+  for (const target of DETECTOR_TARGETS) {
+    check(readFileSync(target, "utf8").replace(/\r\n/g, "\n") === freshDetector, "pii-detector.js khớp nguồn, nếu lệch hãy chạy build:detector", target);
+  }
+
+  const { createHostWatcher, startHostSampler } = await import("../companion/host-watcher");
+  type HostAlert = Parameters<Parameters<typeof createHostWatcher>[0]>[0];
+  const alerts: HostAlert[] = [];
+  const watch = createHostWatcher((a) => alerts.push(a));
+  watch({ windowTitle: "Ghi chú", clipboard: "đi chợ mua rau" });
+  check(alerts.length === 0, "Agent: clipboard bình thường thì im lặng");
+  watch({ windowTitle: "Ghi chú", clipboard: "CCCD 079203001234, hộ chiếu C0123456" });
+  check(alerts.length === 1 && alerts[0]?.category === "CLIPBOARD_PII_COPIED" && alerts[0].detectedTypes.join() === "CCCD,PASSPORT", "Agent: báo ngay khi sao chép CCCD và hộ chiếu", JSON.stringify(alerts));
+  watch({ windowTitle: "Ghi chú", clipboard: "CCCD 079203001234, hộ chiếu C0123456" });
+  check(alerts.length === 1, "Agent: để yên thì không nhắc lại");
+  watch({ windowTitle: "Đăng nhập vietcombamk 0912345678 - Chrome", clipboard: "CCCD 079203001234, hộ chiếu C0123456" });
+  watch({ windowTitle: "Đăng nhập vietcombamk 0912345678 - Chrome", clipboard: "CCCD 079203001234, hộ chiếu C0123456" });
+  check(alerts.length === 2 && alerts[1]?.category === "PASTE_RISK_WINDOW", "Agent: báo một lần khi chuyển sang cửa sổ khác mà clipboard còn CCCD");
+  check(!/203001234|0123456|912345678/.test(JSON.stringify(alerts)), "Agent: không có giá trị gốc trong cảnh báo, kể cả ở tên cửa sổ", JSON.stringify(alerts));
+  if (process.platform === "win32") {
+    const sample = await new Promise<unknown>((resolve) => {
+      const timer = setTimeout(() => resolve(null), 9_000);
+      let sampler: { stop(): void } | null = null;
+      void startHostSampler((s) => {
+        clearTimeout(timer);
+        sampler?.stop();
+        resolve({ windowTitle: typeof s.windowTitle, clipboard: typeof s.clipboard });
+      }, () => resolve(null)).then((h) => (sampler = h));
+    });
+    check(JSON.stringify(sample) === '{"windowTitle":"string","clipboard":"string"}', "Agent: đọc được cửa sổ và clipboard thật trên Windows", JSON.stringify(sample));
+  }
+
+  // -------------------------------------------------------------------------
   // 1. STATIC INTEGRITY: HTML-ID <-> JS SCANNER, node --check & DESIGN.md
   // -------------------------------------------------------------------------
   const html = readFileSync(join(ROOT, "public", "index.html"), "utf8");
   const css = readFileSync(join(ROOT, "public", "styles.css"), "utf8");
-  const jsFiles = ["face-biometric.js", "screen-capture.js", "guardian-app.js"];
+  const jsFiles = ["face-biometric.js", "pii-detector.js", "screen-capture.js", "guardian-app.js"];
 
   const htmlIds = new Set<string>();
   for (const m of html.matchAll(/\bid=["']([^"']+)["']/g)) {
@@ -217,7 +280,7 @@ async function run(): Promise<void> {
     const docsRes = await reqJson("/docs");
     check(docsRes.status === 200 && docsRes.text.includes("Screen Guardian API Explorer"), "GET /docs serves interactive HTML API explorer");
 
-    for (const asset of ["/", "/styles.css", "/face-biometric.js", "/screen-capture.js", "/guardian-app.js"]) {
+    for (const asset of ["/", "/styles.css", "/face-biometric.js", "/pii-detector.js", "/screen-capture.js", "/guardian-app.js"]) {
       const r = await reqJson(asset);
       check(r.status === 200 && r.text.length > 500, `GET ${asset} returns 200 with full asset`);
     }
@@ -710,6 +773,11 @@ async function run(): Promise<void> {
     check(oldPinAfterRec.status === 403, "Old PIN 246810 invalidated after recovery");
     check(newPinAfterRec.status === 200 && newPinAfterRec.json.verified === true, "New recovered PIN 135790 verifies 200 and clears lockout");
 
+    const overwrite = await reqJson("/api/v1/guardian/pin/setup", {
+      body: { userId: "citizen-primary", pin: "000111", fullName: "Kẻ Lạ", dateOfBirth: "1990-01-01", phoneOrCccdLast4: "0000", email: "la@example.vn", securityAnswer: "không biết" },
+    });
+    check(overwrite.status === 409, "Không cho đặt PIN mới đè lên PIN cũ khi chưa khôi phục", String(overwrite.status));
+
     // Recovery brute-force lock test on separate user
     await reqJson("/api/v1/guardian/pin/setup", {
       body: {
@@ -779,9 +847,18 @@ async function run(): Promise<void> {
       },
     });
     check(telCrit.status === 200 && telCrit.json.severity === "CRITICAL", "Host telemetry flags phishing + PII clipboard as CRITICAL");
+    const telTypes = await reqJson("/api/v1/guardian/host/telemetry", {
+      headers: { "x-agent-token": agentToken },
+      body: { category: "CLIPBOARD_PII_COPIED", windowTitle: "Ghi chú", clipboardSample: "Số hộ chiếu C0***456", detectedTypes: ["PASSPORT", "<script>", 5] },
+    });
+    check(telTypes.status === 200 && telTypes.json.severity === "HIGH" && JSON.stringify(telTypes.json.detectedTypes) === '["PASSPORT"]', "Telemetry nhận loại dữ liệu agent báo và bỏ loại lạ", telTypes.text.slice(0, 200));
+    const telPassport = await reqJson("/api/v1/guardian/host/telemetry", { headers: { "x-agent-token": agentToken }, body: { category: "X", windowTitle: "Hộ chiếu C7654321" } });
+    check(!telPassport.text.includes("7654321") && JSON.stringify(telPassport.json.detectedTypes).includes("PASSPORT"), "Telemetry che hộ chiếu ngay cả khi agent cũ gửi nguyên văn");
+    const frameText = await reqJson("/api/v1/guardian/screen/analyze-frame", { headers: { "x-consent-token": mainToken }, body: { pageTitle: "Khai báo", visibleText: "Hộ chiếu C7654321, CCCD 079203009876, thẻ 4111111111111111" } });
+    check(!/7654321|203009876|41111111/.test(frameText.text) && ["PASSPORT", "CCCD", "CARD_NUMBER"].every((k) => JSON.stringify(frameText.json.detectedPiiTypes).includes(k)), "Phân tích màn hình nêu đúng loại và chỉ trả bản đã che", frameText.text.slice(0, 300));
     check(telCrit.json.piiDetected === true, "Host telemetry sets piiDetected=true");
-    check(!String(telCrit.json.redactedPreview).includes("079000000101"), "Host telemetry redacts raw CCCD per ND 13");
-    check(!String(telCrit.json.redactedPreview).includes("0600000101"), "Host telemetry redacts raw phone per ND 13");
+    check(!String(telCrit.json.redactedPreview).includes("079000000101"), "Host telemetry redacts raw CCCD per Law 91/2025");
+    check(!String(telCrit.json.redactedPreview).includes("0600000101"), "Host telemetry redacts raw phone per Law 91/2025");
 
     // Test REAL Companion CLI script in --demo mode!
     const pairGenCli = await reqJson("/api/v1/guardian/host/pairing-code", {
@@ -845,6 +922,7 @@ async function run(): Promise<void> {
     check(Number(auditVerify1.json.totalEntries) >= 18, "WAL recorded >= 18 chained audit entries", `count=${String(auditVerify1.json.totalEntries)}`);
 
     const rawWalDisk = readFileSync(TEST_WAL_PATH, "utf8");
+    check(!/7654321|203009876|41111111/.test(rawWalDisk), "Nhật ký trên đĩa không có hộ chiếu, CCCD hay số thẻ gốc");
     const forbiddenPlaintexts = [
       "246810",
       "135790",
@@ -979,7 +1057,7 @@ async function run(): Promise<void> {
         headers: { "x-consent-token": extraToken },
         body: {
           pageUrl: "https://baochinhphu.vn/an-toan-thong-tin",
-          visibleText: "Hướng dẫn bảo vệ dữ liệu cá nhân theo Nghị định 13",
+          visibleText: "Hướng dẫn bảo vệ dữ liệu cá nhân theo Luật 91/2025",
         },
       },
       {
@@ -1041,7 +1119,7 @@ async function run(): Promise<void> {
       "",
       "## Verified Security & Biometric Flows",
       "1. **Zero-Stealth Explicit Consent Ledger (ALLOW / DENY / Instant Revoke):** Short-lived 30-min HMAC tokens, scope isolation, instant 403 block on DENY or revoke.",
-      "2. **Live Screen Vision & PII 2-Step Shield:** Magic-bytes 415 hardening (.svg/.html/.exe/.sh/.pdf blocked), pure-TS JPEG/PNG dimension & CV analysis, ND 13 PII redaction, Risk Floor, 2-step confirmation + Face/PIN unlock gate.",
+      "2. **Live Screen Vision & PII 2-Step Shield:** Magic-bytes 415 hardening (.svg/.html/.exe/.sh/.pdf blocked), pure-TS JPEG/PNG dimension & CV analysis, Law 91/2025 PII redaction, Risk Floor, 2-step confirmation + Face/PIN unlock gate.",
       "3. **Mobile 64-D Face Biometrics + Anti-Photo Liveness:** 3-frame micro-motion check blocks `STATIC_PHOTO_SPOOF` (403), Cosine >= 0.86 passes owner & blocks stranger (`FACE_MISMATCH`), zero raw images stored.",
       "4. **Desktop 6-Digit scrypt PIN + Secure Recovery:** `crypto.scryptSync` + 16-byte random salt per field, `timingSafeEqual`, 5-min brute-force lock after 3 wrong attempts (`HTTP 423`), constant-time 5-field personal-info recovery with zero enumeration oracle.",
       "5. **Opt-In Local Host Companion Agent:** 6-digit single-use pairing code (TTL 5m), verified real CLI execution (`--demo`), local PII pre-redaction, instant emergency disconnect.",

@@ -662,6 +662,7 @@ const server = createServer(async (req, res) => {
         windowTitle: typeof body.windowTitle === "string" ? body.windowTitle : undefined,
         url: typeof body.url === "string" ? body.url : undefined,
         clipboardSample: typeof body.clipboardSample === "string" ? body.clipboardSample : undefined,
+        detectedTypes: body.detectedTypes,
         cpuLoadPercent: typeof body.cpuLoadPercent === "number" ? body.cpuLoadPercent : undefined,
       });
       metrics.hostEvents += 1;
