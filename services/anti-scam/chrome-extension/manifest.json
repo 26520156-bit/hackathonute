@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "VN AI Shield — Anti-Scam & PII Guard 2026",
+  "version": "1.0.0",
+  "description": "Bảo vệ thời gian thực chống Phishing ngân hàng VN/VNeID, quét tin nhắn lừa đảo bằng chuột phải và che dữ liệu cá nhân (PII) trước khi dán vào AI.",
+  "permissions": [
+    "activeTab",
+    "tabs",
+    "contextMenus",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://localhost:4001/*",
+    "http://localhost:4002/*",
+    "http://127.0.0.1:4001/*",
+    "http://127.0.0.1:4002/*",
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "VN AI Shield — Anti-Scam & PII Guard",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "css": ["styles.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}
