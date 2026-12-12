@@ -1,7 +1,7 @@
 /**
- * Số điện thoại trợ lý được phép đưa cho người dùng. Nguồn: danh sách nhóm đang dùng trong
- * apps/bot-gateway và services/anti-scam; VIB và Sacombank sửa lại theo số đối chiếu ngày 12/12/2026.
- * Câu trả lời luôn nhắc ưu tiên số in sau thẻ, vì số tổng đài có thể đổi.
+ * Số điện thoại trợ lý được phép đưa cho người dùng. Cả 13 số đã đối chiếu nguồn ngoài ngày 12/12/2026:
+ * trang của chính BIDV, VPBank, Techcombank, VIB, MoMo, ứng dụng của MB Bank và HDBank; các nơi còn lại theo
+ * báo và trang tổng hợp. Câu trả lời luôn nhắc ưu tiên số in sau thẻ, vì số tổng đài có thể đổi.
  */
 export interface BankContact {
   name: string;

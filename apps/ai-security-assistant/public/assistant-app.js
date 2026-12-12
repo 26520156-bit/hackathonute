@@ -251,13 +251,16 @@ function toast(message) {
 
 // --- Markdown, dựng bằng DOM nên chữ của AI không bao giờ thành HTML ---------
 
+// Số đã che như 091***678 cũng dùng dấu sao, phải nhận trước để không bị hiểu là chữ đậm.
+const INLINE_RE = /(?:\*\*)?([A-Za-z0-9]{1,4}\*{3,}@?[A-Za-z0-9.]+)(?:\*\*)?|\*\*((?:[A-Za-z0-9]{1,4}\*{3,}@?[A-Za-z0-9.]+|\*(?!\*)|[^*])+?)\*\*(?!\*)|`([^`\n]+)`/g;
+
 function inline(text) {
   const out = [];
-  const pattern = /\*\*(.+?)\*\*|`([^`\n]+)`/g;
   let last = 0;
-  for (const m of text.matchAll(pattern)) {
+  for (const m of text.matchAll(INLINE_RE)) {
     if (m.index > last) out.push(text.slice(last, m.index));
-    out.push(m[1] !== undefined ? el("strong", {}, ...inline(m[1])) : el("code", { textContent: m[2] }));
+    const [, masked, bold, code] = m;
+    out.push(masked ?? (bold !== undefined ? el("strong", {}, ...inline(bold)) : el("code", { textContent: code })));
     last = m.index + m[0].length;
   }
   if (last < text.length) out.push(text.slice(last));

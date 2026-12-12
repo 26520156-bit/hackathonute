@@ -117,6 +117,8 @@ export interface LlmRequest {
 // Haiku và Sonnet 5.5 tính cả phần suy nghĩ vào giới hạn này, nên để rộng.
 const DEFAULT_MAX_TOKENS = 8_000;
 const FIRST_BYTE_MS = 20_000;
+// Ollama nạp model từ đĩa vào card hình ở lần gọi đầu, có máy mất hơn một phút.
+const OLLAMA_FIRST_BYTE_MS = 120_000;
 const IDLE_MS = 25_000;
 const MAX_OUTPUT_CHARS = 24_000;
 
@@ -227,7 +229,7 @@ export async function* streamChat(req: LlmRequest): AsyncGenerator<string> {
   if (req.signal?.aborted) abort.abort();
 
   try {
-    arm(FIRST_BYTE_MS);
+    arm(req.provider === "ollama" ? OLLAMA_FIRST_BYTE_MS : FIRST_BYTE_MS);
     const res = await fetch(wire.url, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "text/event-stream", ...wire.headers },

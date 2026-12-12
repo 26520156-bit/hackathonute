@@ -213,6 +213,12 @@ dialog input, dialog select { width: 100%; min-height: 44px; padding: 8px 12px; 
 .toast { position: fixed; left: 50%; bottom: 120px; z-index: 10; max-width: min(90vw, 30rem); padding: 12px 18px; border-radius: 8px; background: var(--ink); color: var(--canvas); box-shadow: var(--shadow); transform: translateX(-50%); }
 .toast:empty { display: none; }
 
+/* Nút quay về mà cổng chung (api/_gateway.ts) chèn vào cuối trang. Kiểu viết thẳng của nó bị CSP ở đây chặn. */
+body[data-mode] > a[href="/"] { justify-self: center; padding: 4px 12px 10px; color: var(--ink-2); font-size: 0.875rem; }
+@media (min-width: 1100px) {
+  body[data-mode] > a[href="/"] { position: fixed; left: 12px; bottom: 8px; }
+}
+
 /* Trang tài liệu API */
 .doc-page main { width: min(100% - 32px, 46rem); margin: 48px auto; display: grid; gap: 16px; }
 .doc-page h1 { font-size: 1.625rem; }

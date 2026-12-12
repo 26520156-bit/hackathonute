@@ -49,6 +49,19 @@ export function detectLoss(text: string): LossFlag[] {
   return LOSS_RULES.filter((r) => r.pattern.test(folded)).map((r) => r.flag);
 }
 
+const SUSPICION_RE =
+  /\b(?:lua|ke gian|ke xau|mat (?:tien|het|trang)|bi tru|cong an|canh sat|vien kiem sat|nguoi la|lo|tro|lo tay|khong lien lac|bien mat|chan (?:toi|minh|so|lien lac)|cho (?:no|ho|chung no)|scam\w*|fraud\w*|lost|police|stranger|blocked me|disappeared)\b/;
+
+/**
+ * "Con mới chuyển mẹ 500 nghìn" là chuyện thường ngày. Chỉ coi là mất tiền khi câu đó, lượt trước
+ * hoặc công cụ có điều gì đáng ngờ. Không chắc thì hỏi lại thay vì báo động.
+ */
+export function confirmLoss(loss: readonly LossFlag[], text: string, risk: number, previous: TurnContext | null): { loss: LossFlag[]; unsureTransfer: boolean } {
+  const onlyMoney = loss.length === 1 && loss[0] === "sent_money";
+  const suspicious = risk >= 28 || (previous !== null && (previous.risk >= 28 || previous.flags.length > 0)) || SUSPICION_RE.test(fold(text));
+  return onlyMoney && !suspicious ? { loss: [], unsureTransfer: true } : { loss: [...loss], unsureTransfer: false };
+}
+
 const asksAboutNumber = (maskedText: string, plan: RoutePlan) =>
   /\d\*{3,}\d/.test(maskedText) && plan.urls.length === 0 && /\b(?:lua dao|dang tin|uy tin|an toan|cua ai|kiem tra|tra cuu|scam|legit|safe|check|whose)\b/.test(fold(maskedText));
 
@@ -68,15 +81,15 @@ const HEADLINES = {
 
 /** Kết luận lớn do công cụ quyết định. AI không được đổi. */
 export function decideHeadline(
-  { evidence, plan, loss, lang, text, blocked }: Pick<ComposeInput, "evidence" | "plan" | "loss" | "lang" | "text" | "blocked">,
+  { evidence, plan, loss, lang, text, blocked, unsureTransfer }: Pick<ComposeInput, "evidence" | "plan" | "loss" | "lang" | "text" | "blocked" | "unsureTransfer">,
 ): Headline | null {
   const risk = Math.max(0, ...evidence.map((e) => e.riskScore ?? 0));
   if (loss.length) return { text: HEADLINES.loss[lang], tone: "danger", risk: Math.max(risk, 85) };
   if (!plan.inspecting || !evidence.some((e) => e.riskScore !== null)) return null;
   if (risk >= 60) return { text: HEADLINES.danger[lang], tone: "danger", risk };
   if (risk >= 28) return { text: HEADLINES.warn[lang], tone: "warn", risk };
-  // Không trấn an khi chưa kiểm tra được gì: đoạn bị chặn, hoặc chỉ hỏi về một số tài khoản, số điện thoại.
-  if (blocked || asksAboutNumber(text, plan)) return null;
+  // Không trấn an khi chưa kiểm tra được gì: đoạn bị chặn, khoản vừa chuyển chưa rõ, hoặc chỉ hỏi về một số tài khoản.
+  if (blocked || unsureTransfer || asksAboutNumber(text, plan)) return null;
   return { text: HEADLINES.safe[lang], tone: "safe", risk };
 }
 
@@ -92,12 +105,19 @@ export interface ComposeInput {
   evidence: readonly ToolEvidence[];
   headline: Headline | null;
   loss: readonly LossFlag[];
+  /** Người dùng nói vừa chuyển tiền nhưng không có gì cho thấy là bị lừa. */
+  unsureTransfer: boolean;
   blocked: boolean;
   previous: TurnContext | null;
 }
 
 export interface Composed {
   text: string;
+  /**
+   * Bước khẩn cấp, số tổng đài, mẫu đơn: luôn dùng bản nhóm đã soạn, kể cả khi có AI. Thử với model thật,
+   * có lần nó khuyên người vừa mất tiền "đừng làm gì cả".
+   */
+  vetted: boolean;
   context: TurnContext;
 }
 
@@ -334,6 +354,7 @@ const AFTER_WHAT_RE = /\b(?:gio (?:sao|lam (?:sao|gi))|lam (?:gi|sao) (?:tiep|ba
 const YES_RE = /^(?:roi|da|vang|co|co a|u|uh|ok|oke|yes|yeah|yep|duoc|muon|please|sure|lo roi|co roi|da roi)\b/;
 const NO_RE = /^(?:chua|khong|ko|no|nope|not yet|chua a|dạ chua)\b|\b(?:chua (?:chuyen|bam|doc|gui|lam)|not yet|haven'?t)\b/;
 const LETTER_RE = /\b(?:soan|viet|mau|lam giup|cho (?:toi )?xin)\b.{0,18}\bdon\b|\b(?:draft|write|template).{0,24}\breport\b/;
+const HOTLINE_RE = /\b(?:tong dai|hotline|duong day nong|so dien thoai (?:cua )?(?:ngan hang|a05|cong an)|(?:phone|contact) number (?:of|for))\b(?!.{0,40}\b(?:goi (?:cho|den|toi)|nhan tin|bao (?:toi|em|minh)|yeu cau)\b)/;
 const CODE_RE = /\b(?:code|ma mau|vi du|doan ma|sample|snippet|example|implement|trien khai the nao)\b/;
 
 export function compose(input: ComposeInput): Composed {
@@ -345,7 +366,8 @@ export function compose(input: ComposeInput): Composed {
   const risk = headline?.risk ?? 0;
   const scamTopic = pickScamTopic(input);
   const context: TurnContext = { topic: null, risk, flags: [], bank: bank?.name ?? null };
-  const done = (answer: string, extra: Partial<TurnContext> = {}): Composed => ({ text: answer, context: { ...context, ...extra } });
+  const done = (answer: string, extra: Partial<TurnContext> = {}): Composed => ({ text: answer, vetted: false, context: { ...context, ...extra } });
+  const vetted = (answer: string, extra: Partial<TurnContext> = {}): Composed => ({ ...done(answer, extra), vetted: true });
   const asked = (flag: string) => Boolean(previous?.flags.includes(flag));
 
   if (input.blocked) {
@@ -360,20 +382,30 @@ export function compose(input: ComposeInput): Composed {
   }
 
   // 1. Người dùng đã mất tiền hoặc lộ thông tin.
-  if (input.loss.length) return done(lossAnswer(input.loss, bank, lang), { topic: scamTopic?.id ?? previous?.topic ?? null, flags: ["loss", ...input.loss] });
+  if (input.loss.length) return vetted(lossAnswer(input.loss, bank, lang), { topic: scamTopic?.id ?? previous?.topic ?? null, flags: ["loss", ...input.loss] });
+
+  if (input.unsureTransfer) {
+    return done(
+      vi
+        ? "Tôi chưa thấy dấu hiệu lừa đảo trong câu này. Bạn có nghi khoản vừa chuyển là bị lừa không?\n\nNếu có, trả lời \"có\", tôi đưa ngay các bước giữ tiền lại. Nếu bạn biết rõ người nhận thì không cần làm gì thêm."
+        : "I see no scam signs in this message. Do you suspect the transfer you just made was a scam?\n\nIf so, answer \"yes\" and I will give you the steps to hold the money. If you know the recipient well, there is nothing more to do.",
+      { flags: ["ask_loss"] },
+    );
+  }
 
   // 2. Câu nối tiếp, chỉ có nghĩa khi biết lượt trước.
   if (previous && wordCount <= 14 && !plan.urls.length) {
-    if (LETTER_RE.test(folded) || (asked("loss") && previous.bank && wordCount <= 4 && YES_RE.test(folded))) return done(LETTER[lang], { topic: previous.topic, flags: previous.flags });
+    if (LETTER_RE.test(folded) || (asked("loss") && previous.bank && wordCount <= 4 && YES_RE.test(folded))) return vetted(LETTER[lang], { topic: previous.topic, flags: previous.flags });
     if (asked("loss") && findBank(folded) && bank) {
-      return done(
+      return vetted(
         vi
           ? `Tổng đài ${bank.name}: **${bank.hotline}**. Đối chiếu với số in sau thẻ, nếu khác thì gọi số trên thẻ.\n\nNói: "Tôi bị lừa đảo, đề nghị khóa tài khoản và tra soát giao dịch." Gọi xong, bạn có muốn tôi soạn đơn tố giác không?`
           : `${bank.name} hotline: **${bank.hotline}**. Compare it with the number on your card and use the card's number if they differ.\n\nSay: "I have been scammed. Please lock my account and trace the transaction." After the call, would you like me to draft the police report?`,
         { topic: previous.topic, flags: previous.flags },
       );
     }
-    if (asked("ask_loss") && wordCount <= 8) {
+    // "Rồi sao nữa" là hỏi tiếp, không phải trả lời "rồi".
+    if (asked("ask_loss") && wordCount <= 8 && !AFTER_WHAT_RE.test(folded)) {
       if (NO_RE.test(folded)) {
         return done(
           vi
@@ -382,10 +414,10 @@ export function compose(input: ComposeInput): Composed {
           { topic: previous.topic },
         );
       }
-      if (YES_RE.test(folded)) return done(lossAnswer(["unknown_loss"], bank, lang), { topic: previous.topic, flags: ["loss"] });
+      if (YES_RE.test(folded)) return vetted(lossAnswer(["unknown_loss"], bank, lang), { topic: previous.topic, flags: ["loss"] });
     }
     if (AFTER_WHAT_RE.test(folded) && !scamTopic) {
-      if (asked("loss")) return done(lossAnswer(previous.flags.filter((f): f is LossFlag => LOSS_RULES.some((r) => r.flag === f)), bank, lang), { topic: previous.topic, flags: previous.flags });
+      if (asked("loss")) return vetted(lossAnswer(previous.flags.filter((f): f is LossFlag => LOSS_RULES.some((r) => r.flag === f)), bank, lang), { topic: previous.topic, flags: previous.flags });
       const t = topicById(previous.topic);
       if (t) return done(paras(vi ? `Với kiểu ${t.title.vi}, bạn làm lần lượt:` : `For ${t.title.en}, go step by step:`, numbered(t.steps[lang])), { topic: t.id, flags: ["ask_loss"] });
     }
@@ -394,8 +426,21 @@ export function compose(input: ComposeInput): Composed {
       return done(securityAnswer([prevTopic], lang, CODE_RE.test(folded)), { topic: prevTopic.id });
     }
   }
-  if (LETTER_RE.test(folded)) return done(LETTER[lang], { topic: "report" });
+  if (LETTER_RE.test(folded)) return vetted(LETTER[lang], { topic: "report" });
 
+  if (!headline && HOTLINE_RE.test(folded)) {
+    const asked = findBank(folded);
+    return vetted(
+      asked
+        ? vi
+          ? `Tổng đài ${asked.name}: **${asked.hotline}**.\n\nNếu số in sau thẻ của bạn khác, gọi số trên thẻ. Nhân viên thật không hỏi mã OTP hay mật khẩu.`
+          : `${asked.name} hotline: **${asked.hotline}**.\n\nIf the number on your card differs, use the one on the card. Real staff never ask for an OTP or password.`
+        : vi
+          ? `Tôi không có số đã đối chiếu cho nơi bạn hỏi, nên không đoán. Gọi số in sau thẻ, hoặc số trong ứng dụng chính thức. Đừng lấy số từ quảng cáo hay bài đăng trên mạng.\n\nTôi có số của: ${BANKS.map((b) => b.name).join(", ")}. Công an: 113. Cục A05: ${A05_HOTLINE}.`
+          : `I have no checked number for that one, so I will not guess. Use the number on your card or in the official app, never one from an ad or a social post.\n\nI do have numbers for: ${BANKS.map((b) => b.name).join(", ")}. Police: 113. A05 cybersecurity: ${A05_HOTLINE}.`,
+      { bank: asked?.name ?? null },
+    );
+  }
   if (!headline && asksAboutNumber(text, plan)) {
     return done(
       vi
@@ -405,7 +450,7 @@ export function compose(input: ComposeInput): Composed {
     );
   }
   if (!headline && mode === "scam" && HYPOTHETICAL_LOSS_RE.test(folded)) {
-    return done(paras(vi ? "Nếu chuyện đó xảy ra, bạn làm như sau." : "If that happens, do this.", lossAnswer(["sent_money"], bank, lang)), { topic: scamTopic?.id ?? null, flags: ["loss", "sent_money"] });
+    return vetted(paras(vi ? "Nếu chuyện đó xảy ra, bạn làm như sau." : "If that happens, do this.", lossAnswer(["sent_money"], bank, lang)), { topic: scamTopic?.id ?? null, flags: ["loss", "sent_money"] });
   }
 
   // 3. Có một vụ việc cụ thể để đánh giá.
