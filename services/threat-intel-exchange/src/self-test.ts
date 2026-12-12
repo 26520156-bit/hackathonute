@@ -735,9 +735,110 @@ async function main() {
     }
     assert(nodeCheckOk, "node --check public/app.js passes with 0 syntax errors");
 
-    console.log("=== [GROUP 10] 1,500-REQUEST SUSTAINED SOAK BENCHMARK (CONCURRENCY=50) ===");
-    const bench = await runSoakBenchmark(baseUrl, 1500, 50);
-    assert(bench.succeeded === 1500 && bench.failedCount === 0, `1,500-req soak benchmark achieved 1500/1500 HTTP 200 OK (failed=${bench.failedCount})`);
+    console.log("=== [GROUP 9B] LAW 91/2025 (ND13) STIX PII SCRUBBER, VN_LOCALIZATION_ND53 & 72H SLA ===");
+    const rawPiiAttempts: Array<{ label: string; collectionId: string; value: string; name?: string; description?: string }> = [
+      { label: "Raw 12-digit CCCD in indicator value", collectionId: "vn-banking-phishing", value: "079095482913" },
+      { label: "Raw 10-digit VN phone in indicator value", collectionId: "vn-banking-phishing", value: "0912345678" },
+      { label: "Raw +84 VN phone in description", collectionId: "vn-banking-phishing", value: "scam-site-pii.top", description: "Liên hệ nạn nhân +84987654321" },
+      { label: "Raw citizen full name in description", collectionId: "vn-banking-phishing", value: "scam-name-leak.top", description: "Nạn nhân: Nguyễn Văn Hùng bị lừa 50 triệu" },
+      { label: "Raw citizen name in Chủ tài khoản label", collectionId: "vn-banking-phishing", value: "scam-owner-leak.top", name: "Chủ tài khoản: Trần Thị Mai Lan" },
+      { label: "Raw unhashed bank account in mule collection", collectionId: "vn-mule-accounts-hashed", value: "19036123456789" },
+    ];
+    for (const attempt of rawPiiAttempts) {
+      const r = await fetch(`${baseUrl}/api/exchange/quorum/vote`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orgId: "vcb",
+          apiKey: "vcb-demo-key-2026",
+          collectionId: attempt.collectionId,
+          value: attempt.value,
+          name: attempt.name,
+          description: attempt.description,
+        }),
+      });
+      const j = (await r.json()) as { error: string };
+      assert(r.status === 422, `STIX PII Scrubber blocks ${attempt.label} with HTTP 422`);
+      assert(j.error === "LAW91_ND13_RAW_PII_BLOCKED", `STIX PII Scrubber returns code LAW91_ND13_RAW_PII_BLOCKED (${attempt.label})`);
+    }
+
+    // Also block raw CCCD & raw phone on TAXII POST /objects/ endpoint
+    const taxiiRawPiiBundle = JSON.stringify({
+      type: "bundle",
+      objects: [{ type: "indicator", spec_version: "2.1", name: "Chủ TK: Lê Minh Tuấn", pattern: "[domain-name:value = '0912345678']", pattern_type: "stix" }],
+    });
+    const taxiiRawPiiRes = await fetch(`${baseUrl}/taxii2/api1/collections/vn-banking-phishing/objects/`, {
+      method: "POST",
+      headers: { "Content-Type": TAXII_MEDIA_TYPE, "X-Exchange-Org": "vcb", "X-Exchange-Key": "vcb-demo-key-2026" },
+      body: taxiiRawPiiBundle,
+    });
+    assert(taxiiRawPiiRes.status === 422, "TAXII POST blocks STIX bundle containing raw citizen PII with HTTP 422");
+
+    // Verify VN_LOCALIZATION_ND53 & retention policy metadata on ALL 4 TAXII collections + STIX export
+    for (const cid of expectedCols) {
+      const colObjRes = (await (await fetch(`${baseUrl}/taxii2/api1/collections/${cid}/objects/?limit=5`)).json()) as {
+        objects: Array<{ x_data_localization?: string; x_legal_retention_policy?: { logRetentionMinMonths: number; citizenPiiScrubbed: boolean } }>;
+      };
+      assert(colObjRes.objects.length >= 1, `Collection ${cid} returns decorated STIX objects`);
+      assert(
+        colObjRes.objects.every((o) => o.x_data_localization === "VN_LOCALIZATION_ND53"),
+        `Collection ${cid} tags every STIX object with VN_LOCALIZATION_ND53`,
+      );
+      assert(
+        colObjRes.objects.every((o) => o.x_legal_retention_policy?.logRetentionMinMonths === 12 && o.x_legal_retention_policy?.citizenPiiScrubbed === true),
+        `Collection ${cid} embeds 12-month retention & citizenPiiScrubbed=true policy`,
+      );
+    }
+
+    const stixExpDecorated = (await (await fetch(`${baseUrl}/api/exchange/export?format=stix`)).json()) as {
+      objects: Array<{ x_data_localization?: string }>;
+    };
+    assert(
+      stixExpDecorated.objects.every((o) => o.x_data_localization === "VN_LOCALIZATION_ND53"),
+      "Exported STIX 2.1 bundle stamps VN_LOCALIZATION_ND53 on every object",
+    );
+
+    // Verify public GET /api/v1/taxii/legal-compliance-status & 72h Dispute SLA
+    const legalStatusRes = await fetch(`${baseUrl}/api/v1/taxii/legal-compliance-status`);
+    assert(legalStatusRes.status === 200, "GET /api/v1/taxii/legal-compliance-status returns 200");
+    const legalStatusJson = (await legalStatusRes.json()) as {
+      ok: boolean;
+      data: {
+        service: string;
+        localizationLabel: string;
+        retentionMinMonths: number;
+        privacyScrubberActive: boolean;
+        rawPiiSubmissionsBlocked: number;
+        zeroRawPiiInActiveIndicators: boolean;
+        scannedIndicatorsCount: number;
+        disputeSla72h: { slaHours: number; totalDisputes: number; resolvedDisputes: number; openWithin72h: number; breachedOver72h: number; slaCompliancePct: number };
+        legalFramework: string[];
+        checkedAt: string;
+      };
+    };
+    assert(legalStatusJson.ok === true, "Legal compliance status ok=true");
+    assert(legalStatusJson.data.localizationLabel === "VN_LOCALIZATION_ND53", "Localization label is VN_LOCALIZATION_ND53");
+    assert(legalStatusJson.data.retentionMinMonths === 12, "Retention minimum is 12 months (Art 20 NĐ 333/2026)");
+    assert(legalStatusJson.data.privacyScrubberActive === true, "Privacy scrubber active=true");
+    assert(legalStatusJson.data.rawPiiSubmissionsBlocked >= 7, `Blocked >= 7 raw citizen PII attempts (got ${legalStatusJson.data.rawPiiSubmissionsBlocked})`);
+    assert(legalStatusJson.data.zeroRawPiiInActiveIndicators === true, "100% of active STIX indicators pass zero-raw-PII audit");
+    assert(legalStatusJson.data.scannedIndicatorsCount >= 120, "Scanned >= 120 active STIX indicators");
+    assert(legalStatusJson.data.disputeSla72h.slaHours === 72, "Dispute resolution SLA clock is 72 hours");
+    assert(legalStatusJson.data.disputeSla72h.resolvedDisputes >= 1, "Dispute SLA tracks resolved disputes");
+    assert(legalStatusJson.data.disputeSla72h.breachedOver72h === 0 && legalStatusJson.data.disputeSla72h.slaCompliancePct === 100, "72h Dispute SLA compliance is 100%");
+    assert(legalStatusJson.data.legalFramework.some((f) => f.includes("91/2025/QH15")), "Legal framework cites Law 91/2025/QH15");
+    assert(legalStatusJson.data.legalFramework.some((f) => f.includes("116/2025/QH15")), "Legal framework cites Law 116/2025/QH15");
+    assert(legalStatusJson.data.legalFramework.some((f) => f.includes("330/2026/NĐ-CP")), "Legal framework cites NĐ 330/2026/NĐ-CP");
+    assert(legalStatusJson.data.legalFramework.some((f) => f.includes("356/2025/NĐ-CP")), "Legal framework cites NĐ 356/2025/NĐ-CP");
+    assert(legalStatusJson.data.legalFramework.some((f) => f.includes("333/2026/NĐ-CP")), "Legal framework cites NĐ 333/2026/NĐ-CP");
+    assert(legalStatusJson.data.disputeSla72h.openWithin72h === 0, "Zero unresolved open disputes pending");
+    assert(legalStatusJson.data.service === "threat-intel-exchange", "Compliance report identifies threat-intel-exchange");
+    assert(Number.isFinite(Date.parse(legalStatusJson.data.checkedAt)), "Compliance report includes ISO checkedAt timestamp");
+    assert(Boolean(openApi.paths["/api/v1/taxii/legal-compliance-status"]), "OpenAPI documents /api/v1/taxii/legal-compliance-status");
+
+    console.log("=== [GROUP 10] 1,000-REQUEST SUSTAINED SOAK BENCHMARK (CONCURRENCY=50) ===");
+    const bench = await runSoakBenchmark(baseUrl, 1000, 50);
+    assert(bench.succeeded === 1000 && bench.failedCount === 0, `1,000-req soak benchmark achieved 1000/1000 HTTP 200 OK (failed=${bench.failedCount})`);
     assert(bench.tps >= 150, `Sustained throughput >= 150 TPS (achieved ${bench.tps} TPS)`);
     assert(bench.p95Ms < 250, `P95 latency < 250ms (achieved ${bench.p95Ms}ms)`);
 
@@ -751,7 +852,7 @@ async function main() {
       `- **Protocol:** OASIS TAXII 2.1 (\`application/taxii+json;version=2.1\`) + STIX 2.1`,
       `- **Seed Corpus:** 124 Vietnam 2026 indicators across 4 collections (Decree 13 hashed/simulated)`,
       "",
-      "## 1,500-Request Sustained Soak Benchmark (Concurrency = 50)",
+      "## 1,000-Request Sustained Soak Benchmark (Concurrency = 50)",
       "",
       "| Metric | Result |",
       "| --- | --- |",

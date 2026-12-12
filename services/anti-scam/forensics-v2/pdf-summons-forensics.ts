@@ -405,9 +405,9 @@ export function analyzePdfSummonsBuffer(
     findings.push({
       code: "MISSING_GOV_DIGITAL_SIGNATURE",
       severity: "HIGH",
-      title: "Văn bản mạo danh Cơ quan Nhà nước nhưng KHÔNG có chữ ký số PKCS#7 / CAdES",
+      title: "Văn bản mạo danh Cơ quan Nhà nước nhưng KHÔNG có chữ ký số chuyên dùng công vụ (PKCS#7 / CAdES)",
       detail:
-        "Thiếu cấu trúc chữ ký số chuẩn (/ByteRange + /SubFilter /adbe.pkcs7.detached) theo Nghị định 30/2020/NĐ-CP về công tác văn thư điện tử.",
+        "Thiếu cấu trúc chữ ký số chuẩn (/ByteRange + /SubFilter /adbe.pkcs7.detached) theo Điều 22–23 Luật Giao dịch điện tử 20/2023/QH15, Nghị định 23/2025/NĐ-CP, Nghị định 30/2020/NĐ-CP và giá trị chứng cứ dữ liệu điện tử tại Điều 99 BLTTHS 2015.",
     });
   }
 

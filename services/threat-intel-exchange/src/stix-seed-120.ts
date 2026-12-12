@@ -3,7 +3,7 @@ import { sha256HexSync } from "@hackathon/security-core";
 /**
  * MÁY 3 (QUÂN) — NATIONAL THREAT INTEL EXCHANGE (:4007)
  * Kho dữ liệu khởi tạo 124 chỉ báo STIX 2.1 chuẩn quốc tế OASIS cho 4 bộ sưu tập TAXII 2.1 Việt Nam 2026.
- * Tuân thủ tuyệt đối Nghị định 13/2023/NĐ-CP: toàn bộ SĐT & STK là dữ liệu mô phỏng đã băm SHA-256 & che mờ.
+ * Tuân thủ Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15 & NĐ 356/2025/NĐ-CP (kế thừa NĐ 13/2023): toàn bộ SĐT & STK đã băm SHA-256 & che mờ.
  */
 
 export type ExchangeCollectionId =
@@ -236,7 +236,7 @@ export function buildSeedStixIndicators(baseTimestampIso = "2026-12-01T00:00:00.
       created: ts,
       modified: ts,
       name: `${isPhone ? "SĐT lừa đảo" : "Tài khoản Mule"} ẩn danh ${masked}`,
-      description: `${role} — lưu duy nhất mã băm SHA-256 tuân thủ Nghị định 13/2023/NĐ-CP (dữ liệu mô phỏng).`,
+      description: `${role} — lưu duy nhất mã băm SHA-256 tuân thủ Luật 91/2025/QH15 & NĐ 356/2025/NĐ-CP (kế thừa NĐ 13/2023, dữ liệu mô phỏng).`,
       indicator_types: ["malicious-activity"],
       pattern: `[x-vn-mule-account:sha256_hash = '${digest}']`,
       pattern_type: "stix",

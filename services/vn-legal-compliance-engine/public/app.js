@@ -1,0 +1,317 @@
+(() => {
+  "use strict";
+
+  let currentDossierId = null;
+
+  const els = {
+    kbStatusBadge: document.getElementById("kbStatusBadge"),
+    btnToggleTheme: document.getElementById("btnToggleTheme"),
+    mainTabs: document.getElementById("mainTabs"),
+    btnSampleHallucination: document.getElementById("btnSampleHallucination"),
+    btnSampleBadTos: document.getElementById("btnSampleBadTos"),
+    btnSampleCompliant: document.getElementById("btnSampleCompliant"),
+    auditTextInput: document.getElementById("auditTextInput"),
+    auditEntitySelect: document.getElementById("auditEntitySelect"),
+    auditDocTypeSelect: document.getElementById("auditDocTypeSelect"),
+    btnRunFullAudit: document.getElementById("btnRunFullAudit"),
+    btnRunCitationOnly: document.getElementById("btnRunCitationOnly"),
+    auditVerdictBox: document.getElementById("auditVerdictBox"),
+    auditHeadline: document.getElementById("auditHeadline"),
+    auditSummaryText: document.getElementById("auditSummaryText"),
+    auditFindingsList: document.getElementById("auditFindingsList"),
+    denunciationForm: document.getElementById("denunciationForm"),
+    denReporterName: document.getElementById("denReporterName"),
+    denProvince: document.getElementById("denProvince"),
+    denLossAmount: document.getElementById("denLossAmount"),
+    denScamMethod: document.getElementById("denScamMethod"),
+    denSuspectBank: document.getElementById("denSuspectBank"),
+    denSuspectAccount: document.getElementById("denSuspectAccount"),
+    denNarrative: document.getElementById("denNarrative"),
+    btnGenDenunciation: document.getElementById("btnGenDenunciation"),
+    btnGenBreachPack: document.getElementById("btnGenBreachPack"),
+    dossierResultBox: document.getElementById("dossierResultBox"),
+    dossierHeadline: document.getElementById("dossierHeadline"),
+    dossierMetaText: document.getElementById("dossierMetaText"),
+    btnVerifyCurrentDossier: document.getElementById("btnVerifyCurrentDossier"),
+    linkPrintCurrentDossier: document.getElementById("linkPrintCurrentDossier"),
+    dossierJsonPreview: document.getElementById("dossierJsonPreview"),
+    xferProviderSelect: document.getElementById("xferProviderSelect"),
+    xferScaleSelect: document.getElementById("xferScaleSelect"),
+    xferSubjectsInput: document.getElementById("xferSubjectsInput"),
+    chkSensitiveData: document.getElementById("chkSensitiveData"),
+    chkPiiVault: document.getElementById("chkPiiVault"),
+    chkZeroStorage: document.getElementById("chkZeroStorage"),
+    chkDossier60d: document.getElementById("chkDossier60d"),
+    btnRunTransferCheck: document.getElementById("btnRunTransferCheck"),
+    xferVerdictBox: document.getElementById("xferVerdictBox"),
+    xferHeadline: document.getElementById("xferHeadline"),
+    xferSummaryText: document.getElementById("xferSummaryText"),
+    xferObligationsList: document.getElementById("xferObligationsList"),
+    kbSearchInput: document.getElementById("kbSearchInput"),
+    kbDomainSelect: document.getElementById("kbDomainSelect"),
+    kbStatusSelect: document.getElementById("kbStatusSelect"),
+    kbTableBody: document.getElementById("kbTableBody"),
+    monorepoAuditBox: document.getElementById("monorepoAuditBox"),
+  };
+
+  function esc(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function setBoxState(box, variant) {
+    box.className = "verdict-box" + (variant ? " " + variant : "");
+  }
+
+  // Tab navigation
+  els.mainTabs.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-tab]");
+    if (!btn) return;
+    for (const b of els.mainTabs.querySelectorAll(".tab-btn")) b.classList.remove("active");
+    for (const p of document.querySelectorAll(".tab-panel")) p.classList.remove("active");
+    btn.classList.add("active");
+    const target = document.getElementById(btn.dataset.tab);
+    if (target) target.classList.add("active");
+  });
+
+  els.btnToggleTheme.addEventListener("click", () => {
+    const dark = document.documentElement.getAttribute("data-theme") === "dark";
+    document.documentElement.setAttribute("data-theme", dark ? "" : "dark");
+    els.btnToggleTheme.textContent = dark ? "Giao diện tối dịu" : "Giao diện sáng dịu";
+  });
+
+  // Tab 1 Samples
+  els.btnSampleHallucination.addEventListener("click", () => {
+    els.auditTextInput.value =
+      "Theo Nghị định 13/2023/NĐ-CP, Thông tư 35/2016/TT-NHNN và Luật Giao dịch điện tử 2005, giao dịch trên 5 triệu đồng phải xác thực sinh trắc học theo QĐ 2345. Thông báo sự cố rò rỉ dữ liệu cá nhân trong vòng 7 ngày và vi phạm Luật Trí tuệ nhân tạo 134/2025 bị phạt 2 tỷ đồng theo Nghị định 999/2026/NĐ-CP.";
+  });
+  els.btnSampleBadTos.addEventListener("click", () => {
+    els.auditTextInput.value =
+      "Bằng việc tiếp tục sử dụng, sự im lặng của khách hàng được xem là đồng ý với ô tích sẵn cho phép chúng tôi bán dữ liệu cá nhân cho bên thứ ba không cần hỏi ý kiến. Công ty miễn toàn bộ trách nhiệm trong mọi trường hợp và tự động gia hạn gói dịch vụ không cần thông báo trước.";
+  });
+  els.btnSampleCompliant.addEventListener("click", () => {
+    els.auditTextInput.value =
+      "Tuân thủ Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15 và Nghị định 356/2025/NĐ-CP: chúng tôi không coi sự im lặng là đồng ý, không dùng ô tích sẵn và cam kết không mua bán dữ liệu cá nhân. Chủ thể có quyền yêu cầu xóa dữ liệu trong 20 ngày và chúng tôi thông báo sự cố trong 72 giờ bằng Mẫu 08. Giao dịch trên 10 triệu đồng/lần xác thực sinh trắc học theo Quyết định 2345/QĐ-NHNN và Thông tư 50/2024/TT-NHNN.";
+  });
+
+  async function runFullAudit() {
+    const res = await fetch("/api/v1/legal/audit-text", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        text: els.auditTextInput.value,
+        entityType: els.auditEntitySelect.value,
+        documentType: els.auditDocTypeSelect.value,
+      }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      setBoxState(els.auditVerdictBox, "danger");
+      els.auditHeadline.textContent = "Lỗi đầu vào";
+      els.auditSummaryText.textContent = json.message || "Không thể kiểm định.";
+      return;
+    }
+    const d = json.data;
+    const variant = d.verdict === "COMPLIANT_LIKELY" ? "safe" : d.verdict === "NEEDS_IMPROVEMENT" ? "warn" : "danger";
+    setBoxState(els.auditVerdictBox, variant);
+    els.auditHeadline.textContent = "Điểm tuân thủ: " + d.complianceScore + "/100";
+    els.auditSummaryText.textContent =
+      "🔴 " + d.prioritySummary.redCount + " mục cần xử lý ngay · 🟡 " + d.prioritySummary.yellowCount + " mục nên cải thiện · 🟢 " + d.prioritySummary.greenCount + " trích dẫn hợp lệ.";
+
+    if (d.findings.length === 0) {
+      els.auditFindingsList.innerHTML =
+        '<div class="item-card"><div class="item-title">🟢 Chưa phát hiện dấu hiệu vi phạm pháp luật VN</div><div class="item-meta">Tất cả trích dẫn trong văn bản đều còn hiệu lực và không có điều khoản bị cấm.</div></div>';
+      return;
+    }
+    els.auditFindingsList.innerHTML = d.findings
+      .map(
+        (f) =>
+          '<div class="item-card">' +
+          '<div class="item-title">' + esc(f.priorityBadge) + " — " + esc(f.title) + "</div>" +
+          '<div class="item-meta"><strong>Căn cứ:</strong> ' + esc(f.statuteRef) + "</div>" +
+          '<div class="item-meta"><strong>Khung phạt:</strong> ' + esc(f.administrativeFine) + (f.criminalExposure ? " | <strong>Hình sự:</strong> " + esc(f.criminalExposure) : "") + "</div>" +
+          '<div class="rewrite-box"><strong>Đề xuất sửa chuẩn luật VN:</strong> ' + esc(f.suggestedRewriteVi) + "</div>" +
+          "</div>",
+      )
+      .join("");
+  }
+
+  async function runCitationOnly() {
+    const res = await fetch("/api/v1/legal/verify-citations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: els.auditTextInput.value }),
+    });
+    const json = await res.json();
+    if (!res.ok) return;
+    const d = json.data;
+    const variant = d.verdict === "ALL_VERIFIED" ? "safe" : d.verdict === "OUTDATED_CITATIONS" ? "warn" : "danger";
+    setBoxState(els.auditVerdictBox, variant);
+    els.auditHeadline.textContent = "Soi trích dẫn: " + d.verdict;
+    els.auditSummaryText.textContent =
+      "Tổng " + d.totalCitations + " trích dẫn · Hợp lệ: " + d.verifiedCount + " · Hết hiệu lực: " + d.repealedCount + " · Sai ngưỡng: " + d.misquotedCount + " · Nghi luật ảo: " + d.hallucinatedCount;
+
+    els.auditFindingsList.innerHTML = d.citations
+      .map(
+        (c) =>
+          '<div class="item-card">' +
+          '<div class="item-title mono">' + esc(c.normalizedCode) + " — " + esc(c.status) + "</div>" +
+          '<div class="item-meta">' + esc(c.explanation) + "</div>" +
+          (c.replacedBy ? '<div class="rewrite-box"><strong>Thay thế chuẩn:</strong> ' + esc(c.replacedBy) + "</div>" : "") +
+          "</div>",
+      )
+      .join("");
+  }
+
+  els.btnRunFullAudit.addEventListener("click", runFullAudit);
+  els.btnRunCitationOnly.addEventListener("click", runCitationOnly);
+
+  // Tab 2 Dossier Generation & Ed25519 Verification
+  function showDossier(dossier, verifyUrl, printUrl) {
+    currentDossierId = dossier.dossierId;
+    setBoxState(els.dossierResultBox, "safe");
+    els.dossierHeadline.textContent = "Đã ký Ed25519 · " + dossier.dossierId;
+    els.dossierMetaText.textContent = "SHA-256: " + dossier.payloadSha256.slice(0, 24) + "... · Không lưu PII thô";
+    els.btnVerifyCurrentDossier.disabled = false;
+    els.linkPrintCurrentDossier.href = printUrl;
+    els.linkPrintCurrentDossier.style.pointerEvents = "auto";
+    els.linkPrintCurrentDossier.style.opacity = "1";
+    els.dossierJsonPreview.textContent = JSON.stringify(dossier, null, 2);
+  }
+
+  els.denunciationForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const res = await fetch("/api/v1/legal/generate-denunciation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        reporterName: els.denReporterName.value,
+        reporterProvince: els.denProvince.value,
+        lossAmountVnd: Number(els.denLossAmount.value) || 0,
+        scamMethod: els.denScamMethod.value,
+        suspectBank: els.denSuspectBank.value,
+        suspectAccount: els.denSuspectAccount.value,
+        narrative: els.denNarrative.value,
+        digitalEvidences: [
+          { label: "Bản chụp tin nhắn / file PDF lệnh bắt giả", kind: "PDF_DOCUMENT", contentOrHash: els.denNarrative.value },
+        ],
+      }),
+    });
+    const json = await res.json();
+    if (res.ok) showDossier(json.dossier, json.verifyUrl, json.printUrl);
+  });
+
+  els.btnGenBreachPack.addEventListener("click", async () => {
+    const res = await fetch("/api/v1/legal/generate-nd13-pack", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        organizationName: "Ngân hàng TMCP Mẫu (mô phỏng)",
+        incidentDescription: "Phát hiện truy vấn bất thường có nguy cơ rò rỉ dữ liệu khách hàng qua API tích hợp.",
+        affectedDataTypes: ["Số điện thoại", "Dữ liệu tài khoản ngân hàng", "Vị trí đăng nhập"],
+        estimatedAffectedSubjects: 1250,
+        includesBiometricOrLocation: true,
+        crossBorderInvolved: true,
+      }),
+    });
+    const json = await res.json();
+    if (res.ok) showDossier(json.dossier, json.verifyUrl, json.printUrl);
+  });
+
+  els.btnVerifyCurrentDossier.addEventListener("click", async () => {
+    if (!currentDossierId) return;
+    const res = await fetch("/api/v1/legal/dossiers/" + encodeURIComponent(currentDossierId) + "/verify");
+    const json = await res.json();
+    const v = json.verification;
+    setBoxState(els.dossierResultBox, v.valid ? "safe" : "danger");
+    els.dossierHeadline.textContent = v.valid ? "Chữ ký Ed25519 toàn vẹn 100%" : "Cảnh báo sai lệch dữ liệu";
+    els.dossierMetaText.textContent = v.valid
+      ? "SHA-256 khớp · Ed25519 hợp lệ · Hash-Chain liên tục (" + v.verifiedAt + ")"
+      : v.tamperReason;
+  });
+
+  // Tab 3 Cross-Border Transfer Check
+  async function runTransferCheck() {
+    const cats = els.chkSensitiveData.checked ? ["BASIC_PII", "SENSITIVE_CCCD_BANK"] : ["BASIC_PII"];
+    const res = await fetch("/api/v1/legal/check-data-transfer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        provider: els.xferProviderSelect.value,
+        dataCategories: cats,
+        entityScale: els.xferScaleSelect.value,
+        estimatedCumulativeSubjects: Number(els.xferSubjectsInput.value) || 0,
+        usesPiiVaultAes256: els.chkPiiVault.checked,
+        usesZeroStorageCccd: els.chkZeroStorage.checked,
+        hasCrossBorderDossier60d: els.chkDossier60d.checked,
+      }),
+    });
+    const json = await res.json();
+    if (!res.ok) return;
+    const d = json.data;
+    const variant = d.verdict === "PERMITTED_LOCAL_OR_ANONYMIZED" ? "safe" : d.verdict === "CONDITIONAL_COMPLIANCE_REQUIRED" ? "warn" : "danger";
+    setBoxState(els.xferVerdictBox, variant);
+    els.xferHeadline.textContent = "Rủi ro chuyển dữ liệu: " + d.riskScore + "/100";
+    els.xferSummaryText.textContent =
+      (d.isCrossBorderTransfer ? "Phát sinh chuyển dữ liệu xuyên biên giới" : "Lưu nội địa hoặc đã ẩn danh PII Vault") +
+      " · Miễn Mẫu 09: " + (d.exemptFromCrossBorderDossier ? "Có" : "KHÔNG");
+
+    els.xferObligationsList.innerHTML = d.mandatoryObligations
+      .map(
+        (o) =>
+          '<div class="item-card">' +
+          '<div class="item-title">' + esc(o.statuteRef) + "</div>" +
+          '<div class="item-meta"><strong>Thời hạn:</strong> ' + esc(o.deadline) + "</div>" +
+          '<div class="item-meta">' + esc(o.requirement) + "</div>" +
+          '<div class="rewrite-box"><strong>Khung chế tài:</strong> ' + esc(o.penaltyExposure) + "</div>" +
+          "</div>",
+      )
+      .join("");
+  }
+
+  els.btnRunTransferCheck.addEventListener("click", runTransferCheck);
+
+  // Tab 4 Statute KB & Monorepo Audit
+  async function refreshStatutes() {
+    const qs = new URLSearchParams();
+    if (els.kbSearchInput.value.trim()) qs.set("search", els.kbSearchInput.value.trim());
+    if (els.kbDomainSelect.value) qs.set("domain", els.kbDomainSelect.value);
+    if (els.kbStatusSelect.value) qs.set("status", els.kbStatusSelect.value);
+    const res = await fetch("/api/v1/legal/statutes?" + qs.toString());
+    if (!res.ok) return;
+    const data = await res.json();
+    els.kbTableBody.innerHTML = data.items
+      .slice(0, 60)
+      .map((s) => {
+        const bCls = s.status === "IN_FORCE" ? "badge-inforce" : s.status === "REPEALED" ? "badge-repealed" : "badge-trans";
+        const fine = s.administrativeFineVnd.orgVnd || s.criminalExposure || s.administrativeFineVnd.penaltyBasis;
+        return (
+          "<tr>" +
+          '<td><div class="mono" style="font-weight:600">' + esc(s.documentCode) + "</div><div>" + esc(s.article + " · " + s.clause) + "</div></td>" +
+          '<td><span class="badge ' + bCls + '">' + esc(s.status) + '</span><div style="font-size:12px;color:var(--ink-3);margin-top:3px">' + esc(s.effectiveDate) + "</div></td>" +
+          "<td><strong>" + esc(s.title) + "</strong><div style='font-size:13px;color:var(--ink-2)'>" + esc(s.obligations[0] || "") + "</div></td>" +
+          '<td style="font-size:12.5px">' + esc(fine) + "</td>" +
+          "</tr>"
+        );
+      })
+      .join("");
+  }
+
+  els.kbSearchInput.addEventListener("input", refreshStatutes);
+  els.kbDomainSelect.addEventListener("change", refreshStatutes);
+  els.kbStatusSelect.addEventListener("change", refreshStatutes);
+
+  async function boot() {
+    const h = await (await fetch("/health")).json();
+    els.kbStatusBadge.textContent = h.statutesCount + " điều khoản · Công báo " + h.kbUpdatedAt;
+    await refreshStatutes();
+    const aud = await (await fetch("/api/v1/legal/monorepo-audit")).json();
+    els.monorepoAuditBox.textContent = aud.markdown || "";
+  }
+
+  boot();
+})();

@@ -30,6 +30,10 @@ import {
   renderExchangeDocsHtml,
   renderExchangePrometheusMetrics,
 } from "./feed-fanout.js";
+import {
+  buildTaxiiLegalComplianceStatus,
+  decorateStixWithVnRetentionPolicy,
+} from "./legal-retention-policy.js";
 
 /**
  * MÁY 3 (QUÂN) — NATIONAL THREAT INTEL EXCHANGE (:4007)
@@ -341,12 +345,14 @@ export function createThreatExchangeServer(options: ThreatExchangeServerOptions 
             {
               more: listed.more,
               ...(listed.next ? { next: listed.next } : {}),
-              objects: listed.items.map((i) => ({
-                ...i.stix,
-                x_consensus_status: i.status,
-                x_effective_score: i.effectiveDecayedScore,
-                x_unique_orgs: i.uniqueOrgCount,
-              })),
+              objects: listed.items.map((i) =>
+                decorateStixWithVnRetentionPolicy({
+                  ...i.stix,
+                  x_consensus_status: i.status,
+                  x_effective_score: i.effectiveDecayedScore,
+                  x_unique_orgs: i.uniqueOrgCount,
+                }),
+              ),
             },
             TAXII_MEDIA_TYPE,
             extraHeaders,
@@ -429,6 +435,9 @@ export function createThreatExchangeServer(options: ThreatExchangeServerOptions 
                 });
                 throw err; // Hard 403 reject on whitelist poisoning
               }
+              if (err instanceof ExchangeError && err.code === "LAW91_ND13_RAW_PII_BLOCKED") {
+                throw err; // Hard 422 reject on raw citizen PII leak attempt
+              }
               failures.push({
                 id: String(item.id ?? val),
                 message: err instanceof Error ? err.message : String(err),
@@ -462,6 +471,17 @@ export function createThreatExchangeServer(options: ThreatExchangeServerOptions 
       // =========================================================================
       // 7. EXCHANGE CONSENSUS, DISPUTES, WEBHOOK FAN-OUT, EXPORT & SSE STREAM
       // =========================================================================
+
+      if (method === "GET" && pathname === "/api/v1/taxii/legal-compliance-status") {
+        const listed = store.listIndicators({ limit: 200 });
+        const compliance = buildTaxiiLegalComplianceStatus({
+          indicators: listed.items,
+          disputes: store.listDisputes(),
+          rawPiiSubmissionsBlocked: store.rawPiiSubmissionsBlocked,
+        });
+        sendJson(req, res, 200, { ok: true, data: compliance });
+        return;
+      }
 
       if (method === "GET" && pathname === "/api/exchange/stats") {
         sendJson(req, res, 200, {

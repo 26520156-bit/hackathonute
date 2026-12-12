@@ -15,6 +15,7 @@ import {
   buildSeedStixIndicators,
   deterministicUuid,
 } from "./stix-seed-120.js";
+import { scanRawCitizenPiiForStix } from "./legal-retention-policy.js";
 
 /**
  * MÁY 3 (QUÂN) — NATIONAL THREAT INTEL EXCHANGE (:4007)
@@ -254,6 +255,7 @@ export class ThreatExchangeStore {
   private readonly walFile: string;
   public replayedWalCount = 0;
   public corruptWalSkipped = 0;
+  public rawPiiSubmissionsBlocked = 0;
 
   constructor(walFile: string = DEFAULT_WAL_FILE) {
     this.walFile = walFile;
@@ -518,6 +520,27 @@ export class ThreatExchangeStore {
         403,
         "WHITELIST_IMMUNE",
         `TỪ CHỐI ĐẦU ĐỘC DỮ LIỆU: Tên miền chính thức '${whitelisted}' thuộc danh sách trắng bất biến, không bao giờ được phép đưa vào blocklist!`,
+      );
+    }
+
+    // 1b. Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15 & NĐ 356/2025 (kế thừa NĐ 13/2023): Chặn PII công dân thô trước khi nạp STIX 2.1!
+    const piiScan = scanRawCitizenPiiForStix({
+      value: rawValue,
+      name: params.name,
+      description: params.description,
+      collectionId: params.collectionId,
+    });
+    if (piiScan.hasRawCitizenPii) {
+      this.rawPiiSubmissionsBlocked += 1;
+      this.recordAudit("EXCHANGE_RAW_PII_STIX_BLOCKED", {
+        orgId: params.member.orgId,
+        collectionId: params.collectionId,
+        violationsCount: piiScan.violations.length,
+      });
+      throw new ExchangeError(
+        422,
+        "LAW91_ND13_RAW_PII_BLOCKED",
+        `CHẶN RÒ RỈ PII CÔNG DÂN (Luật 91/2025 & NĐ 356/2025 — kế thừa NĐ 13): Không được phát tán CCCD/SĐT/họ tên thật chưa băm ra STIX 2.1 (${piiScan.violations[0]}).`,
       );
     }
 
