@@ -18,17 +18,35 @@ import {
   getRealClientIp,
   isScannerProbePath,
 } from "@hackathon/security-core";
-import { auditStore } from "./audit-store";
+import { auditStore, type ThreatStreamEvent } from "./audit-store";
 import { handleBotWebhook } from "./bot-webhooks";
 import { JUDGE_DEMO_SCENARIOS } from "./demo-scenarios";
 import {
+  AI_DEFENSE_BASE_URL,
+  analyzeApkResilient,
+  analyzeDeepfakeCallResilient,
   analyzeMessageResilient,
   analyzeReceiptResilient,
   analyzeUrlResilient,
   checkUpstreamHealth,
+  evaluateTransferResilient,
   factCheckResilient,
+  generateEvidenceDossierResilient,
+  getPoliciesResilient,
+  getSocMetricsResilient,
   inspectPromptResilient,
+  inspectToolCallResilient,
   inspectVietQrResilient,
+  intelLookupResilient,
+  openaiChatCompletionsResilient,
+  updatePoliciesResilient,
+  type ApkAnalyzeRequest,
+  type DeepfakeCallAnalyzeRequest,
+  type DefensePolicyState,
+  type EvidenceDossierRequest,
+  type IntelLookupRequest,
+  type ToolCallInspectRequest,
+  type TransferEvaluateRequest,
 } from "./resilient-client";
 
 const PORT = Number(process.env.WEB_DASHBOARD_PORT || 3000);
@@ -233,6 +251,193 @@ const server = createServer(async (req, res) => {
       const body = await readJsonBody<Partial<VietQrInspectRequest>>(req);
       const result = await inspectVietQrResilient({
         qrPayload: typeof body.qrPayload === "string" ? body.qrPayload : "",
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    // === MODE 1 PHASE 2: OPENAI DROP-IN PROXY, AGENT TOOL FIREWALL, POLICIES, METRICS & SSE STREAM ===
+    if (req.method === "POST" && (url.pathname === "/v1/chat/completions" || url.pathname === "/api/defense/chat/completions")) {
+      const body = await readJsonBody<Record<string, unknown>>(req);
+      const result = await openaiChatCompletionsResilient(body);
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/defense/inspect-tool-call") {
+      const body = await readJsonBody<Partial<ToolCallInspectRequest>>(req);
+      const result = await inspectToolCallResilient({
+        toolName: typeof body.toolName === "string" ? body.toolName : "unknown_tool",
+        arguments: body.arguments ?? {},
+        agentId: typeof body.agentId === "string" ? body.agentId : "enterprise-agent-01",
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "GET" && url.pathname === "/api/defense/policies") {
+      const result = await getPoliciesResilient();
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "PUT" && url.pathname === "/api/defense/policies") {
+      const body = await readJsonBody<Partial<DefensePolicyState>>(req);
+      const result = await updatePoliciesResilient(body);
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "GET" && url.pathname === "/api/defense/metrics") {
+      const result = await getSocMetricsResilient();
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "GET" && url.pathname === "/api/defense/stream") {
+      res.writeHead(200, {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache, no-transform",
+        connection: "keep-alive",
+        ...buildCorsAndSecurityHeaders(origin),
+      });
+
+      const writeEvent = (eventName: string, payload: unknown) => {
+        if (!res.writableEnded) {
+          res.write(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
+        }
+      };
+
+      writeEvent("hello", {
+        connected: true,
+        source: "M4-SSE-BRIDGE",
+        timestamp: new Date().toISOString(),
+        recentAlerts: auditStore.getSnapshot(10).recentAlerts,
+      });
+
+      const onLocalThreat = (alert: ThreatStreamEvent) => writeEvent("threat", alert);
+      auditStore.emitter.on("threat", onLocalThreat);
+
+      // Optional live bridge to M2 :4001/api/v1/defense/stream if M2 is online
+      const upstreamAbort = new AbortController();
+      void (async () => {
+        try {
+          const upstreamRes = await fetch(`${AI_DEFENSE_BASE_URL}/api/v1/defense/stream`, {
+            headers: { accept: "text/event-stream" },
+            signal: upstreamAbort.signal,
+          });
+          if (!upstreamRes.ok || !upstreamRes.body) return;
+          const reader = upstreamRes.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done || res.writableEnded) break;
+            buffer += decoder.decode(value, { stream: true });
+            const chunks = buffer.split("\n\n");
+            buffer = chunks.pop() ?? "";
+            for (const block of chunks) {
+              const dataLine = block.split("\n").find((l) => l.startsWith("data:"));
+              if (!dataLine) continue;
+              const rawJson = dataLine.slice(5).trim();
+              try {
+                const parsed = JSON.parse(rawJson) as Record<string, unknown>;
+                writeEvent("threat", {
+                  id: `m2-${Date.now()}`,
+                  timestamp: String(parsed.timestamp ?? new Date().toISOString()),
+                  source: "M2-SSE",
+                  eventKind: String(parsed.eventKind ?? parsed.type ?? "M2_LIVE_ALERT"),
+                  verdict: String(parsed.verdict ?? "WARN"),
+                  severity: String(parsed.severity ?? "HIGH"),
+                  summary: String(parsed.summary ?? parsed.message ?? "M2 Live Threat Event"),
+                  auditHash: String(parsed.auditHash ?? ""),
+                  latencyMs: Number(parsed.latencyMs ?? 0),
+                });
+              } catch {
+                // Ignore non-JSON heartbeat lines
+              }
+            }
+          }
+        } catch {
+          // M2 offline — local Gateway SSE stream continues seamlessly
+        }
+      })();
+
+      const heartbeat = setInterval(() => {
+        if (!res.writableEnded) {
+          res.write(`: heartbeat ${Date.now()}\n\n`);
+        }
+      }, 15_000);
+
+      req.on("close", () => {
+        clearInterval(heartbeat);
+        auditStore.emitter.off("threat", onLocalThreat);
+        upstreamAbort.abort();
+      });
+      return;
+    }
+
+    // === MODE 2 PHASE 2: DEEPFAKE CALL, APK MALWARE, COMMUNITY INTEL, SMURFING & A05 DOSSIER ===
+    if (req.method === "POST" && url.pathname === "/api/scam/analyze-deepfake-call") {
+      const body = await readJsonBody<Partial<DeepfakeCallAnalyzeRequest>>(req);
+      const result = await analyzeDeepfakeCallResilient({
+        callerClaim: typeof body.callerClaim === "string" ? body.callerClaim : "Người thân / Cơ quan nhà nước",
+        transcript: typeof body.transcript === "string" ? body.transcript : "",
+        videoArtifacts: Array.isArray(body.videoArtifacts) ? body.videoArtifacts.map(String) : [],
+        voiceClonedSuspected: Boolean(body.voiceClonedSuspected),
+        askedToTransferMoney: Boolean(body.askedToTransferMoney),
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/scam/analyze-apk") {
+      const body = await readJsonBody<Partial<ApkAnalyzeRequest>>(req);
+      const result = await analyzeApkResilient({
+        fileName: typeof body.fileName === "string" ? body.fileName : "VNeID_Update.apk",
+        packageName: typeof body.packageName === "string" ? body.packageName : undefined,
+        downloadSource: typeof body.downloadSource === "string" ? body.downloadSource : undefined,
+        requestedPermissions: Array.isArray(body.requestedPermissions)
+          ? body.requestedPermissions.map(String)
+          : undefined,
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/scam/intel/lookup") {
+      const body = await readJsonBody<Partial<IntelLookupRequest>>(req);
+      const result = await intelLookupResilient({
+        identifier: typeof body.identifier === "string" ? body.identifier : "",
+        identifierType: body.identifierType ?? "AUTO",
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/scam/intel/evaluate-transfer") {
+      const body = await readJsonBody<Partial<TransferEvaluateRequest>>(req);
+      const result = await evaluateTransferResilient({
+        recipientAccount: typeof body.recipientAccount === "string" ? body.recipientAccount : "19038889990011",
+        recipientBank: typeof body.recipientBank === "string" ? body.recipientBank : undefined,
+        transfersVnd: Array.isArray(body.transfersVnd) ? body.transfersVnd.map(Number) : [],
+        windowMinutes: typeof body.windowMinutes === "number" ? body.windowMinutes : 15,
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/scam/intel/evidence-dossier") {
+      const body = await readJsonBody<Partial<EvidenceDossierRequest>>(req);
+      const result = await generateEvidenceDossierResilient({
+        victimName: typeof body.victimName === "string" ? body.victimName : undefined,
+        incidentTitle: typeof body.incidentTitle === "string" ? body.incidentTitle : "Tố giác lừa đảo công nghệ cao",
+        incidentSummary: typeof body.incidentSummary === "string" ? body.incidentSummary : "",
+        suspectAccount: typeof body.suspectAccount === "string" ? body.suspectAccount : undefined,
+        suspectPhone: typeof body.suspectPhone === "string" ? body.suspectPhone : undefined,
+        suspectUrl: typeof body.suspectUrl === "string" ? body.suspectUrl : undefined,
+        lossAmountVnd: typeof body.lossAmountVnd === "number" ? body.lossAmountVnd : undefined,
+        channel: typeof body.channel === "string" ? body.channel : undefined,
       });
       sendJson(res, 200, result, origin);
       return;
