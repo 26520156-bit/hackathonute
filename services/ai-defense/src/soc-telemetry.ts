@@ -23,6 +23,8 @@ export interface SocAlertEvent {
     | "HALLUCINATION_VERIFIER"
     | "FINOPS_SHADOW_AI"
     | "PROMPT_SAST_HARDENER"
+    | "AI_HONEYPOT"
+    | "RAG_CORPUS_GUARD"
     | "EDGE_RATE_LIMIT";
   verdict: string;
   riskLevel: RiskLevel;
@@ -59,6 +61,8 @@ export interface SocMetricsSnapshot {
     verifyGrounding: number;
     inspectEgress: number;
     hardenSystemPrompt: number;
+    honeypotEngage: number;
+    ragCorpusAudit: number;
   };
   sessions: {
     activeSessions: number;
@@ -99,6 +103,8 @@ const attackBreakdown: Record<string, number> = {
   HALLUCINATION_LLM09: 0,
   SPONGE_DOS_LLM10: 0,
   SHADOW_AI_EXFIL: 0,
+  HONEYPOT_DECEPTION: 0,
+  RAG_CORPUS_TAMPERING: 0,
 };
 
 const piiByKind: Record<PiiKind, number> = {
@@ -123,6 +129,8 @@ const endpointCounts = {
   verifyGrounding: 0,
   inspectEgress: 0,
   hardenSystemPrompt: 0,
+  honeypotEngage: 0,
+  ragCorpusAudit: 0,
 };
 
 const latencySamples: number[] = [];
@@ -163,7 +171,9 @@ export function recordTelemetry(params: {
     | "DLP_SECRET_LEAK"
     | "HALLUCINATION_LLM09"
     | "SPONGE_DOS_LLM10"
-    | "SHADOW_AI_EXFIL";
+    | "SHADOW_AI_EXFIL"
+    | "HONEYPOT_DECEPTION"
+    | "RAG_CORPUS_TAMPERING";
   extraAttackTags?: string[];
   piiEntities?: readonly PiiEntityMatch[];
   latencyMs: number;

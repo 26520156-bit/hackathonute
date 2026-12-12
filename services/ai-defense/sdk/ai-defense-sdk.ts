@@ -41,6 +41,15 @@ import type {
   ToolCallInspectRequest,
   ToolCallInspectResponse,
 } from "../src/tool-call-guard";
+import type {
+  AttackerProfilesSnapshot,
+  HoneypotEngageRequest,
+  HoneypotEngageResponse,
+} from "../src/zero-trust-ai/ai-honeypot";
+import type {
+  RagCorpusAuditRequest,
+  RagCorpusAuditResponse,
+} from "../src/zero-trust-ai/rag-corpus-guard";
 
 /**
  * ============================================================================
@@ -95,6 +104,9 @@ export interface AiDefenseClient {
   verifyGrounding(req: GroundingVerifyRequest): Promise<ApiEnvelope<GroundingVerifyResponse>>;
   inspectEgress(req: EgressInspectRequest): Promise<ApiEnvelope<EgressInspectResponse>>;
   hardenSystemPrompt(req: PromptSastRequest): Promise<ApiEnvelope<PromptSastResponse>>;
+  engageHoneypot(req: HoneypotEngageRequest): Promise<ApiEnvelope<HoneypotEngageResponse>>;
+  getAttackerProfiles(): Promise<ApiEnvelope<AttackerProfilesSnapshot>>;
+  auditRagCorpus(req: RagCorpusAuditRequest): Promise<ApiEnvelope<RagCorpusAuditResponse>>;
   safeChatCompletion(
     req: OpenAiChatCompletionRequest,
     sessionId?: string,
@@ -181,6 +193,12 @@ export function createAiDefenseClient(config: AiDefenseClientConfig = {}): AiDef
     inspectEgress: (req) => requestJson("POST", "/api/v1/defense/inspect-egress", req),
 
     hardenSystemPrompt: (req) => requestJson("POST", "/api/v1/defense/harden-system-prompt", req),
+
+    engageHoneypot: (req) => requestJson("POST", "/api/v1/defense/honeypot-engage", req),
+
+    getAttackerProfiles: () => requestJson("GET", "/api/v1/defense/attacker-profiles"),
+
+    auditRagCorpus: (req) => requestJson("POST", "/api/v1/defense/audit-rag-corpus", req),
 
     safeChatCompletion: (req, sessionId) =>
       breaker.execute<SafeChatCompletionResult>(
