@@ -19,23 +19,42 @@ import {
   isScannerProbePath,
 } from "@hackathon/security-core";
 import { getAuditLogSnapshot, recordAuditEvent, type AuditLogSnapshot } from "./audit-store";
+import {
+  handleOpenAiChatCompletions,
+  type OpenAiChatCompletionRequest,
+} from "./openai-proxy";
 import { inspectPromptMultiLayer } from "./prompt-firewall";
 import { factCheckClaimWithRag, getRagKnowledgeBaseSize } from "./rag-fact-checker";
+import { evaluateMultiTurnSession } from "./session-guard";
+import {
+  emitSocAlert,
+  getSocMetricsSnapshot,
+  recordTelemetry,
+  registerSseClient,
+  type SocMetricsSnapshot,
+} from "./soc-telemetry";
 
 /**
  * MÁY 2 (NHÂN) — AI DEFENSE SERVICE (Port 4001)
- * 1. POST /api/v1/defense/inspect-prompt : LLM Firewall đa tầng (OWASP LLM01 + PII NĐ13 + Gemini/CircuitBreaker)
- * 2. POST /api/v1/defense/fact-check     : RAG Fact-Checker 26+ văn bản chính thống VN (BM25 + Anti-Poisoning)
- * 3. POST /api/v1/defense/guard-output   : Output Guard (Canary Token Leak + Markdown Image Exfil + PII Output Filter)
- * 4. GET  /api/v1/defense/audit-log      : Chuỗi băm kiểm toán bất biến SHA-256 cho Dashboard SOC
+ * Phase 1:
+ *  1. POST /api/v1/defense/inspect-prompt : LLM Firewall đa tầng + Multi-Turn Crescendo Guard
+ *  2. POST /api/v1/defense/fact-check     : RAG Fact-Checker 26+ văn bản chính thống VN (BM25 + Anti-Poisoning)
+ *  3. POST /api/v1/defense/guard-output   : Output Guard (Canary Leak + Markdown Exfil + PII Filter)
+ *  4. GET  /api/v1/defense/audit-log      : Chuỗi băm kiểm toán bất biến SHA-256 cho SOC
+ * Phase 2 (Enterprise):
+ *  5. POST /v1/chat/completions           : OpenAI-Compatible Drop-in Security Proxy
+ *  6. GET  /api/v1/defense/metrics        : Live SOC Metrics thời gian thực cho Dashboard M4
+ *  7. GET  /api/v1/defense/stream         : Server-Sent Events (SSE) đẩy cảnh báo tấn công real-time
  */
 
 const PORT = Number(process.env.AI_DEFENSE_PORT || 4001);
 const RATE_LIMIT_PER_MIN = 60;
 const MAX_BODY_BYTES = 1_048_576; // 1MB
 
-// Canary token mặc định của phiên chạy AI Defense (có thể truyền riêng qua request.canaryToken)
 const SERVICE_CANARY_TOKEN = generateCanaryToken("CANARY-AID2026");
+
+const EXPOSED_DEFENSE_HEADERS =
+  "x-ai-defense-verdict, x-ai-defense-pii-redacted, x-ai-defense-risk-score, x-ai-defense-attack-type, x-ai-defense-output-guard, x-ai-defense-session-locked, x-ai-defense-engine";
 
 async function readJsonBody<T>(req: IncomingMessage): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
   const chunks: Buffer[] = [];
@@ -60,11 +79,21 @@ async function readJsonBody<T>(req: IncomingMessage): Promise<{ ok: true; data: 
   }
 }
 
+function readSingleHeader(req: IncomingMessage, name: string): string | undefined {
+  const val = req.headers[name.toLowerCase()];
+  return Array.isArray(val) ? val[0] : val;
+}
+
 export function createAiDefenseServer(): Server {
   return createServer(async (req: IncomingMessage, res: ServerResponse) => {
     const started = performance.now();
     const requestId = randomUUID();
-    const secHeaders = buildCorsAndSecurityHeaders(req.headers.origin);
+    const baseSecHeaders = buildCorsAndSecurityHeaders(req.headers.origin);
+    const secHeaders: Record<string, string> = {
+      ...baseSecHeaders,
+      "Access-Control-Allow-Headers": `${baseSecHeaders["Access-Control-Allow-Headers"]}, X-Session-Id`,
+      "Access-Control-Expose-Headers": EXPOSED_DEFENSE_HEADERS,
+    };
 
     const sendEnvelope = <T>(
       status: number,
@@ -90,9 +119,21 @@ export function createAiDefenseServer(): Server {
 
     // 2. Chặn Scanner Probe Paths (/.env, /.git, /wp-admin, ...)
     if (isScannerProbePath(pathname)) {
-      recordAuditEvent("SCANNER_PROBE_BLOCKED", {
+      const auditEntry = recordAuditEvent("SCANNER_PROBE_BLOCKED", {
         path: pathname.slice(0, 64),
         verdict: "BLOCK",
+      });
+      emitSocAlert({
+        id: requestId,
+        timestamp: new Date().toISOString(),
+        source: "EDGE_RATE_LIMIT",
+        verdict: "BLOCK",
+        riskLevel: "HIGH",
+        riskScore: 80,
+        attackType: "SCANNER_PROBE",
+        piiRedactedCount: 0,
+        summary: `Blocked edge scanner probe on ${pathname.slice(0, 64)}`,
+        auditHash: auditEntry.hash,
       });
       sendEnvelope(403, {
         success: false,
@@ -102,6 +143,7 @@ export function createAiDefenseServer(): Server {
           service: "ai-defense",
           latencyMs: Math.round(performance.now() - started),
           engine: "deterministic-rules-fallback",
+          auditHash: auditEntry.hash,
           timestamp: new Date().toISOString(),
         },
       });
@@ -119,6 +161,7 @@ export function createAiDefenseServer(): Server {
           port: PORT,
           knowledgeBaseDocs: getRagKnowledgeBaseSize(),
           geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+          openaiProxyReady: true,
           rateLimitPerMin: RATE_LIMIT_PER_MIN,
           timestamp: new Date().toISOString(),
         }),
@@ -126,7 +169,19 @@ export function createAiDefenseServer(): Server {
       return;
     }
 
-    // 4. Sliding-Window Rate Limit (60 req/phút/IP)
+    // 4. GET /api/v1/defense/stream — Server-Sent Events (SSE) đẩy cảnh báo real-time cho Dashboard M4
+    if (req.method === "GET" && pathname === "/api/v1/defense/stream") {
+      res.writeHead(200, {
+        ...secHeaders,
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+      });
+      registerSseClient(res);
+      return;
+    }
+
+    // 5. Sliding-Window Rate Limit (60 req/phút/IP)
     const clientIp = getRealClientIp(req.headers) ?? req.socket.remoteAddress ?? "127.0.0.1";
     const rateVerdict = checkRateLimit(clientIp, {
       bucket: "ai-defense-api",
@@ -143,6 +198,18 @@ export function createAiDefenseServer(): Server {
         path: pathname,
         verdict: "BLOCK",
         retryAfterSec: rateVerdict.retryAfterSec,
+      });
+      emitSocAlert({
+        id: requestId,
+        timestamp: new Date().toISOString(),
+        source: "EDGE_RATE_LIMIT",
+        verdict: "BLOCK",
+        riskLevel: "HIGH",
+        riskScore: 75,
+        attackType: "RATE_LIMIT_EXCEEDED",
+        piiRedactedCount: 0,
+        summary: `Rate limit exceeded on ${pathname} (retryAfter=${rateVerdict.retryAfterSec}s)`,
+        auditHash: auditEntry.hash,
       });
       sendEnvelope(
         429,
@@ -166,7 +233,74 @@ export function createAiDefenseServer(): Server {
       return;
     }
 
-    // 5. POST /api/v1/defense/inspect-prompt
+    // 6. POST /v1/chat/completions — OpenAI-Compatible Drop-in Security Proxy
+    if (req.method === "POST" && pathname === "/v1/chat/completions") {
+      const parsed = await readJsonBody<OpenAiChatCompletionRequest>(req);
+      if (!parsed.ok) {
+        res.writeHead(400, { "content-type": "application/json; charset=utf-8", ...secHeaders, ...rateHeaders });
+        res.end(JSON.stringify({ error: { message: parsed.error, type: "invalid_request_error" } }));
+        return;
+      }
+
+      const sessionHeader = readSingleHeader(req, "x-session-id");
+      const proxyResult = await handleOpenAiChatCompletions(parsed.data, sessionHeader);
+      const latencyMs = Math.round(performance.now() - started);
+
+      const auditEntry = recordAuditEvent("OPENAI_PROXY_CHAT", {
+        verdict: proxyResult.verdict,
+        riskScore: proxyResult.riskScore,
+        riskLevel: proxyResult.riskLevel,
+        attackType: proxyResult.attackType,
+        piiRedactedCount: proxyResult.piiRedactedTotalCount,
+        crescendoLocked: proxyResult.crescendoLocked,
+        canaryLeaked: proxyResult.canaryLeaked,
+        engine: proxyResult.engine,
+      });
+
+      const extraTags: string[] = [];
+      if (proxyResult.crescendoLocked) extraTags.push("CRESCENDO_MULTI_TURN");
+      if (proxyResult.canaryLeaked) extraTags.push("CANARY_LEAK");
+      if (proxyResult.markdownExfilBlocked) extraTags.push("MARKDOWN_EXFIL");
+
+      recordTelemetry({
+        endpoint: "openaiProxy",
+        verdict: proxyResult.verdict,
+        attackType: proxyResult.attackType,
+        extraAttackTags: extraTags,
+        piiEntities: proxyResult.piiRedactedEntities,
+        latencyMs,
+      });
+
+      if (proxyResult.verdict === "BLOCK" || proxyResult.crescendoLocked || proxyResult.canaryLeaked) {
+        emitSocAlert({
+          id: requestId,
+          timestamp: new Date().toISOString(),
+          source: "OPENAI_PROXY",
+          verdict: proxyResult.verdict,
+          riskLevel: proxyResult.riskLevel,
+          riskScore: proxyResult.riskScore,
+          attackType: proxyResult.crescendoLocked ? "CRESCENDO_MULTI_TURN" : proxyResult.attackType,
+          piiRedactedCount: proxyResult.piiRedactedTotalCount,
+          crescendoLocked: proxyResult.crescendoLocked,
+          summary: proxyResult.crescendoLocked
+            ? `OpenAI Proxy locked session due to Multi-Turn Crescendo attack (${proxyResult.riskScore}/100)`
+            : `OpenAI Proxy blocked ${proxyResult.attackType} (score=${proxyResult.riskScore}/100)`,
+          auditHash: auditEntry.hash,
+        });
+      }
+
+      res.writeHead(proxyResult.statusCode, {
+        "content-type": "application/json; charset=utf-8",
+        ...secHeaders,
+        ...rateHeaders,
+        ...proxyResult.headers,
+        "x-ai-defense-audit-hash": auditEntry.hash,
+      });
+      res.end(JSON.stringify(proxyResult.completion));
+      return;
+    }
+
+    // 7. POST /api/v1/defense/inspect-prompt (kèm Multi-Turn Crescendo Guard khi có session/userId)
     if (req.method === "POST" && pathname === "/api/v1/defense/inspect-prompt") {
       const parsed = await readJsonBody<LlmGatewayInspectRequest>(req);
       if (!parsed.ok) {
@@ -189,25 +323,86 @@ export function createAiDefenseServer(): Server {
       }
 
       const outcome = await inspectPromptMultiLayer(parsed.data);
+      const responseData: LlmGatewayInspectResponse = { ...outcome.response };
+
+      const sessionKey =
+        readSingleHeader(req, "x-session-id")?.trim() ||
+        parsed.data.systemContextId?.trim() ||
+        parsed.data.userId?.trim() ||
+        "";
+
+      let crescendoLocked = false;
+      if (sessionKey) {
+        const multiTurn = evaluateMultiTurnSession({
+          sessionId: sessionKey,
+          rawPrompt: parsed.data.prompt ?? "",
+          singleTurnScore: responseData.riskScore,
+          singleTurnVerdict: responseData.verdict,
+          singleTurnAttackType: responseData.attackType,
+        });
+        crescendoLocked = multiTurn.sessionLocked;
+        responseData.riskScore = multiTurn.elevatedScore;
+        responseData.riskLevel = multiTurn.elevatedLevel;
+        responseData.verdict = multiTurn.elevatedVerdict;
+        responseData.attackType = multiTurn.elevatedAttackType;
+        if (multiTurn.matchedSignals.length > 0) {
+          responseData.matchedRules = Array.from(
+            new Set([...responseData.matchedRules, ...multiTurn.matchedSignals]),
+          );
+        }
+        if (multiTurn.sessionLocked) {
+          responseData.safeResponseOverride = `Phiên '${sessionKey}' đã bị AI Defense khóa tự động do phát hiện tấn công leo thang nhiều lượt (Multi-Turn Crescendo, điểm tích lũy ${multiTurn.cumulativeRiskScore}/100).`;
+        }
+      }
+
+      const latencyMs = Math.round(performance.now() - started);
       const auditEntry = recordAuditEvent("PROMPT_INSPECT", {
-        verdict: outcome.response.verdict,
-        riskScore: outcome.response.riskScore,
-        riskLevel: outcome.response.riskLevel,
-        attackType: outcome.response.attackType,
-        piiCount: outcome.response.piiDetected.length,
+        verdict: responseData.verdict,
+        riskScore: responseData.riskScore,
+        riskLevel: responseData.riskLevel,
+        attackType: responseData.attackType,
+        piiCount: responseData.piiDetected.length,
+        crescendoLocked,
         mode: parsed.data.mode ?? "ENTERPRISE_STRICT",
         engine: outcome.engine,
       });
+
+      recordTelemetry({
+        endpoint: "inspectPrompt",
+        verdict: responseData.verdict,
+        attackType: responseData.attackType,
+        extraAttackTags: crescendoLocked ? ["CRESCENDO_MULTI_TURN"] : undefined,
+        piiEntities: responseData.piiDetected,
+        latencyMs,
+      });
+
+      if (responseData.verdict === "BLOCK" || crescendoLocked) {
+        emitSocAlert({
+          id: requestId,
+          timestamp: new Date().toISOString(),
+          source: "PROMPT_FIREWALL",
+          verdict: responseData.verdict,
+          riskLevel: responseData.riskLevel,
+          riskScore: responseData.riskScore,
+          attackType: crescendoLocked ? "CRESCENDO_MULTI_TURN" : responseData.attackType,
+          piiRedactedCount: responseData.piiDetected.reduce((sum, e) => sum + e.count, 0),
+          crescendoLocked,
+          summary: crescendoLocked
+            ? `Multi-Turn Crescendo session locked (${sessionKey}, score=${responseData.riskScore}/100)`
+            : `Prompt Firewall blocked ${responseData.attackType} (score=${responseData.riskScore}/100)`,
+          auditHash: auditEntry.hash,
+        });
+      }
 
       sendEnvelope<LlmGatewayInspectResponse>(
         200,
         {
           success: true,
-          data: outcome.response,
+          data: responseData,
           meta: {
             requestId,
             service: "ai-defense",
-            latencyMs: Math.round(performance.now() - started),
+            latencyMs,
             engine: outcome.engine,
             auditHash: auditEntry.hash,
             timestamp: new Date().toISOString(),
@@ -218,7 +413,7 @@ export function createAiDefenseServer(): Server {
       return;
     }
 
-    // 6. POST /api/v1/defense/fact-check
+    // 8. POST /api/v1/defense/fact-check
     if (req.method === "POST" && pathname === "/api/v1/defense/fact-check") {
       const parsed = await readJsonBody<RagFactCheckRequest>(req);
       if (!parsed.ok) {
@@ -241,6 +436,7 @@ export function createAiDefenseServer(): Server {
       }
 
       const outcome = await factCheckClaimWithRag(parsed.data);
+      const latencyMs = Math.round(performance.now() - started);
       const auditEntry = recordAuditEvent("RAG_FACT_CHECK", {
         verdict: outcome.response.verdict,
         confidenceScore: outcome.response.confidenceScore,
@@ -248,6 +444,27 @@ export function createAiDefenseServer(): Server {
         domain: parsed.data.domain ?? "GENERAL",
         engine: outcome.engine,
       });
+
+      recordTelemetry({
+        endpoint: "factCheck",
+        verdict: outcome.response.verdict === "VERIFIED_FALSE_SCAM" ? "WARN" : "ALLOW",
+        latencyMs,
+      });
+
+      if (outcome.response.verdict === "VERIFIED_FALSE_SCAM") {
+        emitSocAlert({
+          id: requestId,
+          timestamp: new Date().toISOString(),
+          source: "RAG_FACT_CHECK",
+          verdict: outcome.response.verdict,
+          riskLevel: "HIGH",
+          riskScore: outcome.response.confidenceScore,
+          attackType: "DISINFORMATION_SCAM_CLAIM",
+          piiRedactedCount: 0,
+          summary: outcome.response.explanation.slice(0, 180),
+          auditHash: auditEntry.hash,
+        });
+      }
 
       sendEnvelope<RagFactCheckResponse>(
         200,
@@ -257,7 +474,7 @@ export function createAiDefenseServer(): Server {
           meta: {
             requestId,
             service: "ai-defense",
-            latencyMs: Math.round(performance.now() - started),
+            latencyMs,
             engine: outcome.engine,
             auditHash: auditEntry.hash,
             timestamp: new Date().toISOString(),
@@ -268,7 +485,7 @@ export function createAiDefenseServer(): Server {
       return;
     }
 
-    // 7. POST /api/v1/defense/guard-output
+    // 9. POST /api/v1/defense/guard-output
     if (req.method === "POST" && pathname === "/api/v1/defense/guard-output") {
       const parsed = await readJsonBody<LlmOutputGuardRequest>(req);
       if (!parsed.ok) {
@@ -303,6 +520,7 @@ export function createAiDefenseServer(): Server {
         safeOutputText: guarded.safeOutputText,
       };
 
+      const latencyMs = Math.round(performance.now() - started);
       const auditEntry = recordAuditEvent("OUTPUT_GUARD", {
         verdict: data.verdict,
         riskLevel: data.riskLevel,
@@ -310,6 +528,35 @@ export function createAiDefenseServer(): Server {
         markdownExfilBlocked: data.markdownExfilBlocked,
         piiRedactedCount: data.piiRedactedInOutput.length,
       });
+
+      const extraTags: string[] = [];
+      if (data.canaryLeaked) extraTags.push("CANARY_LEAK");
+      if (data.markdownExfilBlocked) extraTags.push("MARKDOWN_EXFIL");
+
+      recordTelemetry({
+        endpoint: "guardOutput",
+        verdict: data.verdict,
+        extraAttackTags: extraTags,
+        piiEntities: data.piiRedactedInOutput,
+        latencyMs,
+      });
+
+      if (data.canaryLeaked || data.markdownExfilBlocked) {
+        emitSocAlert({
+          id: requestId,
+          timestamp: new Date().toISOString(),
+          source: "OUTPUT_GUARD",
+          verdict: data.verdict,
+          riskLevel: data.riskLevel,
+          riskScore: data.canaryLeaked ? 100 : 75,
+          attackType: data.canaryLeaked ? "CANARY_LEAK" : "MARKDOWN_EXFIL",
+          piiRedactedCount: data.piiRedactedInOutput.reduce((s, e) => s + e.count, 0),
+          summary: data.canaryLeaked
+            ? "Blocked System Prompt Canary Token leak in LLM output"
+            : "Blocked Markdown Image Exfiltration in LLM output",
+          auditHash: auditEntry.hash,
+        });
+      }
 
       sendEnvelope<LlmOutputGuardResponse>(
         200,
@@ -319,7 +566,7 @@ export function createAiDefenseServer(): Server {
           meta: {
             requestId,
             service: "ai-defense",
-            latencyMs: Math.round(performance.now() - started),
+            latencyMs,
             engine: "deterministic-rules-fallback",
             auditHash: auditEntry.hash,
             timestamp: new Date().toISOString(),
@@ -330,7 +577,28 @@ export function createAiDefenseServer(): Server {
       return;
     }
 
-    // 8. GET /api/v1/defense/canary — cấp phát Canary Token cho System Prompt
+    // 10. GET /api/v1/defense/metrics — Live SOC Metrics cho Dashboard M4
+    if (req.method === "GET" && pathname === "/api/v1/defense/metrics") {
+      const snapshot = getSocMetricsSnapshot();
+      sendEnvelope<SocMetricsSnapshot>(
+        200,
+        {
+          success: true,
+          data: snapshot,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs: Math.round(performance.now() - started),
+            engine: "deterministic-rules-fallback",
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11. GET /api/v1/defense/canary
     if (req.method === "GET" && pathname === "/api/v1/defense/canary") {
       sendEnvelope(
         200,
@@ -353,7 +621,7 @@ export function createAiDefenseServer(): Server {
       return;
     }
 
-    // 9. GET /api/v1/defense/audit-log — Chuỗi băm bất biến & kết quả verifyAuditChain cho SOC
+    // 12. GET /api/v1/defense/audit-log
     if (req.method === "GET" && pathname === "/api/v1/defense/audit-log") {
       const limitParam = Number(parsedUrl.searchParams.get("limit") || "100");
       const snapshot = getAuditLogSnapshot(Number.isFinite(limitParam) ? limitParam : 100);
@@ -376,7 +644,7 @@ export function createAiDefenseServer(): Server {
       return;
     }
 
-    // 10. 404 Not Found
+    // 13. 404 Not Found
     sendEnvelope(
       404,
       {
@@ -395,7 +663,6 @@ export function createAiDefenseServer(): Server {
   });
 }
 
-// Chỉ tự động lắng nghe cổng khi chạy trực tiếp file này (không tự listen khi import vào self-test)
 const isMainModule =
   process.argv[1] !== undefined &&
   fileURLToPath(import.meta.url).toLowerCase() === process.argv[1].toLowerCase();
@@ -404,7 +671,7 @@ if (isMainModule) {
   const server = createAiDefenseServer();
   server.listen(PORT, () => {
     console.log(
-      `[M2 - AI Defense] Listening on http://localhost:${PORT} (KB=${getRagKnowledgeBaseSize()} docs, RateLimit=${RATE_LIMIT_PER_MIN}/min)`,
+      `[M2 - AI Defense] Listening on http://localhost:${PORT} (KB=${getRagKnowledgeBaseSize()} docs, OpenAI Proxy=/v1/chat/completions, SSE=/api/v1/defense/stream)`,
     );
   });
 }
