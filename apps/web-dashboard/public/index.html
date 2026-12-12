@@ -70,6 +70,9 @@
     </nav>
 
     <div class="topbar-end">
+      <button id="btnQuickAssistant" type="button" class="quiet-btn landing-link" data-open-tool="app-assistant" title="Mở Trợ Lý AI An Ninh & Chống Lừa Đảo">
+        <svg class="icon icon-s" aria-hidden="true"><use href="#i-bot" /></svg><span>Trợ lý AI</span>
+      </button>
       <button id="btnQuickTrustPay" type="button" class="quiet-btn landing-link" data-open-tool="app-trustpay" title="Mở TrustPay AI (Nguyên bản)">
         <svg class="icon icon-s" aria-hidden="true"><use href="#i-shield" /></svg><span>TrustPay AI</span>
       </button>
@@ -137,6 +140,9 @@
         <button type="button" class="nav-item" data-open-page="do-thi"><svg class="icon"><use href="#i-graph" /></svg><span data-i18n="page.do-thi">Đồ thị và mật mã</span></button>
         <button type="button" class="nav-item" data-open-page="ho-so"><svg class="icon"><use href="#i-file" /></svg><span data-i18n="page.ho-so">Tra cứu và hồ sơ A05</span></button>
         <p class="nav-group">Hệ sinh thái &amp; Hộ kinh doanh</p>
+        <button type="button" class="nav-item" data-open-page="tro-ly-ai"><svg class="icon"><use href="#i-bot" /></svg><span>Trợ Lý AI Hỏi-Đáp &amp; Lừa Đảo</span></button>
+        <button type="button" class="nav-item" data-open-page="ghi-am-viec-lam"><svg class="icon"><use href="#i-phone" /></svg><span>Ghi Âm Cuộc Gọi AI &amp; Job Scam</span></button>
+        <button type="button" class="nav-item" data-open-page="bao-ve-man-hinh"><svg class="icon"><use href="#i-target" /></svg><span>Quay Màn Hình Live · Mặt &amp; PIN</span></button>
         <button type="button" class="nav-item" data-open-page="trustpay-ai"><svg class="icon"><use href="#i-shield" /></svg><span>TrustPay AI (Nguyên Bản)</span></button>
         <button type="button" class="nav-item" data-open-page="pos-shield"><svg class="icon"><use href="#i-receipt" /></svg><span>POS Chống Bill Giả &amp; Loa IPN</span></button>
         <button type="button" class="nav-item" data-open-page="hoc-vien"><svg class="icon"><use href="#i-book" /></svg><span>Học Viện 60 Kịch Bản</span></button>
@@ -692,6 +698,54 @@
       <details class="tech"><summary><span data-i18n="common.tech">Chi tiết kỹ thuật</span><span id="dossierEngineBadge" class="engine-badge idle"></span></summary>
         <div class="tech-body"><p class="mono">POST :4002/api/v1/scam/intel/evidence-dossier</p><p>Che thông tin cá nhân theo Nghị định 13/2023/NĐ-CP và niêm phong nội dung bằng SHA-256. Đây là bản nháp giúp bạn chuẩn bị, hệ thống không tự gửi cho công an.</p><pre class="tech-json"></pre></div></details>
     </section>
+      </section>
+
+      <section class="page page-embed" data-page="tro-ly-ai" data-persona="CITIZEN_SHIELD" aria-labelledby="h-tro-ly-ai">
+        <header class="page-head embed-head-row">
+          <div>
+            <h1 id="h-tro-ly-ai" tabindex="-1">Trợ Lý AI An Ninh Mạng &amp; Chống Lừa Đảo (API Key AI)</h1>
+            <p class="lead">Giao tiếp hỏi-đáp tự nhiên bằng tiếng Việt/Anh kết hợp API Key AI thật (Gemini / OpenAI / Anthropic / Groq), tự động gọi công cụ kiểm tra lừa đảo &amp; bảo mật AI.</p>
+          </div>
+          <a href="/assistant/" target="_blank" rel="noopener noreferrer" class="quiet-btn embed-popout"><svg class="icon icon-s"><use href="#i-external" /></svg><span>Mở rộng</span></a>
+        </header>
+        <div class="quick-slot"></div>
+        <section class="tool" data-tool="app-assistant">
+          <div class="embed-shell" data-embed-src="/assistant/?embed=1" data-embed-title="Trợ Lý AI An Ninh & Chống Lừa Đảo">
+            <div class="embed-loading">Đang mở Trợ Lý AI Hội Thoại...</div>
+          </div>
+        </section>
+      </section>
+
+      <section class="page page-embed" data-page="ghi-am-viec-lam" data-persona="CITIZEN_SHIELD" aria-labelledby="h-ghi-am-viec-lam">
+        <header class="page-head embed-head-row">
+          <div>
+            <h1 id="h-ghi-am-viec-lam" tabindex="-1">Ghi Âm Cuộc Gọi AI Thời Gian Thực &amp; Chống Lừa Đảo Tuyển Dụng</h1>
+            <p class="lead">Ghi âm 2 chế độ (Micro ngoài &amp; Âm thanh cuộc gọi ngay trên máy) đánh giá Deepfake/Lừa đảo theo mức độ an toàn thời gian thực + Radar 12 thủ đoạn Job Scam VN.</p>
+          </div>
+          <a href="/voice-job/" target="_blank" rel="noopener noreferrer" class="quiet-btn embed-popout"><svg class="icon icon-s"><use href="#i-external" /></svg><span>Mở rộng</span></a>
+        </header>
+        <div class="quick-slot"></div>
+        <section class="tool" data-tool="app-voice-job">
+          <div class="embed-shell" data-embed-src="/voice-job/?embed=1" data-embed-title="Ghi Âm Cuộc Gọi AI & Job Scam Guard">
+            <div class="embed-loading">Đang mở Ghi Âm Cuộc Gọi AI &amp; Job Scam...</div>
+          </div>
+        </section>
+      </section>
+
+      <section class="page page-embed" data-page="bao-ve-man-hinh" data-persona="CITIZEN_SHIELD" aria-labelledby="h-bao-ve-man-hinh">
+        <header class="page-head embed-head-row">
+          <div>
+            <h1 id="h-bao-ve-man-hinh" tabindex="-1">Live Screen Guardian (ALLOW/DENY) · Quét Khuôn Mặt &amp; Mã PIN</h1>
+            <p class="lead">Quay màn hình thời gian thực có cấp phép tường minh để cảnh báo khi nhập thông tin cá nhân, yêu cầu xác nhận chia sẻ PII + Quét khuôn mặt (Điện thoại) / Mã PIN có khôi phục (Máy tính).</p>
+          </div>
+          <a href="/guardian/" target="_blank" rel="noopener noreferrer" class="quiet-btn embed-popout"><svg class="icon icon-s"><use href="#i-external" /></svg><span>Mở rộng</span></a>
+        </header>
+        <div class="quick-slot"></div>
+        <section class="tool" data-tool="app-guardian">
+          <div class="embed-shell" data-embed-src="/guardian/?embed=1" data-embed-title="Live Screen Guardian & Sinh Trắc Học">
+            <div class="embed-loading">Đang mở Live Screen Guardian...</div>
+          </div>
+        </section>
       </section>
 
       <section class="page page-embed" data-page="trustpay-ai" data-persona="CITIZEN_SHIELD" aria-labelledby="h-trustpay-ai">

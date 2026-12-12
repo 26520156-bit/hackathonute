@@ -221,6 +221,7 @@ async function serveStaticFile(res: ServerResponse, pathname: string): Promise<b
     res.writeHead(200, {
       "content-type": MIME_TYPES[ext] ?? "application/octet-stream",
       ...OWASP_SECURITY_HEADERS,
+      "Permissions-Policy": "camera=(self), microphone=(self), display-capture=(self), geolocation=(self), payment=(), usb=()",
       "Content-Security-Policy": buildStaticPageCsp(),
     });
     res.end(content);

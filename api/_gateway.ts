@@ -24,7 +24,21 @@ import { fileURLToPath } from "node:url";
  *   /legal/      -> VN Legal Compliance Engine (:4010) + /api/v1/legal/*
  */
 
-type PortKey = 3000 | 4001 | 4002 | 4003 | 4004 | 4005 | 4006 | 4007 | 4008 | 4009 | 4010;
+type PortKey =
+  | 3000
+  | 4001
+  | 4002
+  | 4003
+  | 4004
+  | 4005
+  | 4006
+  | 4007
+  | 4008
+  | 4009
+  | 4010
+  | 4011
+  | 4012
+  | 4013;
 
 interface MountSpec {
   prefix: string;
@@ -36,6 +50,30 @@ interface MountSpec {
 }
 
 const UI_MOUNTS: readonly MountSpec[] = [
+  {
+    prefix: "/assistant",
+    port: 4013,
+    name: "Trợ Lý AI An Ninh & Chống Lừa Đảo",
+    badge: "AI Chat · API Key · Tool-Calling",
+    summary: "Hội thoại tự nhiên kết hợp API Key AI thật (Gemini/OpenAI/Anthropic/Groq), SSE streaming & tự động gọi công cụ bảo mật.",
+    entryPath: "/assistant/",
+  },
+  {
+    prefix: "/voice-job",
+    port: 4011,
+    name: "Ghi Âm Cuộc Gọi AI & Job Scam Guard",
+    badge: "Live Mic/Call · FFT · Job ML",
+    summary: "Ghi âm cuộc gọi 2 chế độ (Micro ngoài & Âm thanh máy) nhận diện Deepfake/Lừa đảo theo thời gian thực + 12 mẫu Job Scam VN.",
+    entryPath: "/voice-job/",
+  },
+  {
+    prefix: "/guardian",
+    port: 4012,
+    name: "Live Screen Guardian & Sinh Trắc Học",
+    badge: "ALLOW/DENY · Quét Mặt · PIN",
+    summary: "Quay màn hình thời gian thực có cấp phép rõ ràng, cảnh báo nhập PII nhạy cảm + Quét khuôn mặt (Điện thoại) / PIN & Khôi phục (PC).",
+    entryPath: "/guardian/",
+  },
   {
     prefix: "/pos",
     port: 4008,
@@ -133,6 +171,9 @@ const LOCALHOST_REWRITES: ReadonlyArray<[RegExp, string]> = [
   [/https?:\/\/(?:localhost|127\.0\.0\.1):4008/gi, "/pos/"],
   [/https?:\/\/(?:localhost|127\.0\.0\.1):4009/gi, "/academy/"],
   [/https?:\/\/(?:localhost|127\.0\.0\.1):4010/gi, "/legal/"],
+  [/https?:\/\/(?:localhost|127\.0\.0\.1):4011/gi, "/voice-job/"],
+  [/https?:\/\/(?:localhost|127\.0\.0\.1):4012/gi, "/guardian/"],
+  [/https?:\/\/(?:localhost|127\.0\.0\.1):4013/gi, "/assistant/"],
   [/https?:\/\/(?:localhost|127\.0\.0\.1):3000/gi, ""],
 ];
 
@@ -161,6 +202,9 @@ function configureRuntimeEnv(): string {
     process.env.POS_WAL_PATH ||= join(cacheRoot, "pos-shield-wal.jsonl");
     process.env.ACADEMY_WAL_PATH ||= join(cacheRoot, "academy-wal.jsonl");
     process.env.SOC_CACHE_DIR ||= join(cacheRoot, "soc-ops");
+    process.env.VOICE_JOB_WAL_PATH ||= join(cacheRoot, "voice-job-wal.jsonl");
+    process.env.SCREEN_GUARDIAN_WAL_PATH ||= join(cacheRoot, "screen-guardian-wal.jsonl");
+    process.env.ASSISTANT_WAL_PATH ||= join(cacheRoot, "assistant-wal.jsonl");
   }
 
   const baseOrigins = new Set(
@@ -464,6 +508,9 @@ async function ensureInitialized(): Promise<Map<PortKey, Server>> {
       academyMod,
       legalMod,
       legalStoreMod,
+      voiceJobMod,
+      screenGuardianMod,
+      assistantMod,
     ] = await Promise.all([
       import("../services/ai-defense/src/index"),
       import("../services/anti-scam/src/index"),
@@ -478,6 +525,9 @@ async function ensureInitialized(): Promise<Map<PortKey, Server>> {
       import("../apps/security-academy/src/server"),
       import("../services/vn-legal-compliance-engine/src/server"),
       import("../services/vn-legal-compliance-engine/src/denunciation-builder"),
+      import("../services/live-voice-job-guard/src/server"),
+      import("../apps/screen-guardian/src/server"),
+      import("../apps/ai-security-assistant/src/server"),
     ]);
 
     const socHandle = await socOpsMod.createSocOpsServer({
@@ -514,6 +564,9 @@ async function ensureInitialized(): Promise<Map<PortKey, Server>> {
       [4008, posMod.server],
       [4009, academyMod.server],
       [4010, legalHandle.server],
+      [4011, voiceJobMod.server],
+      [4012, screenGuardianMod.server],
+      [4013, assistantMod.server],
     ]);
 
     installInternalFetchBridge(registry);
@@ -571,6 +624,15 @@ function resolveRouteTarget(pathname: string): {
   }
   if (pathname.startsWith("/api/v1/legal")) {
     return { port: 4010, rewrittenPath: pathname, mountPrefix: null };
+  }
+  if (pathname.startsWith("/api/v1/voice-job")) {
+    return { port: 4011, rewrittenPath: pathname, mountPrefix: null };
+  }
+  if (pathname.startsWith("/api/v1/guardian")) {
+    return { port: 4012, rewrittenPath: pathname, mountPrefix: null };
+  }
+  if (pathname.startsWith("/api/v1/assistant")) {
+    return { port: 4013, rewrittenPath: pathname, mountPrefix: null };
   }
 
   // 2. Mounted UI prefixes (/pos/, /academy/, /legal/, /soc/, /sandbox/, /mcp-ui/, /taxii-ui/, /bot/, /ai-defense/, /anti-scam/)
@@ -847,7 +909,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     const isEmbed = parsedUrl.searchParams.get("embed") === "1";
     let finalBody = captured.body;
     if (ct.includes("text/html")) {
-      // Cho phép nhúng SAMEORIGIN an toàn trong chính 1 web app hợp nhất (vẫn chặn clickjacking từ domain ngoài 100%)
+      // Cho phép nhúng SAMEORIGIN an toàn + bật quyền Micro/Camera/Screen Capture chỉ cho cùng nguồn ('self') sau khi người dùng ALLOW
       if (port !== 3000 || isEmbed) {
         for (const k of Object.keys(outHeaders)) {
           const lk = k.toLowerCase();
@@ -855,6 +917,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
             outHeaders[k] = "SAMEORIGIN";
           } else if (lk === "content-security-policy" && typeof outHeaders[k] === "string") {
             outHeaders[k] = (outHeaders[k] as string).replace(/frame-ancestors\s+'none'/gi, "frame-ancestors 'self'");
+          } else if (lk === "permissions-policy") {
+            outHeaders[k] = "camera=(self), microphone=(self), display-capture=(self), geolocation=(self), payment=(), usb=()";
           }
         }
       }

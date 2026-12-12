@@ -95,6 +95,7 @@
       frame.src = src;
       frame.title = title;
       frame.loading = "eager";
+      frame.allow = "microphone; camera; display-capture; geolocation; clipboard-write";
       frame.addEventListener("load", () => {
         shell.classList.add("is-loaded");
         syncThemeToFrame(frame);
