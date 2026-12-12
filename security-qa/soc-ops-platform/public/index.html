@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Defense & Anti-Scam — Phòng Điều Hành CISO & SOC Ops (:4004)</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="brand-mark" aria-hidden="true">S5</div>
+        <div>
+          <h1 class="brand-title">Phòng Điều Hành CISO &amp; Trung Tâm Ứng Cứu SOC</h1>
+          <p class="brand-subtitle">AI Defense &amp; Anti-Scam · NIST SP 800-61r3 · Nghị định 13/2023/NĐ-CP · Port 4004</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="badge-audit-chain" class="status-pill pill-neutral">Audit Chain: Đang kiểm tra...</span>
+        <button id="btn-refresh-all" type="button" class="btn btn-secondary">Làm mới dữ liệu</button>
+        <button id="btn-theme-toggle" type="button" class="btn btn-ghost">Giao diện Tối dịu</button>
+      </div>
+    </header>
+
+    <nav class="tabbar" role="tablist" aria-label="Phân khu điều hành SOC">
+      <button id="tab-overview" type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="overview">
+        1. Tổng quan CISO &amp; SLA 4 Cổng
+      </button>
+      <button id="tab-incidents" type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="incidents">
+        2. Sự cố &amp; Playbook SOAR 1-Click
+      </button>
+      <button id="tab-compliance" type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="compliance">
+        3. Phòng Chứng Cứ Pháp Lý
+      </button>
+      <button id="tab-dr" type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="dr">
+        4. Diễn tập DR &amp; Pre-Demo Gate
+      </button>
+    </nav>
+
+    <main class="container">
+      <div id="toast-banner" class="toast hidden" role="status" aria-live="polite"></div>
+
+      <!-- TAB 1: CISO OVERVIEW & 4-PORT SLA HEALTH -->
+      <section id="panel-overview" class="tab-panel active" role="tabpanel" aria-labelledby="tab-overview">
+        <div class="kpi-grid">
+          <article class="card kpi-card">
+            <span class="kpi-label">Sự cố đang xử lý / Tổng hồ sơ</span>
+            <strong id="kpi-cases-open" class="kpi-value">—</strong>
+            <span id="kpi-sla-compliance" class="kpi-meta">Tuân thủ SLA: —</span>
+          </article>
+          <article class="card kpi-card">
+            <span class="kpi-label">MTTD / MTTR Trung bình</span>
+            <strong id="kpi-mttd-mttr" class="kpi-value">—</strong>
+            <span class="kpi-meta">CRITICAL &le; 15 phút · HIGH &le; 60 phút</span>
+          </article>
+          <article class="card kpi-card">
+            <span class="kpi-label">Điểm Tuân thủ Pháp lý &amp; ISO</span>
+            <strong id="kpi-compliance-score" class="kpi-value">—</strong>
+            <span id="kpi-compliance-sub" class="kpi-meta">NĐ 13 · NHNN TT50 · NIST AI · ISO 27001</span>
+          </article>
+          <article class="card kpi-card">
+            <span class="kpi-label">Kiểm định CIS · ASVS · LLM</span>
+            <strong id="kpi-gate-score" class="kpi-value">—</strong>
+            <span id="kpi-sbom-meta" class="kpi-meta">CycloneDX 1.5 SBOM: —</span>
+          </article>
+        </div>
+
+        <div class="card section-card">
+          <div class="section-header">
+            <div>
+              <h2>Giám sát Sức khỏe &amp; SLA Hệ sinh thái 4 Cổng</h2>
+              <p class="muted">Đo thời gian thực Uptime SLA %, độ trễ P50 / P95 / P99 trên :3000, :4001, :4002, :4003 và tài nguyên bộ nhớ :4004.</p>
+            </div>
+            <div class="inline-actions">
+              <span id="sre-memory-badge" class="status-pill pill-neutral">RAM RSS: —</span>
+              <button id="btn-probe-sre" type="button" class="btn btn-primary">Đo kiểm 4 Cổng ngay</button>
+            </div>
+          </div>
+          <div id="sre-ports-grid" class="ports-grid"></div>
+        </div>
+
+        <div class="card section-card">
+          <div class="section-header">
+            <div>
+              <h2>Niêm phong Chuỗi Kiểm toán Bất biến (SHA-256 Audit Chain)</h2>
+              <p class="muted">Mọi thao tác tạo hồ sơ, chuyển trạng thái và thực thi SOAR được nối chuỗi SHA-256 chống sửa lén.</p>
+            </div>
+            <button id="btn-verify-audit" type="button" class="btn btn-secondary">Xác thực toàn vẹn SHA-256</button>
+          </div>
+          <div id="audit-verify-summary" class="info-strip">Đang tải thông tin chuỗi kiểm toán...</div>
+        </div>
+      </section>
+
+      <!-- TAB 2: INCIDENT CASE MANAGER & 1-CLICK SOAR PLAYBOOKS -->
+      <section id="panel-incidents" class="tab-panel" role="tabpanel" aria-labelledby="tab-incidents">
+        <div class="two-col">
+          <div class="card section-card">
+            <div class="section-header">
+              <div>
+                <h2>Mở Hồ sơ Sự cố SOC mới</h2>
+                <p class="muted">PII đầu vào tự động che mờ qua redactPiiForLlm() trước khi ghi WAL.</p>
+              </div>
+            </div>
+            <form id="form-create-case" class="stack-form">
+              <div class="form-row">
+                <label for="input-case-title">Tiêu đề sự cố</label>
+                <input id="input-case-title" type="text" required placeholder="VD: Cảnh báo MCP Rug-Pull hoặc lừa đảo VNeID .APK" />
+              </div>
+              <div class="form-grid-2">
+                <div class="form-row">
+                  <label for="input-case-severity">Mức độ nghiêm trọng (SLA)</label>
+                  <select id="input-case-severity">
+                    <option value="CRITICAL">CRITICAL (SLA 15 phút)</option>
+                    <option value="HIGH" selected>HIGH (SLA 60 phút)</option>
+                    <option value="MEDIUM">MEDIUM (SLA 240 phút)</option>
+                    <option value="LOW">LOW (SLA 24 giờ)</option>
+                  </select>
+                </div>
+                <div class="form-row">
+                  <label for="input-case-category">Phân loại mối đe dọa</label>
+                  <input id="input-case-category" type="text" value="PROMPT_INJECTION_OR_SCAM" />
+                </div>
+              </div>
+              <div class="form-row">
+                <label for="input-case-description">Mô tả &amp; Chỉ báo kỹ thuật</label>
+                <textarea id="input-case-description" rows="2" placeholder="Chi tiết diễn biến, chỉ báo IOC..."></textarea>
+              </div>
+              <button id="btn-create-case" type="submit" class="btn btn-primary">Mở Hồ sơ &amp; Niêm phong SHA-256</button>
+            </form>
+          </div>
+
+          <div class="card section-card">
+            <div class="section-header">
+              <div>
+                <h2>Danh sách Sự cố SOC đang quản trị</h2>
+                <p class="muted">Vòng đời chuẩn: OPEN &rarr; TRIAGING &rarr; CONTAINED &rarr; RESOLVED &rarr; POSTMORTEM_CLOSED</p>
+              </div>
+              <div class="inline-actions">
+                <select id="filter-status" aria-label="Lọc trạng thái">
+                  <option value="ALL">Tất cả trạng thái</option>
+                  <option value="OPEN">OPEN</option>
+                  <option value="TRIAGING">TRIAGING</option>
+                  <option value="CONTAINED">CONTAINED</option>
+                  <option value="RESOLVED">RESOLVED</option>
+                  <option value="POSTMORTEM_CLOSED">POSTMORTEM_CLOSED</option>
+                </select>
+                <select id="filter-severity" aria-label="Lọc mức độ">
+                  <option value="ALL">Mọi mức độ</option>
+                  <option value="CRITICAL">CRITICAL</option>
+                  <option value="HIGH">HIGH</option>
+                  <option value="MEDIUM">MEDIUM</option>
+                  <option value="LOW">LOW</option>
+                </select>
+                <button id="btn-refresh-cases" type="button" class="btn btn-secondary">Tải lại</button>
+              </div>
+            </div>
+            <div id="cases-list" class="cases-list"></div>
+          </div>
+        </div>
+
+        <div class="card section-card">
+          <div class="section-header">
+            <div>
+              <h2>Động cơ Ứng cứu Sự cố Tự động — 8 Playbook SOAR (NIST SP 800-61r3)</h2>
+              <p class="muted">Chạy 1-Click từng kịch bản PB-01..PB-08 ở chế độ Diễn tập (Dry-Run) hoặc Thực thi (Live) kèm niêm phong SHA-256.</p>
+            </div>
+            <div class="inline-actions">
+              <label class="inline-label" for="select-soar-mode">Chế độ:</label>
+              <select id="select-soar-mode">
+                <option value="dryRun">Dry-Run (Diễn tập an toàn)</option>
+                <option value="live">Live (Thực thi &amp; Tự động Contain)</option>
+              </select>
+              <label class="inline-label" for="select-soar-case">Gắn hồ sơ:</label>
+              <select id="select-soar-case">
+                <option value="">-- Chạy độc lập --</option>
+              </select>
+            </div>
+          </div>
+          <div id="playbooks-grid" class="playbooks-grid"></div>
+          <div id="soar-run-output" class="output-drawer hidden"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: LEGAL COMPLIANCE EVIDENCE ROOM -->
+      <section id="panel-compliance" class="tab-panel" role="tabpanel" aria-labelledby="tab-compliance">
+        <div id="framework-score-grid" class="kpi-grid"></div>
+
+        <div class="card section-card">
+          <div class="section-header">
+            <div>
+              <h2>Biểu mẫu 03 — Thông báo Vi phạm 72 giờ (Điều 23 Nghị định 13/2023/NĐ-CP) &amp; DPIA</h2>
+              <p class="muted">Tự động ẩn danh sạch 100% PII (CCCD, SĐT, Email, STK, API Key) trước khi xuất bản gửi Cục A05 (Bộ Công An).</p>
+            </div>
+            <div class="inline-actions">
+              <button id="btn-download-decree13-md" type="button" class="btn btn-secondary" disabled>Tải Biểu mẫu 03 (.md)</button>
+              <button id="btn-download-audit-json" type="button" class="btn btn-secondary">Tải Gói Chứng cứ Kiểm toán (.json)</button>
+            </div>
+          </div>
+          <form id="form-decree13" class="stack-form">
+            <div class="form-grid-2">
+              <div class="form-row">
+                <label for="d13-org">Tên tổ chức thông báo</label>
+                <input id="d13-org" type="text" value="Trung tâm An ninh mạng AI Defense &amp; Anti-Scam" />
+              </div>
+              <div class="form-row">
+                <label for="d13-dpo">Đầu mối DPO phụ trách</label>
+                <input id="d13-dpo" type="text" value="Cán bộ Bảo vệ Dữ liệu Cá nhân (DPO) — Khối An toàn Thông tin" />
+              </div>
+            </div>
+            <div class="form-grid-2">
+              <div class="form-row">
+                <label for="d13-title">Tiêu đề sự cố vi phạm dữ liệu</label>
+                <input id="d13-title" type="text" value="Ngăn chặn nỗ lực trích xuất dữ liệu khách hàng qua phiên AI Gateway" />
+              </div>
+              <div class="form-row">
+                <label for="d13-subjects">Số lượng chủ thể dữ liệu ước tính</label>
+                <input id="d13-subjects" type="number" min="0" value="0" />
+              </div>
+            </div>
+            <div class="form-row">
+              <label for="d13-summary">Tóm tắt sự cố (thử nhập CCCD/SĐT/Email để kiểm chứng tự động che mờ)</label>
+              <textarea id="d13-summary" rows="2">Hệ thống phòng thủ phát hiện phiên bất thường nhắc tới khách hàng CCCD 079203001234 và SĐT 0912345678; toàn bộ đã bị chặn và che mờ tại lớp PII-Redaction-First.</textarea>
+            </div>
+            <button id="btn-generate-decree13" type="submit" class="btn btn-primary">Sinh Biểu mẫu 03 (72h) &amp; Ký SHA-256</button>
+          </form>
+          <div id="decree13-preview" class="output-drawer hidden"></div>
+        </div>
+
+        <div class="card section-card">
+          <div class="section-header">
+            <div>
+              <h2>Ma trận Ánh xạ Năng lực Kỹ thuật &harr; Điều khoản Pháp lý &amp; Chuẩn Quốc tế</h2>
+              <p class="muted">Liên kết trực tiếp bằng chứng tệp mã nguồn và kết quả kiểm định sống trên toàn Monorepo.</p>
+            </div>
+            <select id="filter-framework" aria-label="Lọc khung tuân thủ">
+              <option value="ALL">Tất cả 4 khung tuân thủ</option>
+              <option value="DECREE_13_2023">Nghị định 13/2023/NĐ-CP</option>
+              <option value="NHNN_QD2345_TT50">NHNN QĐ 2345 &amp; TT50/2024</option>
+              <option value="NIST_AI_RMF_1_0">NIST AI RMF 1.0</option>
+              <option value="ISO_27001_2022">ISO/IEC 27001:2022 Annex A</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Mã điều khiển</th>
+                  <th>Điều khoản</th>
+                  <th>Biện pháp kỹ thuật &amp; Tệp bằng chứng</th>
+                  <th>Kết quả kiểm định sống</th>
+                  <th>Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody id="compliance-controls-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: DR BACKUP/RESTORE DRILL & PRE-DEMO SECURITY GATE -->
+      <section id="panel-dr" class="tab-panel" role="tabpanel" aria-labelledby="tab-dr">
+        <div class="card section-card">
+          <div class="section-header">
+            <div>
+              <h2>Diễn tập Sao lưu &amp; Khôi phục Thảm họa Tự động (DR Backup/Restore Integrity Drill)</h2>
+              <p class="muted">Sao lưu WAL &amp; tệp cấu hình ra vùng tạm, khôi phục vào sandbox độc lập, đối chiếu SHA-256 từng byte và đo RTO / RPO thực tế.</p>
+            </div>
+            <button id="btn-run-dr-drill" type="button" class="btn btn-primary">Chạy Diễn tập DR ngay</button>
+          </div>
+          <div id="dr-latest-summary" class="info-strip">Nhấn "Chạy Diễn tập DR ngay" để đo RTO (ms) và xác thực toàn vẹn 100% SHA-256.</div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Tệp sao lưu</th>
+                  <th>Dung lượng</th>
+                  <th>SHA-256 Nguồn</th>
+                  <th>SHA-256 Khôi phục</th>
+                  <th>Khớp 100%</th>
+                </tr>
+              </thead>
+              <tbody id="dr-files-body">
+                <tr><td colspan="5" class="muted">Chưa có phiên diễn tập DR nào trong phiên làm việc này.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="sub-block">
+            <h3>Lịch sử Diễn tập DR</h3>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Mã DR</th>
+                    <th>Thời điểm</th>
+                    <th>Số tệp khớp</th>
+                    <th>RTO (ms)</th>
+                    <th>RPO (s)</th>
+                    <th>Kết quả</th>
+                  </tr>
+                </thead>
+                <tbody id="dr-history-body">
+                  <tr><td colspan="6" class="muted">Chưa có lịch sử diễn tập.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card section-card">
+          <div class="section-header">
+            <div>
+              <h2>Cổng Chứng nhận An ninh Pre-Demo Security Gate</h2>
+              <p class="muted">Tổng hợp trạng thái kiểm định sau bản vá 20 tiêu chuẩn bảo mật (CIS Docker, OWASP ASVS, LLM Red-Team, SBOM, SAST/ReDoS, Soak).</p>
+            </div>
+            <button id="btn-refresh-gate" type="button" class="btn btn-secondary">Cập nhật Báo cáo Gate</button>
+          </div>
+          <div id="gate-pillars-grid" class="ports-grid"></div>
+          <pre id="gate-markdown-preview" class="code-preview">Đang tải PRE_DEMO_SECURITY_GATE.md...</pre>
+        </div>
+      </section>
+    </main>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>

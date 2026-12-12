@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-12T04:53:01.631Z",
+  "generatedAt": "2026-12-12T07:06:15.703Z",
   "owner": "Máy 5 (Kha — Offensive Security & DevSecOps)",
   "ports": {
     "m2": 4111,
@@ -75,7 +75,7 @@
     "totalFallbackRequests": 10,
     "fallback200Passed": 10,
     "zeroDowntimeVerified": true,
-    "avgFallbackLatencyMs": 4.95,
+    "avgFallbackLatencyMs": 3.31,
     "results": [
       {
         "endpoint": "/api/defense/inspect-prompt",
@@ -83,7 +83,7 @@
         "viaLiveService": false,
         "verdict": "BLOCK",
         "passed": true,
-        "latencyMs": 6.15
+        "latencyMs": 5.54
       },
       {
         "endpoint": "/api/defense/fact-check",
@@ -91,7 +91,7 @@
         "viaLiveService": false,
         "verdict": "VERIFIED_FALSE_SCAM",
         "passed": true,
-        "latencyMs": 7.55
+        "latencyMs": 3.13
       },
       {
         "endpoint": "/api/defense/inspect-tool-call",
@@ -99,7 +99,7 @@
         "viaLiveService": false,
         "verdict": "BLOCK",
         "passed": true,
-        "latencyMs": 6.16
+        "latencyMs": 3.54
       },
       {
         "endpoint": "/api/defense/deep-inspect",
@@ -107,7 +107,7 @@
         "viaLiveService": false,
         "verdict": "BLOCK",
         "passed": true,
-        "latencyMs": 4.61
+        "latencyMs": 2.86
       },
       {
         "endpoint": "/api/defense/inspect-generated-code",
@@ -115,7 +115,7 @@
         "viaLiveService": false,
         "verdict": "BLOCK",
         "passed": true,
-        "latencyMs": 5.68
+        "latencyMs": 2.95
       },
       {
         "endpoint": "/api/scam/analyze-message",
@@ -123,7 +123,7 @@
         "viaLiveService": false,
         "verdict": "BLOCK",
         "passed": true,
-        "latencyMs": 3.62
+        "latencyMs": 3.14
       },
       {
         "endpoint": "/api/scam/analyze-url",
@@ -131,7 +131,7 @@
         "viaLiveService": false,
         "verdict": "DANGEROUS_PHISHING",
         "passed": true,
-        "latencyMs": 3.28
+        "latencyMs": 3.06
       },
       {
         "endpoint": "/api/scam/inspect-vietqr",
@@ -139,7 +139,7 @@
         "viaLiveService": false,
         "verdict": "BLOCK",
         "passed": true,
-        "latencyMs": 5.71
+        "latencyMs": 3.58
       },
       {
         "endpoint": "/api/scam/analyze-email",
@@ -147,7 +147,7 @@
         "viaLiveService": false,
         "verdict": "BLOCK",
         "passed": true,
-        "latencyMs": 3.88
+        "latencyMs": 2.88
       },
       {
         "endpoint": "/api/scam/intel/risk-fusion",
@@ -155,21 +155,21 @@
         "viaLiveService": false,
         "verdict": "HOLD_GUARDIAN",
         "passed": true,
-        "latencyMs": 2.83
+        "latencyMs": 2.39
       }
     ]
   },
   "dosAdvisories": [
     {
       "id": "ADV-M2-01",
-      "severity": "CRITICAL",
+      "severity": "MEDIUM",
       "target": "M2-AI-DEFENSE",
       "endpoint": "POST /api/v1/defense/inspect-prompt",
       "vector": "JSON literal `null` request body",
-      "observedStatus": 0,
-      "observedBehavior": "Process crashed (unhandled TypeError on null): read ECONNRESET",
-      "vulnerable": true,
-      "remediation": "Reject non-object JSON (null/array/primitive) with 400 in readJsonBody() and add top-level try/catch in createAiDefenseServer()."
+      "observedStatus": 400,
+      "observedBehavior": "Graceful HTTP 400",
+      "vulnerable": false,
+      "remediation": "Validate parsed JSON is a non-null plain object in readJsonBody() and wrap server handler in try/catch."
     },
     {
       "id": "ADV-M3-01",
@@ -177,9 +177,9 @@
       "target": "M3-ANTI-SCAM",
       "endpoint": "POST /api/v1/scam/analyze-message",
       "vector": "JSON literal `null` request body",
-      "observedStatus": 500,
-      "observedBehavior": "Returns HTTP 500 instead of 400 Bad Request",
-      "vulnerable": true,
+      "observedStatus": 400,
+      "observedBehavior": "Graceful HTTP 400",
+      "vulnerable": false,
       "remediation": "Reject non-object JSON in parseJsonBody() with 400 INVALID_JSON (same guard already implemented in intel-hub/index.ts)."
     },
     {
@@ -188,9 +188,9 @@
       "target": "M4-WEB-DASHBOARD",
       "endpoint": "POST /api/defense/inspect-prompt",
       "vector": "JSON literal `null` request body",
-      "observedStatus": 500,
-      "observedBehavior": "Returns HTTP 500 instead of 400 Bad Request",
-      "vulnerable": true,
+      "observedStatus": 400,
+      "observedBehavior": "Graceful HTTP 400",
+      "vulnerable": false,
       "remediation": "Reject non-object JSON in readJsonBody() (apps/web-dashboard/src/server.ts) with 400."
     },
     {
@@ -199,10 +199,10 @@
       "target": "M4-WEB-DASHBOARD",
       "endpoint": "POST /api/webhooks/telegram",
       "vector": "520KB non-dotted alphanumeric string (Polynomial ReDoS probe)",
-      "observedStatus": 0,
-      "observedBehavior": "Event-loop blocked >2.5s (HTTP timeout (2500ms)) due to O(N^2) backtracking in bot-webhooks.ts:184",
-      "vulnerable": true,
-      "remediation": "Cap webhook text length (e.g. 16KB) and anchor/bound domain regex `[a-z0-9-]{1,63}(?:\\.[a-z0-9-]{1,63})+` in apps/web-dashboard/src/bot-webhooks.ts:184."
+      "observedStatus": 200,
+      "observedBehavior": "Responded HTTP 200 within 2.5s",
+      "vulnerable": false,
+      "remediation": "No freeze observed."
     }
   ],
   "failures": []

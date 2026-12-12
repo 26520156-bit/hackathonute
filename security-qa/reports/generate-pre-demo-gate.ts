@@ -206,7 +206,11 @@ function main() {
 
 - **Dockerfiles Audited (${docker.discovered.dockerfiles.length}):** \`${docker.discovered.dockerfiles.join("`, `")}\` — **100% PASS** on non-root \`USER node\` (CIS 4.1), native \`HEALTHCHECK\` (CIS 4.6), pinned multi-stage \`node:20-alpine\` (CIS 4.7), selective \`COPY\` (CIS 4.9), and zero baked secrets (CIS 4.10).
 - **Compose Audited (${docker.discovered.composeFiles.length}):** \`${docker.discovered.composeFiles.join("`, `")}\` — **100% PASS** on \`backend-isolated-net (internal: true)\`, loopback-only backend port binding (\`127.0.0.1:4001/4002\`), \`read_only: true\` + \`tmpfs\`, \`cap_drop: [ALL]\`, \`no-new-privileges:true\`, CPU/RAM limits, and healthchecks.
-- **Gap Identified:** Missing root \`.dockerignore\` (CIS 4.10) — logged in Section 3 for Tech Lead (M1).
+- **Dockerignore Audited (${docker.discovered.dockerignoreFiles.length}):** ${
+  docker.discovered.dockerignoreFiles.length > 0
+    ? `\`${docker.discovered.dockerignoreFiles.join("`, `")}\` — root \`.dockerignore\` verified present (${docker.summary.failed === 0 ? "100% PASS" : `${docker.summary.failed} remaining exclusion pattern gap logged in Section 3`}).`
+    : "Missing root `.dockerignore` (CIS 4.10) — logged in Section 3 for Tech Lead (M1)."
+}
 
 ### 2.3 CycloneDX 1.5 SBOM & Dependency Vulnerability Audit
 
