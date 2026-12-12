@@ -2,23 +2,25 @@
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#059669" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="manifest" href="/mobile/manifest.webmanifest" />
     <link rel="stylesheet" href="/mobile/styles.css" />
     <title>TrustShield VN Mobile — Siêu Ứng Dụng Chống Lừa Đảo 2026</title>
   </head>
-  <body>
+  <body class="theme-light">
     <div class="phone-shell">
       <header class="topbar">
-        <div>
+        <div class="topbar-brand">
           <h1>🛡️ TrustShield VN v2.0</h1>
-          <small>Siêu Ứng Dụng Lá Chắn Công Dân (:4002)</small>
+          <small>Siêu Ứng Dụng Lá Chắn Công Dân</small>
         </div>
-        <div class="mode-switch">
-          <button class="mode-btn active" data-theme="light">Sáng</button>
-          <button class="mode-btn" data-theme="dark">Tối dịu</button>
-          <button class="mode-btn" data-theme="senior">Cao tuổi</button>
+        <div class="mode-switch" role="group" aria-label="Chế độ hiển thị">
+          <button type="button" class="mode-btn active" data-theme="light" aria-pressed="true">Sáng</button>
+          <button type="button" class="mode-btn" data-theme="dark" aria-pressed="false">Tối dịu</button>
+          <button type="button" class="mode-btn" data-theme="senior" aria-pressed="false">Cao tuổi</button>
         </div>
       </header>
 
@@ -31,19 +33,27 @@
               <a class="sos-btn" href="tel:0692194053">🏛️ Cục A05 BCA<br />069.219.4053</a>
               <a class="sos-btn police" href="tel:113">🚓 Cảnh sát 113<br />Khẩn cấp 24/7</a>
             </div>
-            <p>Xuất gói Tình báo quốc tế SIEM/MISP: <a href="/api/v1/scam/omega/stix-bundle?download=1" style="color:#34d399;font-weight:700;">Tải OASIS STIX 2.1 JSON</a></p>
+            <p class="stix-row">
+              Xuất gói Tình báo quốc tế SIEM/MISP:
+              <a
+                class="stix-link"
+                href="/api/v1/scam/omega/stix-bundle?download=1"
+                download="trustshield-stix-2.1.json"
+                >Tải OASIS STIX 2.1 JSON</a
+              >
+            </p>
           </div>
 
           <div class="card">
             <h2>📡 Luồng Cảnh Báo Chặn Lừa Đảo Sống (SSE)</h2>
-            <div id="sse-status" style="font-size:11px;color:#34d399;margin-bottom:6px;">Đang kết nối /api/v1/scam/stream...</div>
+            <div id="sse-status" class="sse-status">Đang kết nối luồng cảnh báo trực tiếp...</div>
             <div id="sse-feed" class="sse-feed">
               <p>Chưa có sự kiện mới — thử quét tin nhắn hoặc bill giả ở tab bên cạnh để thấy sự kiện sống!</p>
             </div>
           </div>
 
           <div class="card">
-            <h2>🏦 Danh Bạ Tổng Đài Chính Thức 15 Ngân Hàng & Ví VN</h2>
+            <h2>🏦 Danh Bạ Tổng Đài Chính Thức 15 Ngân Hàng &amp; Ví VN</h2>
             <div id="bank-hotlines" class="bank-list"></div>
           </div>
         </section>
@@ -51,14 +61,18 @@
         <!-- SCREEN 2: TEENCODE & NLP SCAM SCANNER -->
         <section id="scr-nlp" class="screen">
           <div class="card">
-            <h2>🔎 Phá Mã Lách Luật Tiếng Việt (10 Tầng + NLP 200 Mẫu)</h2>
+            <h2>🔎 Phá Mã Lách Luật Tiếng Việt (10 Tầng + NLP VN)</h2>
             <div class="chip-row">
-              <button class="chip" data-nlp-sample="obf">c.0.n.g a.n + v n e i d . a p k</button>
-              <button class="chip" data-nlp-sample="emoji">o⚡t⚡p + chuy3n t13n g4p</button>
-              <button class="chip" data-nlp-sample="benign">Tin nhắn sạch (Học phí)</button>
+              <button type="button" class="chip" data-nlp-sample="obf">c.0.n.g a.n + v n e i d . a p k</button>
+              <button type="button" class="chip" data-nlp-sample="emoji">o⚡t⚡p + chuy3n t13n g4p</button>
+              <button type="button" class="chip" data-nlp-sample="benign">Tin nhắn sạch (Học phí)</button>
             </div>
-            <textarea id="nlp-input" rows="4" placeholder="Dán tin nhắn SMS/Zalo có ký tự lách luật (c.o.n.g a.n, v n e i d . a p k, c0ng 4n d13u tr4)...">c.0.n.g a.n d13u tr4 yeu cau giu bi mat, tai v n e i d . a p k va chuy3n t13n g4p vao tai khoan tam giu!</textarea>
-            <button id="btn-nlp-scan" class="btn">Quét &amp; Giải Mã Lách Luật</button>
+            <textarea
+              id="nlp-input"
+              rows="4"
+              placeholder="Dán tin nhắn SMS/Zalo có ký tự lách luật (c.o.n.g a.n, v n e i d . a p k, c0ng 4n d13u tr4)..."
+            >c.0.n.g a.n d13u tr4 yeu cau giu bi mat, tai v n e i d . a p k va chuy3n t13n g4p vao tai khoan tam giu!</textarea>
+            <button type="button" id="btn-nlp-scan" class="btn">Quét &amp; Giải Mã Lách Luật</button>
             <div id="nlp-output"></div>
           </div>
         </section>
@@ -68,14 +82,14 @@
           <div class="card">
             <h2>🔬 Giám Định Bill Giả (JPEG DQT + Copy-Move + ELA)</h2>
             <p>Tải ảnh biên lai hoặc chọn 1 trong 6 mẫu sinh nhị phân tự động:</p>
-            <input type="file" id="receipt-file" accept="image/png,image/jpeg" />
+            <input type="file" id="receipt-file" accept="image/png,image/jpeg,image/webp" />
             <div class="chip-row">
-              <button class="chip" data-bill-sample="clean_png">1. PNG Sạch iOS</button>
-              <button class="chip" data-bill-sample="ps_dqt">2. JPEG Photoshop DQT</button>
-              <button class="chip" data-bill-sample="png_iend">3. PNG Ẩn Byte Sau IEND</button>
-              <button class="chip" data-bill-sample="copymove">4. Copy-Move Nhân Bản Số 0</button>
-              <button class="chip" data-bill-sample="zalo_tcb">5. Zalo Mất EXIF (TCB)</button>
-              <button class="chip" data-bill-sample="quishing">6. VietQR Quishing .APK</button>
+              <button type="button" class="chip" data-bill-sample="clean_png">1. PNG Sạch iOS</button>
+              <button type="button" class="chip" data-bill-sample="ps_dqt">2. JPEG Photoshop DQT</button>
+              <button type="button" class="chip" data-bill-sample="png_iend">3. PNG Ẩn Byte Sau IEND</button>
+              <button type="button" class="chip" data-bill-sample="copymove">4. Copy-Move Nhân Bản Số 0</button>
+              <button type="button" class="chip" data-bill-sample="zalo_tcb">5. Zalo Mất EXIF (TCB)</button>
+              <button type="button" class="chip" data-bill-sample="quishing">6. VietQR Quishing .APK</button>
             </div>
             <div id="forensics-output"></div>
             <canvas id="ela-canvas" class="heatmap-canvas" width="320" height="120"></canvas>
@@ -84,13 +98,13 @@
           <div class="card">
             <h2>📦 Kiểm Tra Shipper COD &amp; Mã Vận Đơn TMĐT VN</h2>
             <div class="chip-row">
-              <button class="chip" data-cod-sample="fake_shipper">Giả Shipper Hội Viên</button>
-              <button class="chip" data-cod-sample="cheap_iphone">iPhone 16 Pro Max 12tr cọc</button>
-              <button class="chip" data-cod-sample="legit_spx">Đơn SPX Chính Hãng</button>
+              <button type="button" class="chip" data-cod-sample="fake_shipper">Giả Shipper Hội Viên</button>
+              <button type="button" class="chip" data-cod-sample="cheap_iphone">iPhone 16 Pro Max 12tr cọc</button>
+              <button type="button" class="chip" data-cod-sample="legit_spx">Đơn SPX Chính Hãng</button>
             </div>
             <input id="pwa-cod-code" placeholder="Mã vận đơn (GHN, GHTK, ViettelPost, J&amp;T, SPX, VNPost)" />
             <input id="pwa-cod-msg" placeholder="Tin nhắn shipper / giá rao bán / link tra cứu..." />
-            <button id="btn-pwa-cod" class="btn">Kiểm Tra An Toàn COD / TMĐT</button>
+            <button type="button" id="btn-pwa-cod" class="btn">Kiểm Tra An Toàn COD / TMĐT</button>
             <div id="pwa-cod-output"></div>
           </div>
         </section>
@@ -102,8 +116,8 @@
             <p>Tải file ghi âm <code>.wav</code> từ Zalo/Messenger hoặc chạy thử 2 mẫu PCM tổng hợp trực tiếp:</p>
             <input type="file" id="wav-file" accept=".wav,audio/wav" />
             <div class="chip-row">
-              <button class="chip" data-wav-sample="human">Mẫu 1: Giọng Người Thật</button>
-              <button class="chip" data-wav-sample="ai_clone">Mẫu 2: Giọng AI Clone (Cắt phổ &gt; 7.5kHz)</button>
+              <button type="button" class="chip" data-wav-sample="human">Mẫu 1: Giọng Người Thật</button>
+              <button type="button" class="chip" data-wav-sample="ai_clone">Mẫu 2: Giọng AI Clone (Cắt phổ &gt; 7.5kHz)</button>
             </div>
             <div id="wav-output"></div>
             <canvas id="fft-canvas" class="heatmap-canvas" width="320" height="124"></canvas>
@@ -111,17 +125,17 @@
 
           <div id="call-card" class="call-screen">
             <div class="call-avatar">👮‍♂️</div>
-            <h2 style="margin:0;color:#ffffff;">Cán bộ Điều tra Công an</h2>
-            <div style="font-size:12px;color:#fca5a5;">+855 987 654 32 • Video Call (Lệch khẩu hình 280ms)</div>
+            <h2 class="call-title">Cán bộ Điều tra Công an</h2>
+            <div class="call-meta">+855 987 654 32 • Video Call (Lệch khẩu hình 280ms)</div>
             <div id="call-transcript" class="call-transcript">
               Bấm "Bắt đầu giả lập cuộc gọi Deepfake" để nghe cảnh báo tiếng Việt &amp; nhận 3 câu hỏi phá AI!
             </div>
-            <div style="display:flex;gap:8px;">
-              <button id="btn-start-call" class="btn danger">📞 Giả lập cuộc gọi Deepfake</button>
-              <button id="btn-stop-call" class="btn secondary" style="width:auto;padding:11px 14px;">Cúp máy</button>
+            <div class="call-actions">
+              <button type="button" id="btn-start-call" class="btn danger">📞 Giả lập cuộc gọi Deepfake</button>
+              <button type="button" id="btn-stop-call" class="btn secondary btn-hangup">Cúp máy</button>
             </div>
           </div>
-          <div id="deepfake-challenges" class="card" style="margin-top:12px;">
+          <div id="deepfake-challenges" class="card card-spaced">
             <h2>🛡️ 3 Thử Thách Phá Bộ Lọc Deepfake</h2>
             <p>Nhấn nút giả lập phía trên để AI phân tích thời gian thực và sinh 3 thử thách xác minh người thật.</p>
           </div>
@@ -132,20 +146,20 @@
           <div class="card">
             <h2>🥋 Đấu Trường "Anti-Scam Dojo" (20 Tình Huống 2026)</h2>
             <input id="dojo-player" placeholder="Nhập tên của bạn để in Chứng nhận số SHA-256" value="Nguyễn Minh Quân" />
-            <div id="dojo-progress" style="font-size:12px;color:#34d399;margin-bottom:8px;">Đang tải 20 tình huống...</div>
+            <div id="dojo-progress" class="dojo-progress">Đang tải 20 tình huống...</div>
             <div id="dojo-container"></div>
-            <button id="btn-grade-dojo" class="btn" style="margin-top:8px;">Chấm Điểm &amp; Cấp Chứng Nhận SHA-256</button>
+            <button type="button" id="btn-grade-dojo" class="btn btn-grade">Chấm Điểm &amp; Cấp Chứng Nhận SHA-256</button>
             <div id="dojo-result"></div>
           </div>
         </section>
       </main>
 
-      <nav class="bottom-nav">
-        <button class="nav-btn active" data-screen="scr-home"><span class="ico">🛡️</span>SOS</button>
-        <button class="nav-btn" data-screen="scr-nlp"><span class="ico">🔎</span>Teencode</button>
-        <button class="nav-btn" data-screen="scr-forensics"><span class="ico">🔬</span>Bill Lab</button>
-        <button class="nav-btn" data-screen="scr-deepfake"><span class="ico">📹</span>Deepfake</button>
-        <button class="nav-btn" data-screen="scr-dojo"><span class="ico">🥋</span>Dojo 20</button>
+      <nav class="bottom-nav" aria-label="Điều hướng ứng dụng">
+        <button type="button" class="nav-btn active" data-screen="scr-home" aria-current="page"><span class="ico">🛡️</span>SOS</button>
+        <button type="button" class="nav-btn" data-screen="scr-nlp"><span class="ico">🔎</span>Teencode</button>
+        <button type="button" class="nav-btn" data-screen="scr-forensics"><span class="ico">🔬</span>Bill Lab</button>
+        <button type="button" class="nav-btn" data-screen="scr-deepfake"><span class="ico">📹</span>Deepfake</button>
+        <button type="button" class="nav-btn" data-screen="scr-dojo"><span class="ico">🥋</span>Dojo 20</button>
       </nav>
     </div>
 

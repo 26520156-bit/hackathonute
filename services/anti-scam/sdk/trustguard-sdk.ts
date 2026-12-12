@@ -2,7 +2,7 @@
  * MÁY 3 (QUÂN) — TRUSTGUARD EMBEDDABLE BANKING & E-WALLET SDK (B2B2C)
  * Tích hợp chỉ với 3 dòng code vào MoMo / Vietcombank / MBBank / App Fintech:
  *
- *   const guard = TrustGuardSDK.init({ apiBase: "http://localhost:4002", appId: "viettrust-digibank" });
+ *   const guard = TrustGuardSDK.init({ apiBase: window.location.origin, appId: "viettrust-digibank" });
  *   const decision = await guard.preTransferGuard({ amountVnd: 9800000, recipientAccount: "220***9900", note: "..." });
  *   if (decision.verdict !== "ALLOW") showCoolingOffShield(decision);
  */
@@ -129,6 +129,14 @@ function toRiskLevel(score: number): GuardRiskLevel {
   return "LOW";
 }
 
+function resolveDefaultSdkApiBase(): string {
+  const loc = (globalThis as { location?: { protocol?: string; origin?: string } }).location;
+  if (loc && typeof loc.protocol === "string" && loc.protocol.startsWith("http") && loc.origin && loc.origin !== "null") {
+    return loc.origin;
+  }
+  return "http://localhost:4002";
+}
+
 export class TrustGuardSDK {
   private readonly apiBase: string;
   private readonly appId: string;
@@ -137,7 +145,8 @@ export class TrustGuardSDK {
   private readonly timeoutMs: number;
 
   private constructor(opts: TrustGuardInitOptions = {}) {
-    this.apiBase = (opts.apiBase ?? "http://localhost:4002").replace(/\/$/, "");
+    const base = opts.apiBase && opts.apiBase.trim() ? opts.apiBase.trim() : resolveDefaultSdkApiBase();
+    this.apiBase = base.replace(/\/$/, "");
     this.appId = opts.appId ?? "vn-banking-host";
     this.signingKey = opts.signingKey ?? "TRUSTGUARD_VN_2026_DEMO_KEY";
     this.coolingOffSeconds = opts.coolingOffSeconds ?? 15;
