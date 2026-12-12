@@ -7,7 +7,7 @@ import {
 import { PORTS, createTraceparent } from "./ecosystem-client";
 
 export const ESA_WORLDCOVER_ATTRIBUTION =
-  "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium";
+  "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC-BY 4.0)";
 
 export interface EsaLandCoverClass {
   code: number;
@@ -46,6 +46,7 @@ export interface GeoLayerConfig {
   sensor: string;
   resolutionMeters: number | null;
   wmsLayer: string | null;
+  wmsTime: string | null;
   wmsBaseUrl: string | null;
   wmtsUrlTemplate: string | null;
   proxyTileTemplate: string | null;
@@ -53,11 +54,11 @@ export interface GeoLayerConfig {
   descriptionVi: string;
 }
 
-const TERRASCOPE_WMS_BASE = "https://services.terrascope.be/wms/v2";
-const TERRASCOPE_WMTS_BASE = "https://services.terrascope.be/wmts/v2";
+const TERRASCOPE_WMS_BASE = "https://titiler.terrascope.be/wms";
+const TERRASCOPE_WMTS_BASE = "https://wmts.terrascope.be/";
 
-function makeWmtsTemplate(layerName: string): string {
-  return `${TERRASCOPE_WMTS_BASE}?service=WMTS&request=GetTile&version=1.0.0&layer=${encodeURIComponent(layerName)}&style=&tilematrixset=EPSG:3857&format=image/png&tilematrix=EPSG:3857:{z}&tilerow={y}&tilecol={x}`;
+function makeWmtsTemplate(layerName: string, time: string): string {
+  return `${TERRASCOPE_WMTS_BASE}?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${encodeURIComponent(layerName)}&STYLE=default&TILEMATRIXSET=EPSG:3857&FORMAT=image/png&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&TIME=${encodeURIComponent(time)}`;
 }
 
 export const ESA_GEO_LAYERS: readonly GeoLayerConfig[] = [
@@ -67,9 +68,10 @@ export const ESA_GEO_LAYERS: readonly GeoLayerConfig[] = [
     nameEn: "ESA WorldCover 2021 v200 Land Cover",
     sensor: "Copernicus Sentinel-1 + Sentinel-2",
     resolutionMeters: 10,
-    wmsLayer: "WORLDCOVER_2021_MAP",
+    wmsLayer: "esa-worldcover-map-10m-2021-v2_map",
+    wmsTime: "2021-01-01",
     wmsBaseUrl: TERRASCOPE_WMS_BASE,
-    wmtsUrlTemplate: makeWmtsTemplate("WORLDCOVER_2021_MAP"),
+    wmtsUrlTemplate: makeWmtsTemplate("esa-worldcover-map-10m-2021-v2_map", "2021-01-01"),
     proxyTileTemplate: "/api/v1/sandbox/geo/tile?layer=worldcover_2021&z={z}&x={x}&y={y}",
     offlineSafe: false,
     descriptionVi: "Bản đồ phân loại 11 lớp phủ mặt đất toàn cầu độ phân giải 10m (v200, độ chính xác 76.7%).",
@@ -80,9 +82,10 @@ export const ESA_GEO_LAYERS: readonly GeoLayerConfig[] = [
     nameEn: "ESA WorldCover 2020 v100 Land Cover",
     sensor: "Copernicus Sentinel-1 + Sentinel-2",
     resolutionMeters: 10,
-    wmsLayer: "WORLDCOVER_2020_MAP",
+    wmsLayer: "esa-worldcover-map-10m-2020-v1_map",
+    wmsTime: "2020-01-01",
     wmsBaseUrl: TERRASCOPE_WMS_BASE,
-    wmtsUrlTemplate: makeWmtsTemplate("WORLDCOVER_2020_MAP"),
+    wmtsUrlTemplate: makeWmtsTemplate("esa-worldcover-map-10m-2020-v1_map", "2020-01-01"),
     proxyTileTemplate: "/api/v1/sandbox/geo/tile?layer=worldcover_2020&z={z}&x={x}&y={y}",
     offlineSafe: false,
     descriptionVi: "Bản đồ lớp phủ mặt đất toàn cầu 10m năm 2020 (v100, độ chính xác 74.4%) để đối chiếu biến động.",
@@ -94,8 +97,9 @@ export const ESA_GEO_LAYERS: readonly GeoLayerConfig[] = [
     sensor: "Copernicus Sentinel-2 L2A",
     resolutionMeters: 10,
     wmsLayer: "esa-worldcover-s2rgbnir-10m-2021-v2_tcc",
+    wmsTime: "2021-01-01",
     wmsBaseUrl: TERRASCOPE_WMS_BASE,
-    wmtsUrlTemplate: makeWmtsTemplate("esa-worldcover-s2rgbnir-10m-2021-v2_tcc"),
+    wmtsUrlTemplate: makeWmtsTemplate("esa-worldcover-s2rgbnir-10m-2021-v2_tcc", "2021-01-01"),
     proxyTileTemplate: "/api/v1/sandbox/geo/tile?layer=sentinel2_rgb&z={z}&x={x}&y={y}",
     offlineSafe: false,
     descriptionVi: "Ảnh vệ tinh quang học Sentinel-2 màu thật độ phân giải 10m toàn cầu.",
@@ -107,8 +111,9 @@ export const ESA_GEO_LAYERS: readonly GeoLayerConfig[] = [
     sensor: "Copernicus Sentinel-2 NIR",
     resolutionMeters: 10,
     wmsLayer: "esa-worldcover-s2rgbnir-10m-2021-v2_fcc",
+    wmsTime: "2021-01-01",
     wmsBaseUrl: TERRASCOPE_WMS_BASE,
-    wmtsUrlTemplate: makeWmtsTemplate("esa-worldcover-s2rgbnir-10m-2021-v2_fcc"),
+    wmtsUrlTemplate: makeWmtsTemplate("esa-worldcover-s2rgbnir-10m-2021-v2_fcc", "2021-01-01"),
     proxyTileTemplate: "/api/v1/sandbox/geo/tile?layer=sentinel2_false&z={z}&x={x}&y={y}",
     offlineSafe: false,
     descriptionVi: "Tổ hợp kênh cận hồng ngoại làm nổi bật đô thị hóa, đường biên giới và hạ tầng.",
@@ -120,8 +125,9 @@ export const ESA_GEO_LAYERS: readonly GeoLayerConfig[] = [
     sensor: "Copernicus Sentinel-2 NDVI",
     resolutionMeters: 10,
     wmsLayer: "esa-worldcover-ndvi-10m-2021-v2_ndvi",
+    wmsTime: "2021-01-01",
     wmsBaseUrl: TERRASCOPE_WMS_BASE,
-    wmtsUrlTemplate: makeWmtsTemplate("esa-worldcover-ndvi-10m-2021-v2_ndvi"),
+    wmtsUrlTemplate: makeWmtsTemplate("esa-worldcover-ndvi-10m-2021-v2_ndvi", "2021-01-01"),
     proxyTileTemplate: "/api/v1/sandbox/geo/tile?layer=sentinel2_ndvi&z={z}&x={x}&y={y}",
     offlineSafe: false,
     descriptionVi: "Chỉ số thực vật NDVI tách rõ khu dân cư mật độ cao khỏi vùng sinh thái.",
@@ -133,8 +139,9 @@ export const ESA_GEO_LAYERS: readonly GeoLayerConfig[] = [
     sensor: "Copernicus Sentinel-1 SAR",
     resolutionMeters: 10,
     wmsLayer: "esa-worldcover-s1vvvhratio-10m-2021-v2_vvvhratio",
+    wmsTime: "2021-01-01",
     wmsBaseUrl: TERRASCOPE_WMS_BASE,
-    wmtsUrlTemplate: makeWmtsTemplate("esa-worldcover-s1vvvhratio-10m-2021-v2_vvvhratio"),
+    wmtsUrlTemplate: makeWmtsTemplate("esa-worldcover-s1vvvhratio-10m-2021-v2_vvvhratio", "2021-01-01"),
     proxyTileTemplate: "/api/v1/sandbox/geo/tile?layer=sentinel1_radar&z={z}&x={x}&y={y}",
     offlineSafe: false,
     descriptionVi: "Ảnh radar khẩu độ tổng hợp Sentinel-1 xuyên mây mọi thời tiết (tỷ số phân cực VV/VH).",
@@ -146,6 +153,7 @@ export const ESA_GEO_LAYERS: readonly GeoLayerConfig[] = [
     sensor: "Internal Canvas Vector",
     resolutionMeters: null,
     wmsLayer: null,
+    wmsTime: null,
     wmsBaseUrl: null,
     wmtsUrlTemplate: null,
     proxyTileTemplate: null,
@@ -154,8 +162,11 @@ export const ESA_GEO_LAYERS: readonly GeoLayerConfig[] = [
   },
 ] as const;
 
-const PROXYABLE_WMS_LAYERS = new Map<string, string>(
-  ESA_GEO_LAYERS.filter((l) => l.wmsLayer !== null).map((l) => [l.id, l.wmsLayer as string]),
+const PROXYABLE_WMS_LAYERS = new Map<string, { wmsLayer: string; wmsTime: string }>(
+  ESA_GEO_LAYERS.filter((l) => l.wmsLayer !== null && l.wmsTime !== null).map((l) => [
+    l.id,
+    { wmsLayer: l.wmsLayer as string, wmsTime: l.wmsTime as string },
+  ]),
 );
 
 export function getGeoLayersCatalog(): Record<string, unknown> {
@@ -707,7 +718,7 @@ export function getGlobalIntelFeed(): Record<string, unknown> {
 const MERCATOR_ORIGIN_SHIFT = 20037508.342789244;
 const TILE_CACHE_TTL_MS = 10 * 60_000;
 const TILE_CACHE_MAX_ENTRIES = 256;
-const TILE_FETCH_TIMEOUT_MS = 3500;
+const TILE_FETCH_TIMEOUT_MS = 8000;
 
 const tileCache = new Map<string, { buf: Buffer; contentType: string; expiresAt: number }>();
 
@@ -716,16 +727,17 @@ export function validateTileProxyParams(params: {
   z: string | null;
   x: string | null;
   y: string | null;
-}): { layerId: string; wmsLayer: string; z: number; x: number; y: number; upstreamUrl: string } {
+}): { layerId: string; wmsLayer: string; wmsTime: string; z: number; x: number; y: number; upstreamUrl: string } {
   const layerId = (params.layer ?? "").trim();
-  const wmsLayer = PROXYABLE_WMS_LAYERS.get(layerId);
-  if (!wmsLayer) {
+  const layerSpec = PROXYABLE_WMS_LAYERS.get(layerId);
+  if (!layerSpec) {
     throw new HttpSecurityError(
       400,
       "INVALID_TILE_LAYER",
       "Lớp bản đồ không nằm trong danh sách whitelist ESA WorldCover / Terrascope.",
     );
   }
+  const { wmsLayer, wmsTime } = layerSpec;
 
   const parseStrictInt = (v: string | null): number => {
     if (v === null || !/^\d{1,6}$/.test(v.trim())) return NaN;
@@ -754,13 +766,14 @@ export function validateTileProxyParams(params: {
   const maxY = MERCATOR_ORIGIN_SHIFT - y * tileSpan;
   const minY = maxY - tileSpan;
 
-  // Hardcoded host services.terrascope.be — 100% SSRF immune!
+  // Hardcoded official Terrascope TiTiler WMS 1.3.0 host — 100% SSRF immune!
   const upstreamUrl =
-    `${TERRASCOPE_WMS_BASE}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap` +
-    `&LAYERS=${encodeURIComponent(wmsLayer)}&STYLES=&FORMAT=image/png&TRANSPARENT=true` +
-    `&SRS=EPSG:3857&WIDTH=256&HEIGHT=256&BBOX=${minX.toFixed(4)},${minY.toFixed(4)},${maxX.toFixed(4)},${maxY.toFixed(4)}`;
+    `${TERRASCOPE_WMS_BASE}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap` +
+    `&CRS=EPSG:3857&BBOX=${minX.toFixed(4)},${minY.toFixed(4)},${maxX.toFixed(4)},${maxY.toFixed(4)}` +
+    `&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=true` +
+    `&LAYERS=${encodeURIComponent(wmsLayer)}&STYLES=&TIME=${encodeURIComponent(wmsTime)}`;
 
-  return { layerId, wmsLayer, z, x, y, upstreamUrl };
+  return { layerId, wmsLayer, wmsTime, z, x, y, upstreamUrl };
 }
 
 export async function fetchTerrascopeTileProxy(params: {

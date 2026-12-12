@@ -73,7 +73,7 @@ function sendJson(
 const SANDBOX_STATIC_HEADERS: Record<string, string> = {
   ...OWASP_SECURITY_HEADERS,
   "content-security-policy":
-    "default-src 'self'; img-src 'self' data: blob: https://services.terrascope.be https://esa-worldcover.s3.eu-central-1.amazonaws.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; script-src 'self'; connect-src 'self' https://services.terrascope.be; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    "default-src 'self'; img-src 'self' data: blob: https://titiler.terrascope.be https://wmts.terrascope.be https://services.terrascope.be https://esa-worldcover.s3.eu-central-1.amazonaws.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; script-src 'self'; connect-src 'self' https://titiler.terrascope.be https://wmts.terrascope.be https://services.terrascope.be; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
 };
 
 async function serveStatic(res: ServerResponse, pathname: string): Promise<boolean> {

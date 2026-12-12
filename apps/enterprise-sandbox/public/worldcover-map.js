@@ -799,11 +799,21 @@
     }
   }
 
+  function setLegendOpen(open) {
+    const drawer = $("geoLegendDrawer");
+    const btn = $("btnGeoToggleLegend");
+    if (!drawer || !btn) return;
+    drawer.classList.toggle("hidden", !open);
+    btn.setAttribute("aria-expanded", String(open));
+    btn.textContent = open ? "Đóng chú giải 11 lớp ESA ✕" : "Chú giải 11 lớp ESA";
+  }
+
   function bindCanvasInteractions() {
     const canvas = $("geoMapCanvas");
     if (!canvas) return;
 
     canvas.addEventListener("mousedown", (e) => {
+      setLegendOpen(false);
       state.dragging = true;
       state.dragMoved = false;
       state.dragStartX = e.clientX;
@@ -942,9 +952,29 @@
       renderMap();
     });
 
-    // Legend toggle & SOC Escalation
-    $("btnGeoToggleLegend").addEventListener("click", () => {
-      $("geoLegendDrawer").classList.toggle("hidden");
+    // Legend toggle (2nd click, close icon, outside click, Escape, or canvas pan closes smoothly)
+    $("btnGeoToggleLegend").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const drawer = $("geoLegendDrawer");
+      const isOpen = Boolean(drawer && !drawer.classList.contains("hidden"));
+      setLegendOpen(!isOpen);
+    });
+    $("btnGeoCloseLegend").addEventListener("click", (e) => {
+      e.stopPropagation();
+      setLegendOpen(false);
+    });
+    $("geoLegendDrawer").addEventListener("click", (e) => {
+      e.stopPropagation();
+    });
+    document.addEventListener("click", (e) => {
+      const drawer = $("geoLegendDrawer");
+      const btn = $("btnGeoToggleLegend");
+      if (!drawer || drawer.classList.contains("hidden")) return;
+      if (drawer.contains(e.target) || (btn && btn.contains(e.target))) return;
+      setLegendOpen(false);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") setLegendOpen(false);
     });
     $("btnGeoEscalateSoc").addEventListener("click", escalateSelectedToSoc);
 

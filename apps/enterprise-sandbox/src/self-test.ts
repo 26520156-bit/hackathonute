@@ -113,8 +113,8 @@ async function run(): Promise<void> {
   }
   check(htmlIds.size >= 70, "index.html exposes rich interactive UI element IDs (incl. ESA Map Tab 4)", `count=${htmlIds.size}`);
   check(
-    html.includes("© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium"),
-    "index.html displays mandatory ESA WorldCover CC-BY 4.0 attribution",
+    html.includes("© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC-BY 4.0)"),
+    "index.html displays mandatory ESA WorldCover (CC-BY 4.0) attribution",
   );
 
   const jsIds = new Set<string>();
@@ -172,7 +172,9 @@ async function run(): Promise<void> {
 
     const rootPage = await reqJson("/");
     const csp = String(rootPage.headers.get("content-security-policy") ?? "");
-    check(csp.includes("https://services.terrascope.be"), "Static CSP allows https://services.terrascope.be for ESA WorldCover tiles");
+    check(csp.includes("https://titiler.terrascope.be"), "Static CSP allows https://titiler.terrascope.be for live ESA WorldCover WMS 1.3.0 tiles");
+    check(csp.includes("https://wmts.terrascope.be"), "Static CSP allows https://wmts.terrascope.be for ESA WorldCover WMTS tiles");
+    check(csp.includes("https://services.terrascope.be"), "Static CSP retains https://services.terrascope.be compatibility");
     check(csp.includes("https://esa-worldcover.s3.eu-central-1.amazonaws.com"), "Static CSP allows ESA WorldCover S3 bucket");
     check(csp.includes("frame-ancestors 'none'"), "Static CSP retains frame-ancestors 'none'");
     check(rootPage.headers.get("x-frame-options") === "DENY", "Static page retains X-Frame-Options: DENY");
@@ -659,8 +661,8 @@ async function run(): Promise<void> {
     }
     check(
       layersRes.json.attribution ===
-        "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium",
-      "GET /geo/layers returns exact ESA CC-BY 4.0 attribution",
+        "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC-BY 4.0)",
+      "GET /geo/layers returns exact ESA (CC-BY 4.0) attribution",
     );
     check(openMeta.awsS3Bucket === "esa-worldcover.s3.eu-central-1.amazonaws.com", "ESA Open Data metadata references official AWS S3 bucket");
 
@@ -782,7 +784,7 @@ async function run(): Promise<void> {
       check(r.status === 400, `Tile proxy blocks invalid/SSRF query (${q.split("?")[1]}) -> 400`, `got=${r.status}`);
     }
 
-    // Verify all 6 satellite tile proxy URLs strictly target hardcoded https://services.terrascope.be/wms/v2
+    // Verify all 6 satellite tile proxy URLs strictly target hardcoded https://titiler.terrascope.be/wms (WMS 1.3.0 + TIME)
     for (const satLayer of [
       "worldcover_2021",
       "worldcover_2020",
@@ -793,8 +795,37 @@ async function run(): Promise<void> {
     ]) {
       const v = validateTileProxyParams({ layer: satLayer, z: "6", x: "50", y: "29" });
       check(
-        v.upstreamUrl.startsWith("https://services.terrascope.be/wms/v2?") && v.upstreamUrl.includes("SRS=EPSG:3857"),
-        `Tile proxy whitelist enforces Terrascope host for ${satLayer}`,
+        v.upstreamUrl.startsWith("https://titiler.terrascope.be/wms?") &&
+          v.upstreamUrl.includes("VERSION=1.3.0") &&
+          v.upstreamUrl.includes("CRS=EPSG:3857") &&
+          v.upstreamUrl.includes("TIME="),
+        `Tile proxy whitelist enforces live Terrascope TiTiler WMS 1.3.0 host + TIME for ${satLayer}`,
+      );
+    }
+
+    // Live tile proxy smoke verification (HTTP 200 image/png when Terrascope reachable, clean 502 Vector Fallback if offline)
+    const liveTileRes = await fetch(`${BASE_URL}/api/v1/sandbox/geo/tile?layer=worldcover_2021&z=6&x=50&y=29`);
+    const liveTileCt = String(liveTileRes.headers.get("content-type") ?? "");
+    const liveTileBuf = Buffer.from(await liveTileRes.arrayBuffer());
+    const liveTileIsPng =
+      liveTileRes.status === 200 &&
+      liveTileCt.includes("image/png") &&
+      liveTileBuf.length > 100 &&
+      liveTileBuf[0] === 0x89 &&
+      liveTileBuf[1] === 0x50 &&
+      liveTileBuf[2] === 0x4e &&
+      liveTileBuf[3] === 0x47;
+    check(
+      liveTileIsPng || liveTileRes.status === 502,
+      "GET /api/v1/sandbox/geo/tile returns real PNG (200) or clean offline fallback (502)",
+      `status=${liveTileRes.status}, ct=${liveTileCt}, bytes=${liveTileBuf.length}`,
+    );
+    if (liveTileIsPng) {
+      // Second request should hit 10-min RAM cache cleanly
+      const cachedTileRes = await fetch(`${BASE_URL}/api/v1/sandbox/geo/tile?layer=worldcover_2021&z=6&x=50&y=29`);
+      check(
+        cachedTileRes.status === 200 && cachedTileRes.headers.get("x-tile-cache") === "HIT",
+        "Repeated /geo/tile request serves instant 200 PNG from 10-min RAM cache (X-Tile-Cache: HIT)",
       );
     }
 
