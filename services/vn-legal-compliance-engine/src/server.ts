@@ -30,6 +30,7 @@ import {
 import {
   type GenerateDenunciationRequest,
   type GenerateNd13PackRequest,
+  type SignedDossierRecord,
   LegalDossierStore,
 } from "./denunciation-builder.js";
 
@@ -500,6 +501,20 @@ export function createVnLegalServer(options: VnLegalServerOptions = {}): {
       }
 
       const dossierMatch = pathname.match(/^\/api\/v1\/legal\/dossiers\/([^/]+)(\/verify|\/print)?$/);
+      if (dossierMatch && method === "POST" && dossierMatch[2] === "/verify") {
+        const dossierId = decodeURIComponent(dossierMatch[1]);
+        const raw = await readLimitedBody(req, 1_048_576);
+        const body = parseJsonObjectBody<{ dossier?: SignedDossierRecord }>(raw);
+        const stored = dossierStore.getDossier(dossierId);
+        const result = stored
+          ? dossierStore.verifyDossier(dossierId)
+          : body.dossier && body.dossier.dossierId === dossierId && body.dossier.payload
+            ? dossierStore.verifyDossierRecord(body.dossier)
+            : dossierStore.verifyDossier(dossierId);
+        sendJson(req, res, result.exists ? 200 : 404, { ok: result.valid, verification: result });
+        return;
+      }
+
       if (dossierMatch && method === "GET") {
         const dossierId = decodeURIComponent(dossierMatch[1]);
         const subAction = dossierMatch[2] ?? "";

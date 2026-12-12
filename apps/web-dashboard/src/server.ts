@@ -15,14 +15,18 @@ import {
   OWASP_SECURITY_HEADERS,
   buildCorsAndSecurityHeaders,
   buildSafeClientError,
+  buildStateCookieHeader,
   checkRateLimit,
   getHttpsRedirectUrl,
   getRealClientIp,
   isOriginAllowed,
   isScannerProbePath,
   logStructuredSecurityEvent,
+  parseCookieHeader,
   parseJsonObjectBody,
   readLimitedBody,
+  signCookieState,
+  verifyCookieState,
   validateUploadMagicBytes,
   verifyAdminAuthorization,
 } from "@hackathon/security-core";
@@ -71,9 +75,13 @@ import {
   createGuardianChallengeResilient,
   decideGuardianChallengeResilient,
   deepInspectResilient,
+  exportGuardianChallenge,
+  exportGuardianPanicLocks,
   getComplianceReportResilient,
   guardianPanicLockResilient,
   hardenSystemPromptResilient,
+  importGuardianChallenge,
+  importGuardianPanicLocks,
   inspectMcpManifestResilient,
   riskFusionResilient,
   scanDocumentResilient,
@@ -181,7 +189,7 @@ function sendJson(
   statusCode: number,
   payload: unknown,
   origin?: string | null,
-  extraHeaders?: Record<string, string>,
+  extraHeaders?: Record<string, string | string[]>,
 ): void {
   if (res.writableEnded) return;
   let finalPayload = payload;
@@ -309,14 +317,16 @@ const server = createServer(async (req, res) => {
     // Khiên PII dùng chung hồ sơ khuôn mặt và PIN của Screen Guardian. Bản gộp cổng chuyển thẳng đường dẫn này tới 4012.
     if (GUARDIAN_PROXY_PATHS.test(url.pathname) && (req.method === "GET" || req.method === "POST")) {
       const headers: Record<string, string> = { "content-type": "application/json" };
-      for (const name of ["user-agent", "x-consent-token", "x-auth-proof"]) {
+      for (const name of ["user-agent", "x-consent-token", "x-auth-proof", "cookie"]) {
         const value = req.headers[name];
         if (typeof value === "string") headers[name] = value;
       }
       const body = req.method === "POST" ? JSON.stringify(await readJsonBody<Record<string, unknown>>(req)) : undefined;
       try {
         const upstream = await fetch(`${SCREEN_GUARDIAN_BASE_URL}${url.pathname}${url.search}`, { method: req.method, headers, body, signal: AbortSignal.timeout(5_000) });
-        sendJson(res, upstream.status, await upstream.json(), origin);
+        const setCookieFn = (upstream.headers as unknown as { getSetCookie?: () => string[] }).getSetCookie;
+        const cookiesOut = typeof setCookieFn === "function" ? setCookieFn.call(upstream.headers) : [];
+        sendJson(res, upstream.status, await upstream.json(), origin, cookiesOut.length ? { "set-cookie": cookiesOut } : undefined);
       } catch {
         sendJson(res, 503, { success: false, error: { code: "GUARDIAN_OFFLINE", message: "Chưa kết nối được dịch vụ xác thực khuôn mặt và PIN (cổng 4012)." } }, origin);
       }
@@ -903,28 +913,51 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    if (req.method === "POST" && url.pathname.startsWith("/api/scam/intel/guardian/")) {
+      const cookies = parseCookieHeader(req.headers.cookie);
+      const savedCh = verifyCookieState<Parameters<typeof importGuardianChallenge>[0]>("wd-grd-ch", cookies.ts_guardian_challenge);
+      if (savedCh) importGuardianChallenge(savedCh);
+      const savedPanic = verifyCookieState<Parameters<typeof importGuardianPanicLocks>[0]>("wd-grd-panic", cookies.ts_guardian_panic);
+      if (savedPanic) importGuardianPanicLocks(savedPanic);
+    }
+
     if (req.method === "POST" && url.pathname === "/api/scam/intel/guardian/challenge") {
       const body = await readJsonBody<{ account?: string; amountVnd?: number; guardianPhone?: string }>(req);
       const result = await createGuardianChallengeResilient(body);
-      sendJson(res, 200, result, origin);
+      const cid = String((result.data as { challengeId?: string } | undefined)?.challengeId ?? "");
+      const rec = cid ? exportGuardianChallenge(cid) : null;
+      const setCookies: string[] = [];
+      if (rec) setCookies.push(buildStateCookieHeader("ts_guardian_challenge", signCookieState("wd-grd-ch", rec, 15 * 60_000), 900));
+      sendJson(res, 200, result, origin, setCookies.length ? { "set-cookie": setCookies } : undefined);
       return;
     }
 
     if (req.method === "POST" && url.pathname === "/api/scam/intel/guardian/decide") {
       const body = await readJsonBody<{ challengeId?: string; decision?: "APPROVE" | "REJECT"; pin?: string }>(req);
+      const challengeId = typeof body.challengeId === "string" ? body.challengeId : "";
       const result = await decideGuardianChallengeResilient({
-        challengeId: typeof body.challengeId === "string" ? body.challengeId : "",
+        challengeId,
         decision: body.decision === "REJECT" ? "REJECT" : "APPROVE",
         pin: typeof body.pin === "string" ? body.pin : "",
       });
-      sendJson(res, 200, result, origin);
+      const rec = challengeId ? exportGuardianChallenge(challengeId) : null;
+      const setCookies: string[] = [];
+      if (rec) setCookies.push(buildStateCookieHeader("ts_guardian_challenge", signCookieState("wd-grd-ch", rec, 15 * 60_000), 900));
+      sendJson(res, 200, result, origin, setCookies.length ? { "set-cookie": setCookies } : undefined);
       return;
     }
 
     if (req.method === "POST" && url.pathname === "/api/scam/intel/guardian/panic-lock") {
       const body = await readJsonBody<{ challengeId?: string; account?: string; reason?: string }>(req);
       const result = await guardianPanicLockResilient(body);
-      sendJson(res, 200, result, origin);
+      const setCookies: string[] = [
+        buildStateCookieHeader("ts_guardian_panic", signCookieState("wd-grd-panic", exportGuardianPanicLocks(), 24 * 3600_000), 86400),
+      ];
+      if (typeof body.challengeId === "string" && body.challengeId) {
+        const rec = exportGuardianChallenge(body.challengeId);
+        if (rec) setCookies.push(buildStateCookieHeader("ts_guardian_challenge", signCookieState("wd-grd-ch", rec, 15 * 60_000), 900));
+      }
+      sendJson(res, 200, result, origin, { "set-cookie": setCookies });
       return;
     }
 

@@ -239,6 +239,8 @@
     head.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#${ANSWER_ICON[tone]}" /></svg>`;
     head.append(answer || answers[persona][tone]);
     el.className = `big-verdict-banner ${tone} verdict-reveal`;
+    const benchOut = el.closest(".bench-out");
+    if (benchOut) benchOut.dataset.tone = tone;
     // Màn hình hẹp xếp dọc, câu trả lời nằm dưới ô nhập nên phải đưa người dùng tới đó.
     if (narrow.matches) requestAnimationFrame(() => isVisible(el) && el.scrollIntoView({ block: "center" }));
     el.replaceChildren(head, line("verdict-reason", clean(reason)), ...(score ? [line("verdict-score", score)] : []));

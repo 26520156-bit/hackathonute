@@ -1,15 +1,15 @@
 # @hackathon/merchant-pos-shield (:4008) — 2,500-Request Sustained Soak Benchmark
 
-- **Generated At:** 2026-12-12T07:55:11.303Z
+- **Generated At:** 2026-12-12T20:36:27.464Z
 - **Assertions Verified:** 257 / 257
 - **Total Sustained Requests:** 2,500 (Concurrency: 50)
 - **Success Rate (2xx):** 2500/2500 (100.00%) · **5xx Errors:** 0 (0.00%)
-- **Sustained Throughput:** **1,721 req/s**
-- **Avg Latency:** 28.79 ms
-- **P50 Latency:** 27.38 ms
-- **P95 Latency:** 37.93 ms
-- **P99 Latency:** 42.66 ms
-- **Process RSS Memory:** 168.7 MB
+- **Sustained Throughput:** **671 req/s**
+- **Avg Latency:** 73.81 ms
+- **P50 Latency:** 70.57 ms
+- **P95 Latency:** 94.11 ms
+- **P99 Latency:** 170.19 ms
+- **Process RSS Memory:** 168.4 MB
 - **Static UI & Widget Integrity:** 0 broken HTML IDs (59 verified), 0 JS syntax errors (pos-app.js + vietshield-widget.js)
 
 ## Verified Commercial & Security Guarantees

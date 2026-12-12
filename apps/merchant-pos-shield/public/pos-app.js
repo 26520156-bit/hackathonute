@@ -88,7 +88,12 @@
     }
   }
 
-  function pushSoundboxFeed(tone, title, detail) {
+  const shownFeedKeys = new Set();
+  function pushSoundboxFeed(tone, title, detail, dedupeKey) {
+    if (dedupeKey) {
+      if (shownFeedKeys.has(dedupeKey)) return;
+      shownFeedKeys.add(dedupeKey);
+    }
     const feed = $("soundboxFeed");
     const row = document.createElement("div");
     row.className = `feed-item ${tone}`;
@@ -157,6 +162,9 @@
       $("qrOrderStatus").textContent = json.orderStatus;
       $("activeOrderBadge").className = "chip online";
       setSoundboxBanner("safe", `Đã nhận đủ ${o.amountVnd.toLocaleString("vi-VN")} đ`, json.message, o.amountVnd);
+      const feedKey = json.auditHash || `${o.orderCode}:${json.orderStatus}`;
+      pushSoundboxFeed("safe", `Loa báo tiền — Đơn ${o.orderCode}`, json.speechText || json.message, feedKey);
+      speakVi(json.speechText || json.message, "paid");
       refreshOrders();
     }
   }
@@ -176,6 +184,8 @@
     $("qrOrderStatus").textContent = json.orderStatus;
     $("activeOrderBadge").className = "chip danger";
     setSoundboxBanner("warn", `Cẩn thận — Khách chuyển thiếu ${(o.amountVnd - shortAmount).toLocaleString("vi-VN")} đ`, json.message, shortAmount);
+    pushSoundboxFeed("warn", `Cảnh báo thiếu tiền — ${o.orderCode}`, json.speechText || json.message, json.auditHash || `${o.orderCode}:${json.orderStatus}`);
+    speakVi(json.speechText || json.message, "alert");
     refreshOrders();
   }
 
@@ -193,6 +203,8 @@
     $("qrOrderStatus").textContent = json.verdict;
     $("activeOrderBadge").className = "chip danger";
     setSoundboxBanner("danger", json.headline || "Dừng lại — Bill giả", json.advice || "Chưa nhận tiền IPN.", 0);
+    pushSoundboxFeed("danger", json.headline || `Bill giả — ${o.orderCode}`, json.advice || "Chưa nhận tiền IPN.", json.auditHash || `${o.orderCode}:${json.verdict}`);
+    speakVi(json.advice || "Cảnh báo! Phát hiện biên lai giả chưa vào tiền.", "alert");
     refreshOrders();
   }
 
@@ -376,18 +388,24 @@
     });
     es.addEventListener("soundbox_paid", (e) => {
       const ev = JSON.parse(e.data);
-      pushSoundboxFeed("safe", ev.title, ev.speechText);
-      speakVi(ev.speechText, "paid");
+      const key = ev.auditHash || `${ev.orderCode}:${ev.status}`;
+      const isNew = !shownFeedKeys.has(key);
+      pushSoundboxFeed("safe", ev.title, ev.speechText, key);
+      if (isNew) speakVi(ev.speechText, "paid");
     });
     es.addEventListener("soundbox_alert", (e) => {
       const ev = JSON.parse(e.data);
-      pushSoundboxFeed(ev.severity === "CRITICAL" ? "danger" : "warn", ev.title, ev.speechText);
-      speakVi(ev.speechText, "alert");
+      const key = ev.auditHash || `${ev.orderCode}:${ev.status}`;
+      const isNew = !shownFeedKeys.has(key);
+      pushSoundboxFeed(ev.severity === "CRITICAL" ? "danger" : "warn", ev.title, ev.speechText, key);
+      if (isNew) speakVi(ev.speechText, "alert");
     });
     es.addEventListener("standee_hijack", (e) => {
       const ev = JSON.parse(e.data);
-      pushSoundboxFeed("danger", ev.title, ev.speechText);
-      speakVi(ev.speechText, "alert");
+      const key = ev.auditHash || `${ev.orderCode || "standee"}:${ev.status}`;
+      const isNew = !shownFeedKeys.has(key);
+      pushSoundboxFeed("danger", ev.title, ev.speechText, key);
+      if (isNew) speakVi(ev.speechText, "alert");
     });
   }
 

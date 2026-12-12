@@ -2,6 +2,7 @@
   "use strict";
 
   let currentDossierId = null;
+  let currentDossier = null;
 
   const els = {
     kbStatusBadge: document.getElementById("kbStatusBadge"),
@@ -198,6 +199,7 @@
   // Tab 2 Dossier Generation & Ed25519 Verification
   function showDossier(dossier, verifyUrl, printUrl, phoneWarnings) {
     currentDossierId = dossier.dossierId;
+    currentDossier = dossier;
     const warnings = Array.isArray(phoneWarnings) ? phoneWarnings : [];
     setBoxState(els.dossierResultBox, warnings.length > 0 ? "warn" : "safe");
     els.dossierHeadline.textContent =
@@ -276,14 +278,18 @@
 
   els.btnVerifyCurrentDossier.addEventListener("click", async () => {
     if (!currentDossierId) return;
-    const res = await fetch("/api/v1/legal/dossiers/" + encodeURIComponent(currentDossierId) + "/verify");
-    const json = await res.json();
-    const v = json.verification;
+    const res = await fetch("/api/v1/legal/dossiers/" + encodeURIComponent(currentDossierId) + "/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dossier: currentDossier }),
+    });
+    const json = await res.json().catch(() => ({}));
+    const v = json.verification || { valid: false, tamperReason: "Không thể xác minh chữ ký Ed25519 lúc này." };
     setBoxState(els.dossierResultBox, v.valid ? "safe" : "danger");
     els.dossierHeadline.textContent = v.valid ? "Chữ ký Ed25519 toàn vẹn 100%" : "Cảnh báo sai lệch dữ liệu";
     els.dossierMetaText.textContent = v.valid
       ? "SHA-256 khớp · Ed25519 hợp lệ · Hash-Chain liên tục (" + v.verifiedAt + ")"
-      : v.tamperReason;
+      : v.tamperReason || "Chữ ký Ed25519 không hợp lệ.";
   });
 
   // Tab 3 Cross-Border Transfer Check

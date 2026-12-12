@@ -507,6 +507,13 @@ export class PosLedgerEngine {
     if (isNew) this.metrics.ordersCreated += 1;
   }
 
+  public importOrders(orders: PosOrderRecord[]): void {
+    for (const o of orders) {
+      if (!o || typeof o.orderCode !== "string" || typeof o.amountVnd !== "number") continue;
+      this.orders.set(o.orderCode, { ...o, vietQrPayload: o.vietQrPayload || "" });
+    }
+  }
+
   public getOrder(orderCode: string): PosOrderRecord | undefined {
     const order = this.orders.get(orderCode);
     if (order && order.status === "PENDING" && Date.now() > Date.parse(order.expiresAt)) {

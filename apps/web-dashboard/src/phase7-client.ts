@@ -732,7 +732,7 @@ export const DOJO_QUESTIONS: readonly DojoQuestion[] = [
     channel: "Telegram",
     prompt: "Nhân viên sàn đầu tư USDT báo tài khoản bạn đang lời 45,000 USDT nhưng bị đóng băng, cần nạp thêm 20% phí thuế để giải ngân.",
     correctAnswer: "SCAM",
-    explanation: "LỪA ĐẢO PIG-BUTCHERING! Không có sàn tài chính hợp pháp nào bắt nạp thêm tiền thuế riêng để rút tiền.",
+    explanation: "Lừa đảo Pig-Butchering! Không có sàn tài chính hợp pháp nào bắt nạp thêm tiền thuế riêng để rút tiền.",
   },
   {
     id: "DJ-04",

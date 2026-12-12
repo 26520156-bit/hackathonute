@@ -8,13 +8,17 @@ import {
   OWASP_SECURITY_HEADERS,
   buildCorsAndSecurityHeaders,
   buildSafeClientError,
+  buildStateCookieHeader,
   checkRateLimit,
   getRealClientIp,
   isScannerProbePath,
   logStructuredSecurityEvent,
+  parseCookieHeader,
   parseJsonObjectBody,
   readLimitedBody,
   sha256HexSync,
+  signCookieState,
+  verifyCookieState,
 } from "@hackathon/security-core";
 import { handleDiscordInteraction, handleSlackWebhook, verifySlackHmacSignature } from "./adapters/enterprise-chat-bot";
 import {
@@ -55,11 +59,16 @@ function sendJson(
   statusCode: number,
   payload: unknown,
   origin?: string | null,
+  extraCookies?: string[],
 ): void {
-  res.writeHead(statusCode, {
+  const headers: Record<string, string | string[]> = {
     "content-type": "application/json; charset=utf-8",
     ...buildCorsAndSecurityHeaders(origin),
-  });
+  };
+  if (extraCookies && extraCookies.length > 0) {
+    headers["set-cookie"] = extraCookies.length === 1 ? extraCookies[0] : extraCookies;
+  }
+  res.writeHead(statusCode, headers);
   res.end(JSON.stringify(payload));
 }
 
@@ -484,11 +493,18 @@ const server = createServer(async (req, res) => {
         familyName: typeof body.familyName === "string" ? body.familyName : "Vòng Tay Gia Đình An Toàn",
         ttlMs: typeof body.ttlMs === "number" ? body.ttlMs : undefined,
       });
-      sendJson(res, 200, { success: true, data: pair }, origin);
+      const snap = familyHub.exportPairingSnapshot(pair.code);
+      const cookiesOut = snap
+        ? [buildStateCookieHeader("bot_family_pair", signCookieState("bot-pair", snap, 15 * 60_000), 900)]
+        : undefined;
+      sendJson(res, 200, { success: true, data: pair }, origin, cookiesOut);
       return;
     }
 
     if (req.method === "POST" && url.pathname === "/api/bot/family/join") {
+      const cookies = parseCookieHeader(req.headers.cookie);
+      const savedSnap = verifyCookieState<Parameters<typeof familyHub.importPairingSnapshot>[0]>("bot-pair", cookies.bot_family_pair);
+      if (savedSnap) familyHub.importPairingSnapshot(savedSnap);
       const rawBody = await readLimitedBody(req, MAX_JSON_BYTES);
       const body = parseJsonObjectBody<Record<string, unknown>>(rawBody);
       const platform = (["TELEGRAM", "ZALO", "MESSENGER", "SLACK", "DISCORD"].includes(String(body.platform ?? "").toUpperCase())

@@ -1044,6 +1044,41 @@ interface GuardianChallengeRecord {
 }
 
 const guardianStore = new Map<string, GuardianChallengeRecord>();
+const panicLockStore = new Map<string, { accountMasked: string; lockedUntilMs: number; freezeCode: string }>();
+
+function normalizeGuardianAcctKey(raw?: string): string {
+  return maskAccountNumber((raw ?? "990000000101").trim() || "990000000101");
+}
+
+export function exportGuardianChallenge(id: string): GuardianChallengeRecord | null {
+  return id ? (guardianStore.get(id) ?? null) : null;
+}
+
+export function importGuardianChallenge(rec: GuardianChallengeRecord | null | undefined): void {
+  if (!rec || typeof rec.challengeId !== "string") return;
+  guardianStore.set(rec.challengeId, rec);
+}
+
+export function exportGuardianPanicLocks(): Record<string, { accountMasked: string; lockedUntilMs: number; freezeCode: string }> {
+  const now = Date.now();
+  const out: Record<string, { accountMasked: string; lockedUntilMs: number; freezeCode: string }> = {};
+  for (const [k, v] of panicLockStore.entries()) {
+    if (v.lockedUntilMs > now) out[k] = v;
+  }
+  return out;
+}
+
+export function importGuardianPanicLocks(
+  locks: Record<string, { accountMasked: string; lockedUntilMs: number; freezeCode: string }> | null | undefined,
+): void {
+  if (!locks || typeof locks !== "object") return;
+  const now = Date.now();
+  for (const [k, v] of Object.entries(locks)) {
+    if (v && typeof v.lockedUntilMs === "number" && v.lockedUntilMs > now) {
+      panicLockStore.set(k, v);
+    }
+  }
+}
 
 export async function createGuardianChallengeResilient(payload: {
   account?: string;
@@ -1051,6 +1086,25 @@ export async function createGuardianChallengeResilient(payload: {
   guardianPhone?: string;
 }): Promise<ApiEnvelope<Record<string, unknown>>> {
   const started = Date.now();
+  const acctKey = normalizeGuardianAcctKey(payload.account);
+  const activeLock = panicLockStore.get(acctKey);
+  if (activeLock && activeLock.lockedUntilMs > Date.now()) {
+    const lockedUntil = new Date(activeLock.lockedUntilMs).toISOString();
+    return wrapFallback(
+      {
+        ok: false,
+        blocked: true,
+        status: "PANIC_FROZEN_24H",
+        accountMasked: activeLock.accountMasked,
+        lockedUntil,
+        freezeCode: activeLock.freezeCode,
+        message: `🛑 Tài khoản ${activeLock.accountMasked} đang bị ĐÓNG BĂNG KHẨN CẤP 24H (mã ${activeLock.freezeCode}, đến ${lockedUntil}) — Không thể tạo lệnh chuyển tiền mới!`,
+      },
+      started,
+      "GUARDIAN_PANIC_LOCK_24H",
+      "BLOCK",
+    );
+  }
   return m3P4Breaker.execute<ApiEnvelope<Record<string, unknown>>>(
     async () => {
       const remote = await fetchUpstream<ApiEnvelope<Record<string, unknown>>>(
@@ -1237,15 +1291,18 @@ export async function guardianPanicLockResilient(payload: {
       if (payload.challengeId && guardianStore.has(payload.challengeId)) {
         guardianStore.get(payload.challengeId)!.status = "PANIC_FROZEN_24H";
       }
-      const lockedUntil = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      const lockedUntilMs = Date.now() + 24 * 60 * 60 * 1000;
+      const lockedUntil = new Date(lockedUntilMs).toISOString();
       const acct = maskAccountNumber(payload.account ?? "990000000101");
+      const freezeCode = `PANIC-${Date.now().toString(36).toUpperCase()}`;
+      panicLockStore.set(acct, { accountMasked: acct, lockedUntilMs, freezeCode });
       return wrapFallback(
         {
           status: "PANIC_FROZEN_24H",
           accountMasked: acct,
           lockedHours: 24,
           lockedUntil,
-          freezeCode: `PANIC-${Date.now().toString(36).toUpperCase()}`,
+          freezeCode,
           message: `🛑 PANIC LOCK 24H ĐÃ KÍCH HOẠT! Toàn bộ giao dịch chuyển tiền & rút ví từ tài khoản ${acct} đã bị ĐÓNG BĂNG KHẨN CẤP đến ${lockedUntil}.`,
         },
         started,

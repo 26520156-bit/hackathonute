@@ -105,6 +105,11 @@
     $("grdStatusBox").className = `audit-banner ${d.ok === false ? "fail" : "ok"}`;
     $("grdStatusBox").textContent = ui.clean(d.message);
     if (d.ok === false) {
+      if (guardianState.timerId) {
+        clearInterval(guardianState.timerId);
+        guardianState.timerId = null;
+      }
+      $("grdControls")?.classList.add("hidden");
       updateRing(0);
       return;
     }
@@ -165,7 +170,13 @@
 
   async function runCryptoScan(overrideText) {
     const textOrTx = (overrideText ?? $("cryptoInput").value).trim();
-    if (!textOrTx) return;
+    if (!textOrTx) {
+      $("cryptoResult").classList.remove("hidden");
+      ui.verdict("cryptoVerdictBanner", "warn", "Vui lòng nhập tin nhắn mời đầu tư hoặc lệnh giao dịch Web3 cần kiểm tra.");
+      ui.list("cryptoIndicators", [], "Chưa có dữ liệu đầu vào.");
+      $("cryptoAdvice").textContent = "Dán nội dung mời gọi hoặc mã lệnh approve(...) rồi bấm Kiểm tra.";
+      return;
+    }
     $("cryptoInput").value = textOrTx;
 
     const env = await postJson("/api/scam/analyze-crypto-scam", { textOrTx });

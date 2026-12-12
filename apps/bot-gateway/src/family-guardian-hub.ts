@@ -201,6 +201,24 @@ export class FamilyGuardianHub {
     };
   }
 
+  public exportPairingSnapshot(code: string): { pending: PendingPairCode; group: FamilyGroupRecord } | null {
+    const pending = this.pendingCodes.get(code.replace(/\D/g, ""));
+    if (!pending) return null;
+    const group = this.groups.get(pending.groupId);
+    if (!group) return null;
+    return { pending, group };
+  }
+
+  public importPairingSnapshot(snapshot: { pending?: PendingPairCode; group?: FamilyGroupRecord } | null | undefined): void {
+    if (!snapshot?.pending?.code || !snapshot?.group?.groupId) return;
+    if (snapshot.pending.expiresAtMs > Date.now()) {
+      this.pendingCodes.set(snapshot.pending.code, snapshot.pending);
+    }
+    if (!this.groups.has(snapshot.group.groupId)) {
+      this.groups.set(snapshot.group.groupId, snapshot.group);
+    }
+  }
+
   public joinWithCode(params: {
     code: string;
     elderChatId: string;

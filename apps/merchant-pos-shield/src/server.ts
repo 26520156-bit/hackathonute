@@ -7,12 +7,16 @@ import {
   OWASP_SECURITY_HEADERS,
   buildCorsAndSecurityHeaders,
   buildSafeClientError,
+  buildStateCookieHeader,
   checkRateLimit,
   getRealClientIp,
   isScannerProbePath,
   logStructuredSecurityEvent,
+  parseCookieHeader,
   parseJsonObjectBody,
   readLimitedBody,
+  signCookieState,
+  verifyCookieState,
 } from "@hackathon/security-core";
 import {
   createPosOrder,
@@ -29,7 +33,7 @@ import {
   renderVietShieldWidgetJs,
   renderWidgetDemoShopHtml,
 } from "./openapi-and-widget";
-import { posLedger, type PosStreamEvent } from "./pos-ledger";
+import { posLedger, type PosOrderRecord, type PosStreamEvent } from "./pos-ledger";
 import { VN_15_BANKS, decodeVietQrPayload, renderVietQrSvg } from "./vietqr-registry";
 
 const PORT = Number(process.env.MERCHANT_POS_PORT || 4008);
@@ -48,12 +52,37 @@ const MIME_TYPES: Record<string, string> = {
   ".ico": "image/x-icon",
 };
 
-function sendJson(res: ServerResponse, statusCode: number, payload: unknown, origin?: string | null): void {
-  res.writeHead(statusCode, {
+function sendJson(
+  res: ServerResponse,
+  statusCode: number,
+  payload: unknown,
+  origin?: string | null,
+  extraCookies?: string[],
+): void {
+  const headers: Record<string, string | string[]> = {
     "content-type": "application/json; charset=utf-8",
     ...buildCorsAndSecurityHeaders(origin),
-  });
+  };
+  if (extraCookies && extraCookies.length > 0) {
+    headers["set-cookie"] = extraCookies.length === 1 ? extraCookies[0] : extraCookies;
+  }
+  res.writeHead(statusCode, headers);
   res.end(JSON.stringify(payload));
+}
+
+function hydratePosOrdersFromCookies(cookieHeader: string | string[] | undefined): void {
+  const cookies = parseCookieHeader(cookieHeader);
+  const saved = verifyCookieState<PosOrderRecord[]>("pos-orders", cookies.pos_orders_state);
+  if (Array.isArray(saved)) posLedger.importOrders(saved);
+}
+
+function buildPosOrdersCookie(): string[] {
+  const compact = posLedger.listOrders(6).map((o) => ({
+    ...o,
+    vietQrPayload: "",
+    itemsSummary: o.itemsSummary.slice(0, 60),
+  }));
+  return [buildStateCookieHeader("pos_orders_state", signCookieState("pos-orders", compact, 24 * 60 * 60_000), 86400)];
 }
 
 function readHeader(headers: Record<string, string | string[] | undefined>, name: string): string | undefined {
@@ -256,6 +285,15 @@ const server = createServer(async (req, res) => {
     }
 
     // 6. Orders Create & List
+    if (
+      url.pathname === "/api/v1/pos/orders" ||
+      url.pathname === "/api/v1/pos/demo/simulate-ipn" ||
+      url.pathname === "/api/v1/pos/verify-receipt" ||
+      url.pathname === "/api/v1/pos/shift-report"
+    ) {
+      hydratePosOrdersFromCookies(req.headers.cookie);
+    }
+
     if (req.method === "GET" && url.pathname === "/api/v1/pos/orders") {
       sendJson(res, 200, { success: true, orders: posLedger.listOrders(40) }, origin);
       return;
@@ -270,7 +308,7 @@ const server = createServer(async (req, res) => {
         amountVnd: Number(body.amountVnd ?? 0),
         ttlMinutes: typeof body.ttlMinutes === "number" ? body.ttlMinutes : 15,
       });
-      sendJson(res, 201, { success: true, ...created }, origin);
+      sendJson(res, 201, { success: true, ...created }, origin, buildPosOrdersCookie());
       return;
     }
 
@@ -344,7 +382,13 @@ const server = createServer(async (req, res) => {
         return;
       }
       const ipnRes = processBankIpn({ provider, ...payloadObj });
-      sendJson(res, ipnRes.statusCode, { success: ipnRes.ok, hmacVerified: true, signaturePreview: signature.slice(0, 16), ...ipnRes }, origin);
+      sendJson(
+        res,
+        ipnRes.statusCode,
+        { success: ipnRes.ok, hmacVerified: true, signaturePreview: signature.slice(0, 16), ...ipnRes },
+        origin,
+        buildPosOrdersCookie(),
+      );
       return;
     }
 
@@ -362,7 +406,7 @@ const server = createServer(async (req, res) => {
         customerAsksCashRefund: Boolean(body.customerAsksCashRefund),
         noteText: typeof body.noteText === "string" ? body.noteText : undefined,
       });
-      sendJson(res, 200, result, origin);
+      sendJson(res, 200, result, origin, buildPosOrdersCookie());
       return;
     }
 

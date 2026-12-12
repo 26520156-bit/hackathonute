@@ -63,6 +63,7 @@
           (s) => s.title.toLowerCase().includes(q) || s.id.toLowerCase().includes(q) || s.context.toLowerCase().includes(q),
         )
       : state.scenarios;
+    $("scenarioTrackCount").textContent = String(filtered.length);
     const mount = $("scenarioListMount");
     mount.innerHTML = filtered
       .map(

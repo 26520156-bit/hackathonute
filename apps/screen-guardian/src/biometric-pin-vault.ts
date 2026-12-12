@@ -34,7 +34,7 @@ interface ScryptHashRecord {
   algorithm: "scrypt-N16384-r8-p1";
 }
 
-interface EnrolledFaceRecord {
+export interface EnrolledFaceRecord {
   userId: string;
   templateVector: number[];
   templateHash: string;
@@ -43,7 +43,7 @@ interface EnrolledFaceRecord {
   lastVerifiedAt: string | null;
 }
 
-interface EnrolledPinRecord {
+export interface EnrolledPinRecord {
   userId: string;
   pinHash: ScryptHashRecord;
   recoveryHashes: {
@@ -897,5 +897,25 @@ export class BiometricAndPinVault {
       updatedAt: rec?.updatedAt ?? null,
       plaintextSecretsStored: false,
     };
+  }
+
+  public exportPinRecord(userIdRaw?: string | null): EnrolledPinRecord | null {
+    const userId = normalizeUserId(userIdRaw);
+    return this.pins.get(userId) ?? null;
+  }
+
+  public importPinRecord(rec: EnrolledPinRecord | null | undefined): void {
+    if (!rec || typeof rec.userId !== "string" || !rec.pinHash?.digestHex || !rec.recoveryHashes) return;
+    this.pins.set(normalizeUserId(rec.userId), rec);
+  }
+
+  public exportFaceRecord(userIdRaw?: string | null): EnrolledFaceRecord | null {
+    const userId = normalizeUserId(userIdRaw);
+    return this.faces.get(userId) ?? null;
+  }
+
+  public importFaceRecord(rec: EnrolledFaceRecord | null | undefined): void {
+    if (!rec || typeof rec.userId !== "string" || !Array.isArray(rec.templateVector)) return;
+    this.faces.set(normalizeUserId(rec.userId), rec);
   }
 }

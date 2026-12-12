@@ -512,7 +512,6 @@ export class LegalDossierStore {
   /** Xác minh toàn vẹn SHA-256 + Chữ ký mật mã Ed25519 + Chuỗi liên kết Hash-Chain (bắt sửa đổi 1 byte!) */
   verifyDossier(dossierId: string): DossierVerifyResult {
     const rec = this.dossiers.get(dossierId);
-    const verifiedAt = new Date().toISOString();
     if (!rec) {
       return {
         dossierId,
@@ -522,9 +521,15 @@ export class LegalDossierStore {
         ed25519SignatureValid: false,
         chainLinkValid: false,
         tamperReason: "Không tìm thấy mã hồ sơ trong kho lưu trữ pháp lý.",
-        verifiedAt,
+        verifiedAt: new Date().toISOString(),
       };
     }
+    return this.verifyDossierRecord(rec);
+  }
+
+  verifyDossierRecord(rec: SignedDossierRecord): DossierVerifyResult {
+    const verifiedAt = new Date().toISOString();
+    const dossierId = rec.dossierId;
 
     const recomputedPayloadJson = JSON.stringify(rec.payload);
     const recomputedPayloadSha = sha256HexSync(recomputedPayloadJson);

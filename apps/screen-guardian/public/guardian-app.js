@@ -494,7 +494,7 @@
     $("btnConsentAllow").addEventListener("click", async () => {
       await handleConsentDecision("ALLOW");
       if (!state.consentToken || !state.allowedScopes.includes("SCREEN_CAPTURE")) return;
-      if (window.ScreenGuardianScreen.supportsDisplayMedia()) await startLiveCapture();
+      if (window.ScreenGuardianScreen.supportsDisplayMedia()) await startLiveCapture({ silentUnsupported: true });
       else useMobileMode();
     });
     $("btnConsentDeny").addEventListener("click", () => handleConsentDecision("DENY"));
@@ -502,9 +502,10 @@
     $("btnEmergencyRevokeTop").addEventListener("click", handleEmergencyRevoke);
 
     // Live screen capture buttons
-    $("btnStartScreenShare").addEventListener("click", startLiveCapture);
+    $("btnStartScreenShare").addEventListener("click", () => startLiveCapture({ silentUnsupported: false }));
 
-    async function startLiveCapture() {
+    async function startLiveCapture(opts = {}) {
+      const silentUnsupported = Boolean(opts.silentUnsupported);
       if (!state.consentToken || !state.allowedScopes.includes("SCREEN_CAPTURE")) {
         showStrip("consentFeedbackBox", "Cần bấm Cho phép (ALLOW) quyền SCREEN_CAPTURE trước khi quay màn hình.", "danger");
         return;
@@ -526,7 +527,21 @@
         });
       } catch (err) {
         const cancelled = err?.name === "NotAllowedError" || err?.name === "AbortError";
-        showStrip("consentFeedbackBox", cancelled ? "Bạn chưa chọn màn hình nào. Ô nhập trên trang này vẫn được canh." : err.message || "Không quay được màn hình.", "warn");
+        const unsupported =
+          err?.name === "NotSupportedError" ||
+          /not supported|permission|disallow|secure context/i.test(String(err?.message || ""));
+        if (unsupported) {
+          const msg =
+            "Môi trường trình duyệt hiện tại không cho phép quay màn hình trực tiếp (getDisplayMedia). Hệ thống vẫn đang canh ô nhập liệu; bạn có thể dùng khung hình mô phỏng hoặc tải ảnh chụp màn hình bên dưới.";
+          if ($("screenOverlayBanner")) {
+            $("screenOverlayBanner").textContent = "Trình duyệt chặn quay trực tiếp — Dùng khung mô phỏng hoặc ảnh chụp";
+          }
+          if (!silentUnsupported) {
+            showStrip("consentFeedbackBox", msg, "warn");
+          }
+          return;
+        }
+        showStrip("consentFeedbackBox", cancelled ? "Bạn chưa chọn màn hình nào. Ô nhập trên trang này vẫn được canh." : err?.message || "Không quay được màn hình.", "warn");
       }
     }
 
@@ -871,9 +886,16 @@
         });
       }
       if (last) {
+        const isLocked =
+          last.status === 423 ||
+          last.json?.locked === true ||
+          last.json?.code === "PIN_BRUTE_FORCE_LOCKED";
+        const code = last.json?.code || last.json?.error?.code || (isLocked ? "PIN_BRUTE_FORCE_LOCKED" : "ERROR");
         $("pinVerifyResult").className = "verdict-panel danger";
-        $("pinVerifyHeadline").textContent = `Đã khóa chống dò PIN (${last.status} · ${last.json?.code || "LOCKED"})`;
-        $("pinVerifyMessage").textContent = last.json?.messageVi || last.json?.error?.message || "";
+        $("pinVerifyHeadline").textContent = isLocked
+          ? `Đã khóa chống dò PIN (${last.status} · ${code})`
+          : `Từ chối (${last.status} · ${code})`;
+        $("pinVerifyMessage").textContent = last.json?.messageVi || last.json?.error?.message || "Vui lòng lưu Mã PIN ở phía trên trước khi thử khóa.";
       }
       refreshPinStatus();
     });

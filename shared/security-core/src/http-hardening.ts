@@ -1,5 +1,7 @@
+import { createHash, createHmac } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import { redactPiiForLlm } from "./pii-masking";
+import { timingSafeStringEqual } from "./service-auth";
 
 /**
  * Bộ tiện ích Hardening HTTP dùng chung toàn Monorepo (@hackathon/security-core):
@@ -316,4 +318,72 @@ export function buildSafeClientError(err: unknown): {
     code: "INTERNAL_ERROR",
     message: "An internal server error occurred. Please contact support with your requestId.",
   };
+}
+
+function getStateCookieSigningKey(scope: string): Buffer {
+  const seed = `${process.env.SESSION_SECRET || "hackathon-2026-hmac"}::${process.env.HUB_SECRET_TOKEN || "AID-HUB-2026-INTERNAL"}::${process.env.INTEL_HASH_PEPPER || "hackathon2026-demo-pepper-secret"}::${scope}`;
+  return createHash("sha256").update(seed).digest();
+}
+
+/**
+ * Parse HTTP Cookie header into a key/value map safely.
+ */
+export function parseCookieHeader(cookieHeader: string | string[] | undefined): Record<string, string> {
+  const raw = Array.isArray(cookieHeader) ? cookieHeader.join("; ") : cookieHeader ?? "";
+  const out: Record<string, string> = {};
+  if (!raw) return out;
+  for (const part of raw.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (!key) continue;
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+/**
+ * Sign compact JSON state into an HMAC-SHA256 base64url token for stateless serverless persistence.
+ */
+export function signCookieState(scope: string, data: unknown, ttlMs = 24 * 60 * 60_000): string {
+  const envelope = { exp: Date.now() + ttlMs, data };
+  const payload = Buffer.from(JSON.stringify(envelope), "utf8").toString("base64url");
+  const sig = createHmac("sha256", getStateCookieSigningKey(scope)).update(payload).digest("base64url");
+  return `${payload}.${sig}`;
+}
+
+/**
+ * Verify and decode an HMAC-SHA256 signed state cookie token.
+ */
+export function verifyCookieState<T>(scope: string, token: string | null | undefined): T | null {
+  if (!token || typeof token !== "string") return null;
+  const parts = token.trim().split(".");
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
+  if (!payload || !sig) return null;
+  const expected = createHmac("sha256", getStateCookieSigningKey(scope)).update(payload).digest("base64url");
+  if (!timingSafeStringEqual(sig, expected)) return null;
+  try {
+    const decoded = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as {
+      exp?: number;
+      data?: T;
+    };
+    if (typeof decoded.exp !== "number" || decoded.exp <= Date.now()) return null;
+    return decoded.data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Build a hardened HttpOnly SameSite=Lax Set-Cookie header value.
+ */
+export function buildStateCookieHeader(name: string, value: string, maxAgeSec = 86400): string {
+  const secure = process.env.VERCEL === "1" ? "; Secure" : "";
+  return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${secure}`;
 }

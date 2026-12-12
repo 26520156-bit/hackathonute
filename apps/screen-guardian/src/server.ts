@@ -8,14 +8,18 @@ import {
   OWASP_SECURITY_HEADERS,
   buildCorsAndSecurityHeaders,
   buildSafeClientError,
+  buildStateCookieHeader,
   checkRateLimit,
   getRealClientIp,
   isScannerProbePath,
   logStructuredSecurityEvent,
+  parseCookieHeader,
   parseJsonObjectBody,
   readLimitedBody,
+  signCookieState,
+  verifyCookieState,
 } from "@hackathon/security-core";
-import { BiometricAndPinVault, verifyAuthProofToken } from "./biometric-pin-vault";
+import { BiometricAndPinVault, type EnrolledFaceRecord, type EnrolledPinRecord, verifyAuthProofToken } from "./biometric-pin-vault";
 import { ConsentAndDeviceGuard, detectDeviceProfile } from "./consent-and-device-guard";
 import { ScreenVisionAnalyzer, getGuardianAiStatus, testGuardianAiKey } from "./screen-vision-analyzer";
 import { GuardianWalStore } from "./wal-store";
@@ -78,13 +82,38 @@ function sendJson(
   payload: unknown,
   origin?: string | null,
   traceparent?: string,
+  extraCookies?: string[],
 ): void {
-  res.writeHead(statusCode, {
+  const headers: Record<string, string | string[]> = {
     "content-type": "application/json; charset=utf-8",
     ...(traceparent ? { traceparent } : {}),
     ...buildGuardianCorsHeaders(origin),
-  });
+  };
+  if (extraCookies && extraCookies.length > 0) {
+    headers["set-cookie"] = extraCookies.length === 1 ? extraCookies[0] : extraCookies;
+  }
+  res.writeHead(statusCode, headers);
   res.end(JSON.stringify(payload));
+}
+
+function hydrateVaultFromCookies(cookieHeader: string | string[] | undefined): void {
+  const cookies = parseCookieHeader(cookieHeader);
+  const pinRec = verifyCookieState<EnrolledPinRecord>("sg-pin", cookies.sg_pin_vault);
+  if (pinRec) vault.importPinRecord(pinRec);
+  const faceRec = verifyCookieState<EnrolledFaceRecord>("sg-face", cookies.sg_face_vault);
+  if (faceRec) vault.importFaceRecord(faceRec);
+}
+
+function buildPinCookie(userId?: string | null): string[] {
+  const rec = vault.exportPinRecord(userId);
+  if (!rec) return [];
+  return [buildStateCookieHeader("sg_pin_vault", signCookieState("sg-pin", rec, 7 * 24 * 60 * 60_000), 7 * 24 * 3600)];
+}
+
+function buildFaceCookie(userId?: string | null): string[] {
+  const rec = vault.exportFaceRecord(userId);
+  if (!rec) return [];
+  return [buildStateCookieHeader("sg_face_vault", signCookieState("sg-face", rec, 7 * 24 * 60 * 60_000), 7 * 24 * 3600)];
 }
 
 // Static UI needs camera=(self) & display-capture=(self) for explicit user-approved getUserMedia / getDisplayMedia
@@ -526,31 +555,37 @@ const server = createServer(async (req, res) => {
     // -------------------------------------------------------------------------
     // MOBILE FACE BIOMETRIC ENROLLMENT & LIVENESS VERIFICATION
     // -------------------------------------------------------------------------
+    if (url.pathname.startsWith("/api/v1/guardian/face/") || url.pathname.startsWith("/api/v1/guardian/pin/")) {
+      hydrateVaultFromCookies(req.headers.cookie);
+    }
+
     if (req.method === "POST" && url.pathname === "/api/v1/guardian/face/enroll") {
       const raw = await readLimitedBody(req, MAX_JSON_BYTES);
       const body = parseJsonObjectBody<Record<string, unknown>>(raw);
+      const userId = typeof body.userId === "string" ? body.userId : undefined;
       const result = vault.enrollFace({
-        userId: typeof body.userId === "string" ? body.userId : undefined,
+        userId,
         frameVectors: body.frameVectors,
         blinkDetected: Boolean(body.blinkDetected),
         authProofToken: (typeof body.authProofToken === "string" ? body.authProofToken : null) ?? readHeader(req.headers, "x-auth-proof"),
       });
       metrics.faceEnrolls += 1;
-      sendJson(res, 200, result, origin, traceparent);
+      sendJson(res, 200, result, origin, traceparent, buildFaceCookie(userId));
       return;
     }
 
     if (req.method === "POST" && url.pathname === "/api/v1/guardian/face/verify") {
       const raw = await readLimitedBody(req, MAX_JSON_BYTES);
       const body = parseJsonObjectBody<Record<string, unknown>>(raw);
+      const userId = typeof body.userId === "string" ? body.userId : undefined;
       const out = vault.verifyFace({
-        userId: typeof body.userId === "string" ? body.userId : undefined,
+        userId,
         frameVectors: body.frameVectors,
         blinkDetected: Boolean(body.blinkDetected),
       });
       if (out.statusCode === 200) metrics.faceVerifiesPass += 1;
       else metrics.faceVerifiesFail += 1;
-      sendJson(res, out.statusCode, out.body, origin, traceparent);
+      sendJson(res, out.statusCode, out.body, origin, traceparent, buildFaceCookie(userId));
       return;
     }
 
@@ -566,8 +601,9 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/api/v1/guardian/pin/setup") {
       const raw = await readLimitedBody(req, MAX_JSON_BYTES);
       const body = parseJsonObjectBody<Record<string, unknown>>(raw);
+      const userId = typeof body.userId === "string" ? body.userId : undefined;
       const result = vault.setupPin({
-        userId: typeof body.userId === "string" ? body.userId : undefined,
+        userId,
         pin: String(body.pin ?? ""),
         fullName: String(body.fullName ?? ""),
         dateOfBirth: String(body.dateOfBirth ?? ""),
@@ -577,28 +613,30 @@ const server = createServer(async (req, res) => {
         securityAnswer: String(body.securityAnswer ?? ""),
       });
       metrics.pinSetups += 1;
-      sendJson(res, 200, result, origin, traceparent);
+      sendJson(res, 200, result, origin, traceparent, buildPinCookie(userId));
       return;
     }
 
     if (req.method === "POST" && url.pathname === "/api/v1/guardian/pin/verify") {
       const raw = await readLimitedBody(req, MAX_JSON_BYTES);
       const body = parseJsonObjectBody<Record<string, unknown>>(raw);
+      const userId = typeof body.userId === "string" ? body.userId : undefined;
       const out = vault.verifyPin({
-        userId: typeof body.userId === "string" ? body.userId : undefined,
+        userId,
         pin: String(body.pin ?? ""),
       });
       if (out.statusCode === 200) metrics.pinVerifiesPass += 1;
       else metrics.pinVerifiesFail += 1;
-      sendJson(res, out.statusCode, out.body, origin, traceparent);
+      sendJson(res, out.statusCode, out.body, origin, traceparent, buildPinCookie(userId));
       return;
     }
 
     if (req.method === "POST" && url.pathname === "/api/v1/guardian/pin/recover") {
       const raw = await readLimitedBody(req, MAX_JSON_BYTES);
       const body = parseJsonObjectBody<Record<string, unknown>>(raw);
+      const userId = typeof body.userId === "string" ? body.userId : undefined;
       const out = vault.recoverPin({
-        userId: typeof body.userId === "string" ? body.userId : undefined,
+        userId,
         fullName: String(body.fullName ?? ""),
         dateOfBirth: String(body.dateOfBirth ?? ""),
         phoneOrCccdLast4: String(body.phoneOrCccdLast4 ?? ""),
@@ -614,7 +652,7 @@ const server = createServer(async (req, res) => {
           timestamp: new Date().toISOString(),
         });
       }
-      sendJson(res, out.statusCode, out.body, origin, traceparent);
+      sendJson(res, out.statusCode, out.body, origin, traceparent, buildPinCookie(userId));
       return;
     }
 
