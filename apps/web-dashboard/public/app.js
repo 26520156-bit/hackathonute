@@ -524,6 +524,14 @@
   // ========================================================================
   function handleReceiptFile(file) {
     if (!file) return;
+    $("rcpResult").classList.add("hidden"); // kết luận cũ thuộc về ảnh trước
+    const problem = ui.imageProblem(file);
+    if (problem) {
+      state.receiptFile.imageBase64 = "";
+      $("rcpFileMeta").textContent = problem;
+      ui.toast(problem);
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       state.receiptFile = {

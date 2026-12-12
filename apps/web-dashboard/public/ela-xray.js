@@ -253,6 +253,8 @@
     const bxCount = Math.ceil(w / bs);
     const byCount = Math.ceil(h / bs);
     const blockSums = new Float32Array(bxCount * byCount);
+    const blockEdges = new Float32Array(bxCount * byCount);
+    const gray = (i) => (o[i] + o[i + 1] + o[i + 2]) / 3;
     const blockCounts = new Uint32Array(bxCount * byCount);
 
     for (let y = 0; y < h; y++) {
@@ -273,26 +275,27 @@
 
         const bIdx = by * bxCount + Math.floor(x / bs);
         blockSums[bIdx] += diff;
+        if (x < w - 1) blockEdges[bIdx] += Math.abs(gray(idx) - gray(idx + 4));
+        if (y < h - 1) blockEdges[bIdx] += Math.abs(gray(idx) - gray(idx + w * 4));
         blockCounts[bIdx] += 1;
       }
     }
 
     heatCtx.putImageData(heatImg, 0, 0);
 
-    // Calculate robust median & hotspot count
-    const means = [];
+    // Chữ sắc nét luôn có sai phân cao, nên chia sai phân cho độ nét của ô rồi mới so với các ô khác.
+    // Đo trên 36 ảnh chụp màn hình chưa sửa: nhiều nhất 4,5% ô lệch. Hai mẫu bị dán đè: 10,8% và 23,6%.
+    // 7% ứng với điểm 45, là ngưỡng ELA_WARN ở src/live-adapters.ts.
+    const errorPerEdge = [];
     for (let i = 0; i < blockSums.length; i++) {
-      means.push(blockCounts[i] > 0 ? blockSums[i] / blockCounts[i] : 0);
+      if (blockEdges[i] / blockCounts[i] > 3) errorPerEdge.push(blockSums[i] / blockEdges[i]);
     }
-    const sorted = [...means].sort((a, b) => a - b);
-    const med = sorted[Math.floor(sorted.length / 2)] || 0;
-    let hotspots = 0;
-    for (const m of means) {
-      if (m > Math.max(med * 2.6, med + 1.8)) hotspots += 1;
-    }
+    errorPerEdge.sort((a, b) => a - b);
+    const med = errorPerEdge[Math.floor(errorPerEdge.length / 2)] || 0;
+    const hotspots = errorPerEdge.filter((e) => e > med * 3).length;
 
-    const ratio = hotspots / Math.max(1, means.length);
-    const computedElaScore = Math.min(99, Math.round(hotspots === 0 ? 10 : 28 + ratio * 380));
+    const ratio = hotspots / Math.max(1, errorPerEdge.length);
+    const computedElaScore = Math.min(99, Math.round(15 + ratio * 430));
 
     // Reveal stage & set default slider split 50%
     $("xrayStageShell").classList.remove("hidden");
@@ -350,7 +353,9 @@
         ? "Có vùng trên ảnh bị ghép hoặc sửa số. Đây không phải biên lai thật."
         : tone === "warn"
           ? "Ảnh đã bị xóa thông tin gốc hoặc nén lại nhiều lần, chưa thể tin."
-          : "Mức nén đồng đều và khớp khuôn biên lai ngân hàng.",
+          : d.matchedBankTemplate
+            ? "Mức nén đồng đều và khớp khuôn biên lai ngân hàng."
+            : "Mức nén đồng đều, không thấy vùng bị ghép. Vẫn nên mở app ngân hàng xem tiền đã vào chưa.",
       `Điểm nghi ngờ ${d.suspicionScore}/100`,
     );
 
@@ -385,36 +390,25 @@
       });
     });
 
+    const xrayFile = (file) => {
+      if (!file || ui.imageProblem(file)) return; // app.js báo lý do cho người dùng
+      const reader = new FileReader();
+      reader.onload = () => {
+        runCanvasElaXray(String(reader.result || ""), { fileName: file.name, scenarioHint: "CUSTOM" }).catch(() =>
+          ui.toast("Không mở được ảnh này. Tệp có thể đã hỏng, hãy chọn ảnh khác."),
+        );
+      };
+      reader.readAsDataURL(file);
+    };
+
     const rcpFile = $("rcpFile");
     if (rcpFile) {
-      rcpFile.addEventListener("change", (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          runCanvasElaXray(String(reader.result || ""), {
-            fileName: file.name,
-            scenarioHint: "CUSTOM",
-          });
-        };
-        reader.readAsDataURL(file);
-      });
+      rcpFile.addEventListener("change", (e) => xrayFile(e.target.files?.[0]));
     }
 
     const dropZone = $("dropZone");
     if (dropZone) {
-      dropZone.addEventListener("drop", (e) => {
-        const file = e.dataTransfer?.files?.[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          runCanvasElaXray(String(reader.result || ""), {
-            fileName: file.name,
-            scenarioHint: "CUSTOM",
-          });
-        };
-        reader.readAsDataURL(file);
-      });
+      dropZone.addEventListener("drop", (e) => xrayFile(e.dataTransfer?.files?.[0]));
     }
 
     // Expose hook for other scripts

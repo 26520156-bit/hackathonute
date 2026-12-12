@@ -170,7 +170,9 @@
     }
 
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    const focusedId = svg.contains(document.activeElement) ? document.activeElement.dataset.nodeId : null;
     svg.innerHTML = edgesSvg + nodesSvg;
+    if (focusedId) svg.querySelector(`[data-node-id="${CSS.escape(focusedId)}"]`)?.focus(); // vẽ lại làm mất nút đang focus
 
     svg.querySelectorAll(".graph-node-group").forEach((g) => {
       const select = () => {
@@ -180,7 +182,9 @@
       };
       g.addEventListener("click", select);
       g.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") select();
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        select();
       });
     });
 

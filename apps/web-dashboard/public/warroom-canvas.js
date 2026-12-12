@@ -331,13 +331,19 @@
     });
   }
 
+  let focusBeforeWarRoom = null;
+
   function setWarRoomOpen(open) {
+    if (Boolean(open) === Boolean(wrState.open)) return;
     wrState.open = Boolean(open);
     document.documentElement.style.overflow = wrState.open ? "hidden" : "";
     const modal = $("warroomOverlay");
     if (!modal) return;
     modal.classList.toggle("hidden", !wrState.open);
     document.body.style.overflow = wrState.open ? "hidden" : "";
+    if (wrState.open) focusBeforeWarRoom = document.activeElement;
+    for (const el of document.body.children) if (el !== modal) el.inert = wrState.open; // phím Tab không lọt ra nền phía sau
+    (wrState.open ? $("btnCloseWarRoom") : focusBeforeWarRoom)?.focus();
     if (wrState.open) {
       renderDonutSvg();
       drawRollingLatencyCanvas();

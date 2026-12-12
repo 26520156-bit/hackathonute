@@ -95,7 +95,7 @@
         menu.open = false;
         menu.querySelector("summary").focus();
       }
-      document.body.dataset.nav = "closed";
+      if (document.body.dataset.nav === "open") setNav(false);
     }
     // Mũi tên trái, phải đi giữa các công cụ trong trang.
     if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && e.target.matches?.(".tool-tab")) {
@@ -108,6 +108,8 @@
   const setNav = (open) => {
     document.body.dataset.nav = open ? "open" : "closed";
     $("btnOpenNav").setAttribute("aria-expanded", String(open));
+    const nav = document.querySelector(`.nav[data-persona="${document.body.dataset.persona}"]`);
+    requestAnimationFrame(() => (open ? nav.querySelector("[aria-current]") : $("btnOpenNav")).focus());
   };
   $("btnOpenNav").addEventListener("click", () => setNav(document.body.dataset.nav !== "open"));
   $("navScrim").addEventListener("click", () => setNav(false));
@@ -260,6 +262,14 @@
     toast(message);
   }
 
+  /** Máy chủ nhận tối đa 6 MB sau khi mã hóa base64, tức khoảng 4 MB ảnh gốc. */
+  const imageProblem = (file) =>
+    !file.type.startsWith("image/")
+      ? "Tệp này không phải ảnh. Hãy chọn PNG, JPG hoặc WEBP."
+      : file.size > 4_000_000
+        ? "Ảnh nặng hơn 4 MB. Hãy dùng ảnh chụp màn hình."
+        : "";
+
   async function request(url, { method = "POST", body } = {}) {
     const button = trigger;
     const section = button?.closest(".tool") ?? null;
@@ -271,7 +281,10 @@
       });
       const envelope = await res.json();
       showRaw(section, `${method} ${url}`, envelope);
-      if (envelope.success === false && button) failed(section, envelope.error?.message ?? "Máy chủ từ chối yêu cầu này.");
+      if (envelope.success === false && button) {
+        const message = res.status === 415 ? "Tệp này không phải ảnh, hoặc đã hỏng. Hãy chọn ảnh khác." : envelope.error?.message;
+        failed(section, message ?? "Máy chủ từ chối yêu cầu này.");
+      }
       return envelope;
     } catch {
       if (button) failed(section, "Không gọi được máy chủ. Kiểm tra dashboard ở cổng 3000 còn chạy rồi thử lại.");
@@ -287,7 +300,7 @@
 
   window.ui = {
     stream,
-    openTool, onFirstOpen, openPage, openPersona, color, verdict, list, clean, eventName, toast, request,
+    openTool, onFirstOpen, openPage, openPersona, color, verdict, list, clean, eventName, toast, request, imageProblem,
     postJson: (url, body) => request(url, { body }),
     onTheme: (fn) => themeListeners.push(fn),
     isVisible,

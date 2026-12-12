@@ -42,6 +42,8 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
+  // Tệp từ máy chủ khác (video, phông của /landing) để trình duyệt tự tải; tải qua đây sẽ vướng connect-src của CSP.
+  if (url.origin !== self.location.origin) return;
   // Never cache API calls, webhooks, or SSE streams
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/v1/") || event.request.method !== "GET") {
     return;
