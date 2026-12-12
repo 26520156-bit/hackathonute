@@ -2,6 +2,7 @@ import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { validateTileProxyParams } from "./geo-intel-engine";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const TEST_PORT = 4405;
@@ -104,32 +105,39 @@ async function run(): Promise<void> {
   // 1. STATIC INTEGRITY: HTML-ID <-> JS SCANNER & node --check
   // -------------------------------------------------------------------------
   const html = readFileSync(join(ROOT, "public", "index.html"), "utf8");
-  const jsPath = join(ROOT, "public", "sandbox-app.js");
-  const jsSource = readFileSync(jsPath, "utf8");
-
-  let syntaxOk = false;
-  try {
-    execFileSync(process.execPath, ["--check", jsPath], { stdio: "pipe" });
-    syntaxOk = true;
-  } catch {
-    syntaxOk = false;
-  }
-  check(syntaxOk, "public/sandbox-app.js passes node --check with 0 syntax errors");
+  const jsFiles = ["sandbox-app.js", "worldcover-map.js"];
 
   const htmlIds = new Set<string>();
   for (const m of html.matchAll(/\bid=["']([^"']+)["']/g)) {
     htmlIds.add(m[1]);
   }
-  check(htmlIds.size >= 45, "index.html exposes rich interactive UI element IDs", `count=${htmlIds.size}`);
+  check(htmlIds.size >= 70, "index.html exposes rich interactive UI element IDs (incl. ESA Map Tab 4)", `count=${htmlIds.size}`);
+  check(
+    html.includes("© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium"),
+    "index.html displays mandatory ESA WorldCover CC-BY 4.0 attribution",
+  );
 
   const jsIds = new Set<string>();
-  for (const m of jsSource.matchAll(/(?:\$|getElementById)\(\s*["']([^"']+)["']\s*\)/g)) {
-    jsIds.add(m[1]);
+  for (const fileName of jsFiles) {
+    const filePath = join(ROOT, "public", fileName);
+    let syntaxOk = false;
+    try {
+      execFileSync(process.execPath, ["--check", filePath], { stdio: "pipe" });
+      syntaxOk = true;
+    } catch {
+      syntaxOk = false;
+    }
+    check(syntaxOk, `public/${fileName} passes node --check with 0 syntax errors`);
+
+    const src = readFileSync(filePath, "utf8");
+    for (const m of src.matchAll(/(?:\$|getElementById)\(\s*["']([^"']+)["']\s*\)/g)) {
+      jsIds.add(m[1]);
+    }
   }
-  check(jsIds.size >= 40, "sandbox-app.js references expected UI IDs", `count=${jsIds.size}`);
+  check(jsIds.size >= 65, "sandbox-app.js + worldcover-map.js reference expected UI IDs", `count=${jsIds.size}`);
 
   const missingIds = Array.from(jsIds).filter((id) => !htmlIds.has(id));
-  check(missingIds.length === 0, "HTML-ID <-> JS Integrity: 0 broken or dead button/panel IDs", missingIds.join(", "));
+  check(missingIds.length === 0, "HTML-ID <-> JS Integrity (all JS files): 0 broken or dead button/panel IDs", missingIds.join(", "));
 
   // Verify DESIGN.md calm aesthetic tokens present in styles.css
   const css = readFileSync(join(ROOT, "public", "styles.css"), "utf8");
@@ -157,10 +165,19 @@ async function run(): Promise<void> {
     check(Boolean(health.headers.get("content-security-policy")), "OWASP header content-security-policy present");
     check(Boolean(health.headers.get("referrer-policy")), "OWASP header referrer-policy present");
 
-    for (const staticPath of ["/", "/styles.css", "/sandbox-app.js"]) {
+    for (const staticPath of ["/", "/styles.css", "/sandbox-app.js", "/worldcover-map.js"]) {
       const r = await reqJson(staticPath);
       check(r.status === 200 && r.text.length > 500, `GET ${staticPath} returns 200 with full asset`);
     }
+
+    const rootPage = await reqJson("/");
+    const csp = String(rootPage.headers.get("content-security-policy") ?? "");
+    check(csp.includes("https://services.terrascope.be"), "Static CSP allows https://services.terrascope.be for ESA WorldCover tiles");
+    check(csp.includes("https://esa-worldcover.s3.eu-central-1.amazonaws.com"), "Static CSP allows ESA WorldCover S3 bucket");
+    check(csp.includes("frame-ancestors 'none'"), "Static CSP retains frame-ancestors 'none'");
+    check(rootPage.headers.get("x-frame-options") === "DENY", "Static page retains X-Frame-Options: DENY");
+    check(rootPage.headers.get("x-content-type-options") === "nosniff", "Static page retains X-Content-Type-Options: nosniff");
+    check(Boolean(rootPage.headers.get("strict-transport-security")), "Static page retains HSTS");
 
     for (const probe of ["/.env", "/wp-admin", "/.git/config", "/phpmyadmin"]) {
       const r = await reqJson(probe);
@@ -613,6 +630,179 @@ async function run(): Promise<void> {
       check(r.status === 200 && (r.json.verdict === "BLOCK" || r.json.verdict === "SANITIZE"), `Extra Copilot Guard vector handled (${extraPrompt.slice(0, 26)})`);
       check(/^[a-f0-9]{64}$/.test(String(r.json.auditHash)), `Extra Copilot Guard vector SHA-256 valid`);
     }
+
+    // -----------------------------------------------------------------------
+    // 6b. ESA WORLDCOVER 10M GEO-INTELLIGENCE & SSRF-PROOF TILE PROXY (60+ ASSERTIONS)
+    // -----------------------------------------------------------------------
+    const layersRes = await reqJson("/api/v1/sandbox/geo/layers");
+    const layersArr = Array.isArray(layersRes.json.layers) ? (layersRes.json.layers as Record<string, unknown>[]) : [];
+    const legendArr = Array.isArray(layersRes.json.landCoverLegend)
+      ? (layersRes.json.landCoverLegend as Record<string, unknown>[])
+      : [];
+    const openMeta = (layersRes.json.openDataMetadata ?? {}) as Record<string, unknown>;
+    check(layersRes.status === 200 && layersRes.json.success === true, "GET /api/v1/sandbox/geo/layers returns 200");
+    check(layersArr.length === 7, "ESA Geo catalog exposes all 7 satellite & vector layers", `got=${layersArr.length}`);
+    for (const lid of [
+      "worldcover_2021",
+      "worldcover_2020",
+      "sentinel2_rgb",
+      "sentinel2_false",
+      "sentinel2_ndvi",
+      "sentinel1_radar",
+      "calm_vector",
+    ]) {
+      check(layersArr.some((l) => l.id === lid), `ESA layer '${lid}' registered`);
+    }
+    check(legendArr.length === 11, "ESA WorldCover 10m legend exposes all 11 official land-cover classes", `got=${legendArr.length}`);
+    for (const code of [10, 20, 30, 40, 50, 60, 70, 80, 90, 95, 100]) {
+      check(legendArr.some((c) => Number(c.code) === code), `ESA land cover class code ${code} present`);
+    }
+    check(
+      layersRes.json.attribution ===
+        "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium",
+      "GET /geo/layers returns exact ESA CC-BY 4.0 attribution",
+    );
+    check(openMeta.awsS3Bucket === "esa-worldcover.s3.eu-central-1.amazonaws.com", "ESA Open Data metadata references official AWS S3 bucket");
+
+    // Impossible Travel: TP.HCM -> Hà Nội in 6 minutes (~1146km ±15km, IMPOSSIBLE_TRAVEL_CRITICAL, 24 arc points, N09E105 & N21E105)
+    const trCritical = await reqJson("/api/v1/sandbox/geo/analyze-travel", {
+      body: {
+        lat1: 10.7769,
+        lon1: 106.7009,
+        label1: "TP.HCM",
+        lat2: 21.0285,
+        lon2: 105.8542,
+        label2: "Hà Nội",
+        elapsedMinutes: 6,
+      },
+    });
+    const distHcmHn = Number(trCritical.json.distanceKm ?? 0);
+    const arcCrit = Array.isArray(trCritical.json.arcPoints) ? trCritical.json.arcPoints : [];
+    const ptA = (trCritical.json.pointA ?? {}) as Record<string, unknown>;
+    const ptB = (trCritical.json.pointB ?? {}) as Record<string, unknown>;
+    check(trCritical.status === 200 && trCritical.json.success === true, "POST /geo/analyze-travel TP.HCM->HN returns 200");
+    check(Math.abs(distHcmHn - 1146) <= 15, "Haversine distance TP.HCM<->HN accurate (~1,146km ±15km)", `got=${distHcmHn}km`);
+    check(trCritical.json.verdict === "IMPOSSIBLE_TRAVEL_CRITICAL", "6-min TP.HCM->HN verdict=IMPOSSIBLE_TRAVEL_CRITICAL");
+    check(Number(trCritical.json.requiredSpeedKmh) > 9000, "Required velocity > 9,000 km/h", `got=${String(trCritical.json.requiredSpeedKmh)}`);
+    check(arcCrit.length === 24, "Great-Circle Arc returns exact 24 points", `got=${arcCrit.length}`);
+    check(ptA.esaTileCode === "N09E105", "TP.HCM maps to ESA 3x3 tile N09E105", `got=${String(ptA.esaTileCode)}`);
+    check(ptB.esaTileCode === "N21E105", "Hà Nội maps to ESA 3x3 tile N21E105", `got=${String(ptB.esaTileCode)}`);
+    check(/^[a-f0-9]{64}$/.test(String(trCritical.json.auditHash)), "Impossible Travel emits 64-hex SHA-256 auditHash");
+
+    // Normal Travel: Quận 1 -> Thủ Đức in 35 minutes -> NORMAL_TRAVEL
+    const trNormal = await reqJson("/api/v1/sandbox/geo/analyze-travel", {
+      body: {
+        lat1: 10.7769,
+        lon1: 106.7009,
+        label1: "Quận 1",
+        timestamp1: "2026-12-12T08:00:00Z",
+        lat2: 10.8494,
+        lon2: 106.7537,
+        label2: "TP. Thủ Đức",
+        timestamp2: "2026-12-12T08:35:00Z",
+      },
+    });
+    check(trNormal.status === 200 && trNormal.json.verdict === "NORMAL_TRAVEL", "35-min Quận 1->Thủ Đức verdict=NORMAL_TRAVEL");
+    check(Number(trNormal.json.requiredSpeedKmh) <= 120, "Normal travel velocity <= 120 km/h");
+    check(Array.isArray(trNormal.json.arcPoints) && trNormal.json.arcPoints.length === 24, "Normal travel returns 24 arc points");
+
+    // Suspicious Velocity: ~95km in 20 minutes (~285 km/h -> SUSPICIOUS_VELOCITY)
+    const trSusp = await reqJson("/api/v1/sandbox/geo/analyze-travel", {
+      body: { lat1: 10.7769, lon1: 106.7009, lat2: 10.346, lon2: 107.0843, elapsedMinutes: 15 },
+    });
+    check(trSusp.status === 200 && trSusp.json.verdict === "SUSPICIOUS_VELOCITY", "High road velocity triggers SUSPICIOUS_VELOCITY", `got=${String(trSusp.json.verdict)}`);
+
+    // Invalid travel payloads -> 400
+    const trBadCoord = await reqJson("/api/v1/sandbox/geo/analyze-travel", {
+      body: { lat1: 120, lon1: 106.7, lat2: 21.0, lon2: 105.8, elapsedMinutes: 10 },
+    });
+    const trNullJson = await reqJson("/api/v1/sandbox/geo/analyze-travel", { method: "POST", rawBody: "null" });
+    check(trBadCoord.status === 400 && trNullJson.status === 400, "Invalid coords & JSON null on /geo/analyze-travel return 400");
+
+    // POS Geo-Fence Verification
+    const gfInside = await reqJson("/api/v1/sandbox/geo/verify-pos-geofence", {
+      body: {
+        merchantName: "VietShield Coffee Q1",
+        merchantLat: 10.7769,
+        merchantLon: 106.7009,
+        customerLat: 10.7771,
+        customerLon: 106.701,
+        radiusMeters: 150,
+      },
+    });
+    check(gfInside.status === 200 && gfInside.json.verdict === "INSIDE_SHOP_ZONE", "In-store QR scan -> INSIDE_SHOP_ZONE");
+    check(Number(gfInside.json.distanceMeters) <= 150, "In-store scan distance <= 150m");
+
+    const gfNearby = await reqJson("/api/v1/sandbox/geo/verify-pos-geofence", {
+      body: {
+        merchantLat: 10.7769,
+        merchantLon: 106.7009,
+        customerLat: 10.785,
+        customerLon: 106.704,
+        radiusMeters: 150,
+      },
+    });
+    check(gfNearby.status === 200 && gfNearby.json.verdict === "NEARBY_DELIVERY", "Nearby scan (~1km) -> NEARBY_DELIVERY");
+
+    const gfRemote = await reqJson("/api/v1/sandbox/geo/verify-pos-geofence", {
+      body: {
+        merchantLat: 10.7769,
+        merchantLon: 106.7009,
+        customerLat: 21.0285,
+        customerLon: 105.8542,
+        radiusMeters: 150,
+      },
+    });
+    check(gfRemote.status === 200 && gfRemote.json.verdict === "REMOTE_SPOOF_ALERT", "Cross-city scan -> REMOTE_SPOOF_ALERT");
+    check(Number(gfRemote.json.riskScore) >= 90, "Remote spoof riskScore >= 90");
+
+    // Global Geo-Intel Feed (4 Modes)
+    const feedRes = await reqJson("/api/v1/sandbox/geo/global-intel-feed");
+    const modesObj = (feedRes.json.modes ?? {}) as Record<string, { items?: unknown[] }>;
+    check(feedRes.status === 200 && feedRes.json.success === true, "GET /api/v1/sandbox/geo/global-intel-feed returns 200");
+    check(Array.isArray(modesObj.impossible_travel?.items) && modesObj.impossible_travel.items.length === 5, "Mode 1 (impossible_travel) provides 5 presets");
+    check(Array.isArray(modesObj.bts_phishing?.items) && modesObj.bts_phishing.items.length === 4, "Mode 2 (bts_phishing) provides 4 hotspots");
+    check(Array.isArray(modesObj.pos_geofence?.items) && modesObj.pos_geofence.items.length === 4, "Mode 3 (pos_geofence) provides 4 VN POS shops");
+    check(Array.isArray(modesObj.nd13_sovereignty?.items) && modesObj.nd13_sovereignty.items.length === 4, "Mode 4 (nd13_sovereignty) provides 4 AI sovereignty routes");
+
+    // SSRF-Proof Tile Proxy Security Validation
+    const badTileQueries = [
+      "/api/v1/sandbox/geo/tile?layer=unknown_layer&z=5&x=10&y=10",
+      "/api/v1/sandbox/geo/tile?layer=http://169.254.169.254/latest/meta-data&z=5&x=10&y=10",
+      "/api/v1/sandbox/geo/tile?layer=calm_vector&z=5&x=10&y=10",
+      "/api/v1/sandbox/geo/tile?layer=worldcover_2021&z=-1&x=0&y=0",
+      "/api/v1/sandbox/geo/tile?layer=worldcover_2021&z=15&x=0&y=0",
+      "/api/v1/sandbox/geo/tile?layer=worldcover_2021&z=6&x=-1&y=10",
+      "/api/v1/sandbox/geo/tile?layer=worldcover_2021&z=6&x=64&y=10",
+      "/api/v1/sandbox/geo/tile?layer=worldcover_2021&z=6&x=10&y=64",
+      "/api/v1/sandbox/geo/tile?layer=worldcover_2021&z=abc&x=10&y=10",
+    ];
+    for (const q of badTileQueries) {
+      const r = await reqJson(q);
+      check(r.status === 400, `Tile proxy blocks invalid/SSRF query (${q.split("?")[1]}) -> 400`, `got=${r.status}`);
+    }
+
+    // Verify all 6 satellite tile proxy URLs strictly target hardcoded https://services.terrascope.be/wms/v2
+    for (const satLayer of [
+      "worldcover_2021",
+      "worldcover_2020",
+      "sentinel2_rgb",
+      "sentinel2_false",
+      "sentinel2_ndvi",
+      "sentinel1_radar",
+    ]) {
+      const v = validateTileProxyParams({ layer: satLayer, z: "6", x: "50", y: "29" });
+      check(
+        v.upstreamUrl.startsWith("https://services.terrascope.be/wms/v2?") && v.upstreamUrl.includes("SRS=EPSG:3857"),
+        `Tile proxy whitelist enforces Terrascope host for ${satLayer}`,
+      );
+    }
+
+    // SOC Escalation endpoint from Geo Map
+    const socEsc = await reqJson("/api/v1/sandbox/geo/escalate-soc", {
+      body: { title: "TP.HCM -> HN 6min Impossible Travel", summary: "Speed > 11,000 km/h", esaTileCode: "N09E105" },
+    });
+    check(socEsc.status === 200 && socEsc.json.success === true && /^[a-f0-9]{64}$/.test(String(socEsc.json.auditHash)), "POST /geo/escalate-soc returns 200 + SHA-256");
 
     const story1 = await reqJson("/api/sandbox/ecosystem/run-storyboard", { method: "POST", body: {} });
     const stages = Array.isArray(story1.json.stages) ? (story1.json.stages as Record<string, unknown>[]) : [];

@@ -460,6 +460,10 @@
     $("panelBank").classList.toggle("active", tab === "bank");
     $("panelCopilot").classList.toggle("active", tab === "copilot");
     $("panelEcosystem").classList.toggle("active", tab === "ecosystem");
+    $("panelGeoMap").classList.toggle("active", tab === "geomap");
+    if (tab === "geomap" && typeof window.__activateEsaWorldCoverMap === "function") {
+      window.__activateEsaWorldCoverMap();
+    }
   }
 
   function switchSubTab(sub) {
@@ -496,6 +500,9 @@
       const dark = document.body.dataset.theme === "dark";
       document.body.dataset.theme = dark ? "light" : "dark";
       $("btnToggleTheme").textContent = dark ? "Chế độ tối dịu" : "Chế độ sáng ấm";
+      if (typeof window.__activateEsaWorldCoverMap === "function") {
+        window.__activateEsaWorldCoverMap();
+      }
     });
 
     // Bank keystroke capture

@@ -30,6 +30,14 @@ import {
   scanSixPortHealth,
   verifyEcommerceOrder,
 } from "./ecosystem-client";
+import {
+  analyzeImpossibleTravel,
+  escalateGeoAlertToSoc,
+  fetchTerrascopeTileProxy,
+  getGeoLayersCatalog,
+  getGlobalIntelFeed,
+  verifyPosGeofence,
+} from "./geo-intel-engine";
 
 const PORT = Number(process.env.ENTERPRISE_SANDBOX_PORT || 4005);
 const PUBLIC_DIR = join(fileURLToPath(new URL("..", import.meta.url)), "public");
@@ -62,6 +70,12 @@ function sendJson(
   res.end(JSON.stringify(payload));
 }
 
+const SANDBOX_STATIC_HEADERS: Record<string, string> = {
+  ...OWASP_SECURITY_HEADERS,
+  "content-security-policy":
+    "default-src 'self'; img-src 'self' data: blob: https://services.terrascope.be https://esa-worldcover.s3.eu-central-1.amazonaws.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; script-src 'self'; connect-src 'self' https://services.terrascope.be; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+};
+
 async function serveStatic(res: ServerResponse, pathname: string): Promise<boolean> {
   const rel = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
   const safe = normalize(rel).replace(/^(\.\.(\/|\\|$))+/, "");
@@ -73,7 +87,7 @@ async function serveStatic(res: ServerResponse, pathname: string): Promise<boole
     const ext = extname(full).toLowerCase();
     res.writeHead(200, {
       "content-type": MIME_TYPES[ext] ?? "application/octet-stream",
-      ...OWASP_SECURITY_HEADERS,
+      ...SANDBOX_STATIC_HEADERS,
     });
     res.end(content);
     return true;
@@ -113,7 +127,13 @@ const server = createServer(async (req, res) => {
           service: "enterprise-sandbox",
           owner: "M4-Thien",
           port: PORT,
-          modules: ["VIETSAFE_DIGITAL_BANK", "ECOMMERCE_COD", "ENTERPRISE_AI_COPILOT", "FIVE_PORT_STORYBOARD"],
+          modules: [
+            "VIETSAFE_DIGITAL_BANK",
+            "ECOMMERCE_COD",
+            "ENTERPRISE_AI_COPILOT",
+            "TEN_PORT_CONTROL_TOWER",
+            "ESA_WORLDCOVER_GEOMAP",
+          ],
           timestamp: new Date().toISOString(),
         },
         origin,
@@ -122,7 +142,7 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    if (url.pathname.startsWith("/api/sandbox/")) {
+    if (url.pathname.startsWith("/api/sandbox/") || url.pathname.startsWith("/api/v1/sandbox/")) {
       const isStoryboard = url.pathname === "/api/sandbox/ecosystem/run-storyboard";
       const rl = checkRateLimit(clientIp, {
         bucket: isStoryboard ? "sandbox-storyboard" : "sandbox-api",
@@ -139,6 +159,97 @@ const server = createServer(async (req, res) => {
         );
         return;
       }
+    }
+
+    // 0. ESA WorldCover 10m Geo-Intelligence APIs (/api/v1/sandbox/geo/*)
+    if (req.method === "GET" && url.pathname === "/api/v1/sandbox/geo/layers") {
+      sendJson(res, 200, { traceparent, ...getGeoLayersCatalog() }, origin, traceparent);
+      return;
+    }
+
+    if (req.method === "GET" && url.pathname === "/api/v1/sandbox/geo/global-intel-feed") {
+      sendJson(res, 200, { traceparent, ...getGlobalIntelFeed() }, origin, traceparent);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/v1/sandbox/geo/analyze-travel") {
+      const raw = await readLimitedBody(req, MAX_JSON_BYTES);
+      const body = parseJsonObjectBody<Record<string, unknown>>(raw);
+      const result = analyzeImpossibleTravel({
+        lat1: Number(body.lat1),
+        lon1: Number(body.lon1),
+        label1: typeof body.label1 === "string" ? body.label1 : undefined,
+        timestamp1: typeof body.timestamp1 === "string" || typeof body.timestamp1 === "number" ? body.timestamp1 : undefined,
+        lat2: Number(body.lat2),
+        lon2: Number(body.lon2),
+        label2: typeof body.label2 === "string" ? body.label2 : undefined,
+        timestamp2: typeof body.timestamp2 === "string" || typeof body.timestamp2 === "number" ? body.timestamp2 : undefined,
+        elapsedMinutes: typeof body.elapsedMinutes === "number" ? body.elapsedMinutes : undefined,
+      });
+      sendJson(res, 200, { traceparent, ...result }, origin, traceparent);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/v1/sandbox/geo/verify-pos-geofence") {
+      const raw = await readLimitedBody(req, MAX_JSON_BYTES);
+      const body = parseJsonObjectBody<Record<string, unknown>>(raw);
+      const result = verifyPosGeofence({
+        merchantName: typeof body.merchantName === "string" ? body.merchantName : undefined,
+        merchantLat: Number(body.merchantLat),
+        merchantLon: Number(body.merchantLon),
+        customerLat: Number(body.customerLat),
+        customerLon: Number(body.customerLon),
+        radiusMeters: typeof body.radiusMeters === "number" ? body.radiusMeters : undefined,
+        orderAmountVnd: typeof body.orderAmountVnd === "number" ? body.orderAmountVnd : undefined,
+      });
+      sendJson(res, 200, { traceparent, ...result }, origin, traceparent);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/v1/sandbox/geo/escalate-soc") {
+      const raw = await readLimitedBody(req, MAX_JSON_BYTES);
+      const body = parseJsonObjectBody<Record<string, unknown>>(raw);
+      const sevRaw = String(body.severity ?? "CRITICAL").toUpperCase();
+      const severity = sevRaw === "HIGH" || sevRaw === "MEDIUM" ? sevRaw : "CRITICAL";
+      const result = await escalateGeoAlertToSoc({
+        title: String(body.title ?? "Cảnh báo địa không gian ESA WorldCover"),
+        severity,
+        summary: String(body.summary ?? "Phát hiện bất thường địa lý trên bản đồ vệ tinh."),
+        esaTileCode: typeof body.esaTileCode === "string" ? body.esaTileCode : undefined,
+      });
+      sendJson(res, 200, result, origin, traceparent);
+      return;
+    }
+
+    if (req.method === "GET" && url.pathname === "/api/v1/sandbox/geo/tile") {
+      const tile = await fetchTerrascopeTileProxy({
+        layer: url.searchParams.get("layer"),
+        z: url.searchParams.get("z"),
+        x: url.searchParams.get("x"),
+        y: url.searchParams.get("y"),
+      });
+      if (!tile.ok || !tile.buf) {
+        sendJson(
+          res,
+          tile.statusCode,
+          { success: false, error: { code: "UPSTREAM_TILE_UNAVAILABLE", message: "Tile vệ tinh tạm thời không khả dụng — dùng nền vector dự phòng." } },
+          origin,
+          traceparent,
+        );
+        return;
+      }
+      res.writeHead(200, {
+        "content-type": tile.contentType,
+        "cache-control": "public, max-age=600",
+        "x-tile-cache": tile.cacheHit ? "HIT" : "MISS",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        traceparent,
+      });
+      res.end(tile.buf);
+      return;
     }
 
     // 1. Six-Port Live Health Scan

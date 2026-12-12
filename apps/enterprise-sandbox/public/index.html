@@ -39,6 +39,9 @@
       <button id="tabBtnEcosystem" class="tab-btn" data-tab="ecosystem" role="tab" aria-selected="false">
         3. Control Tower 10 Cổng &amp; 3 Kịch Bản Liên Thông
       </button>
+      <button id="tabBtnGeoMap" class="tab-btn" data-tab="geomap" role="tab" aria-selected="false">
+        4. Bản Đồ Địa Lý Vệ Tinh ESA WorldCover
+      </button>
     </nav>
 
     <!-- ================================================================== -->
@@ -461,8 +464,115 @@
         </div>
       </div>
     </section>
+
+    <!-- ================================================================== -->
+    <!-- TAB 4: ESA WORLDCOVER 10M INTERACTIVE GEOSPATIAL MAP               -->
+    <!-- ================================================================== -->
+    <section id="panelGeoMap" class="tab-panel">
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-head" style="margin-bottom:10px">
+          <div>
+            <h1 class="section-title">Bản Đồ Vệ Tinh Thế Giới ESA WorldCover 10m (Copernicus Sentinel-1/2)</h1>
+            <p class="muted">Kết hợp dữ liệu vệ tinh Terrascope WMS/WMTS 10m với phân tích Impossible Travel, điểm nóng Fake BTS, Hàng rào địa lý POS và Chủ quyền dữ liệu AI Nghị định 13.</p>
+          </div>
+          <span id="geoTileStatus" class="status-chip">Đang tải tile ESA 10m…</span>
+        </div>
+
+        <div class="subtab-bar" style="margin-bottom:10px">
+          <button id="btnGeoModeTravel" type="button" class="sub-pill active" data-geo-mode="impossible_travel">1. Impossible Travel Ngân Hàng</button>
+          <button id="btnGeoModeBts" type="button" class="sub-pill" data-geo-mode="bts_phishing">2. Điểm Nóng BTS Giả &amp; C2 Phishing</button>
+          <button id="btnGeoModePos" type="button" class="sub-pill" data-geo-mode="pos_geofence">3. Hàng Rào Địa Lý POS VietQR</button>
+          <button id="btnGeoModeSov" type="button" class="sub-pill" data-geo-mode="nd13_sovereignty">4. Chủ Quyền Dữ Liệu AI (NĐ 13 / NĐ 53)</button>
+        </div>
+
+        <div class="geo-toolbar">
+          <div class="geo-control-group">
+            <label style="flex-direction:row;align-items:center;gap:6px">
+              <span>Lớp vệ tinh:</span>
+              <select id="geoLayerSelect" class="input-field" style="width:auto;min-width:225px">
+                <option value="worldcover_2021">ESA WorldCover 2021 (10m · v200)</option>
+                <option value="worldcover_2020">ESA WorldCover 2020 (10m · v100)</option>
+                <option value="sentinel2_rgb">Sentinel-2 Ảnh Thật RGB (10m)</option>
+                <option value="sentinel2_false">Sentinel-2 Hồng Ngoại Giả Màu</option>
+                <option value="sentinel2_ndvi">Sentinel-2 Chỉ Số Thực Vật NDVI</option>
+                <option value="sentinel1_radar">Sentinel-1 Radar Xuyên Mây (Gamma0)</option>
+                <option value="calm_vector">Nền Vector Dịu Mắt (Offline 0ms)</option>
+              </select>
+            </label>
+            <label style="flex-direction:row;align-items:center;gap:6px">
+              <span>Độ mờ:</span>
+              <input id="geoOpacitySlider" type="range" min="40" max="100" value="78" style="width:92px" />
+              <span id="geoOpacityVal" class="mono small-note">78%</span>
+            </label>
+          </div>
+
+          <div class="geo-control-group">
+            <button id="btnGeoRegGlobal" type="button" class="quick-btn">Toàn Cầu</button>
+            <button id="btnGeoRegSea" type="button" class="quick-btn">Đông Nam Á</button>
+            <button id="btnGeoRegVn" type="button" class="quick-btn">Việt Nam</button>
+            <button id="btnGeoRegHcm" type="button" class="quick-btn">TP.HCM (10m)</button>
+            <button id="btnGeoRegHn" type="button" class="quick-btn">Hà Nội (10m)</button>
+            <button id="btnGeoZoomIn" type="button" class="btn-soft" aria-label="Phóng to">+</button>
+            <button id="btnGeoZoomOut" type="button" class="btn-soft" aria-label="Thu nhỏ">−</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="geo-layout">
+        <!-- LEFT: INTERACTIVE WEB MERCATOR CANVAS -->
+        <article class="card geo-canvas-card">
+          <div class="geo-canvas-wrap">
+            <canvas id="geoMapCanvas" class="geo-canvas" aria-label="Bản đồ vệ tinh ESA WorldCover 10m tương tác"></canvas>
+            <div class="geo-hud-top">
+              <span id="geoZoomIndicator" class="mono geo-badge">Zoom 6 · 15.800°, 106.800°</span>
+              <button id="btnGeoToggleLegend" type="button" class="quick-btn">Chú giải 11 lớp ESA</button>
+            </div>
+            <div id="geoLegendDrawer" class="geo-legend-drawer hidden">
+              <div class="sub-head" style="margin-bottom:6px">11 Lớp Phủ Mặt Đất ESA WorldCover 10m (v200 · 76.7%)</div>
+              <div id="geoLegendGrid" class="legend-grid"></div>
+            </div>
+            <div id="geoAttributionBar" class="geo-attribution">
+              © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium
+            </div>
+          </div>
+
+          <div class="action-row" style="margin-top:10px">
+            <button id="btnGeoToolInspect" type="button" class="quick-btn">Chế độ Xem &amp; Bấm Ghim</button>
+            <button id="btnGeoToolDropTravel" type="button" class="quick-btn warn">Thả 2 Ghim đo Impossible Travel (A → B)</button>
+            <button id="btnGeoToolDropGeofence" type="button" class="quick-btn">Thả Ghim kiểm tra POS Geo-Fence Q.1</button>
+          </div>
+          <div id="geoClickToolHint" class="small-note" style="margin-top:6px">
+            Kéo chuột để di chuyển, cuộn chuột để phóng to (z=2 → z=13) hoặc bấm vào ghim/cung để xem tọa độ &amp; mã tile ESA.
+          </div>
+        </article>
+
+        <!-- RIGHT: PRESETS & DETAIL INSPECTOR -->
+        <article class="card">
+          <h2 class="section-title">Kịch bản nhanh &amp; Hồ sơ Địa Không Gian</h2>
+          <p class="muted" style="margin-bottom:10px">Dữ liệu mô phỏng an toàn Nghị định 13 (không chứa PII thật). Bấm từng mục để định vị ngay trên bản đồ.</p>
+
+          <div id="geoPresetList" class="stack" style="gap:7px;margin-bottom:14px"></div>
+
+          <div id="geoDetailCard" class="hidden">
+            <div id="geoDetailBanner" class="verdict-banner" style="margin-bottom:10px">
+              <div>
+                <div id="geoDetailTitle" class="verdict-title" style="font-size:14.5px">—</div>
+                <div id="geoDetailVerdict" class="verdict-sub mono">—</div>
+              </div>
+            </div>
+            <p id="geoDetailSummary" class="muted" style="margin-bottom:10px"></p>
+            <div id="geoDetailRows" class="geo-kv-list"></div>
+            <div class="action-row" style="margin-top:12px">
+              <button id="btnGeoEscalateSoc" type="button" class="btn-primary">Đẩy cảnh báo sang SOC :4004</button>
+            </div>
+            <div id="geoSocResult" class="info-banner hidden" style="margin-top:10px"></div>
+          </div>
+        </article>
+      </div>
+    </section>
   </main>
 
   <script src="/sandbox-app.js"></script>
+  <script src="./worldcover-map.js"></script>
 </body>
 </html>
