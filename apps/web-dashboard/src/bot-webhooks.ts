@@ -15,6 +15,8 @@ export interface BotWebhookReplyPayload {
   riskScore: number;
   riskLevel: string;
   engine: "llm+rules" | "deterministic-rules-fallback";
+  viaLiveService: boolean;
+  protectionMode: string;
   auditHash?: string;
   replyText: string;
   messageAnalysis: ScamMessageAnalyzeResponse;
@@ -74,12 +76,24 @@ function extractInboundEvent(
   };
 }
 
+function resolveProtectionModeLabel(engine: string, viaLiveService: boolean): string {
+  if (!viaLiveService) {
+    return "Local Fallback Engine (<50ms)";
+  }
+  if (engine === "llm+rules") {
+    return "Anti-Scam Hybrid AI (LLM + Rules)";
+  }
+  return "Anti-Scam Live Engine (NLP + Rules)";
+}
+
 function buildBotReplyText(
   platform: "TELEGRAM" | "ZALO",
   msgResult: ScamMessageAnalyzeResponse,
   urlResult: PhishingUrlAnalyzeResponse | null,
   engine: string,
+  viaLiveService: boolean,
 ): string {
+  const normalizedPlatform: "TELEGRAM" | "ZALO" = platform === "TELEGRAM" ? "TELEGRAM" : "ZALO";
   const maxScore = Math.max(msgResult.riskScore, urlResult?.riskScore ?? 0);
   const badge =
     maxScore >= 60
@@ -89,18 +103,29 @@ function buildBotReplyText(
         : "✅ AN TOÀN SƠ BỘ";
 
   const lines: string[] = [
-    `[LÁ CHẮN AI 2026 · ${platform} BOT]`,
+    `[LÁ CHẮN AI 2026 · ${normalizedPlatform} BOT]`,
     `${badge} — Điểm rủi ro: ${maxScore}/100`,
   ];
 
-  if (msgResult.category !== "NONE") {
-    lines.push(`• Phân loại: ${msgResult.category}`);
+  const effectiveCategory =
+    msgResult.category !== "NONE"
+      ? msgResult.category
+      : urlResult && urlResult.riskScore >= 28
+        ? "PHISHING_TYPOSQUATTING"
+        : "NONE";
+
+  if (effectiveCategory !== "NONE") {
+    lines.push(`• Phân loại: ${effectiveCategory}`);
   }
   if (urlResult?.impersonatedBrand) {
     lines.push(`• Giả mạo thương hiệu: ${urlResult.impersonatedBrand} (${urlResult.domain ?? "N/A"})`);
   }
 
-  const allFlags = [...msgResult.redFlags, ...(urlResult?.flags ?? [])].slice(0, 4);
+  const uniqueFlags: string[] = [];
+  for (const f of [...msgResult.redFlags, ...(urlResult?.flags ?? [])]) {
+    if (!uniqueFlags.includes(f)) uniqueFlags.push(f);
+  }
+  const allFlags = uniqueFlags.slice(0, 4);
   if (allFlags.length > 0) {
     lines.push("• Dấu hiệu phát hiện:");
     for (const flag of allFlags) {
@@ -108,10 +133,13 @@ function buildBotReplyText(
     }
   }
 
-  lines.push(`• Khuyến nghị: ${msgResult.urgentAdvice}`);
-  if (engine === "deterministic-rules-fallback") {
-    lines.push("• Chế độ bảo vệ: Local Fallback Engine (<50ms)");
-  }
+  const advice =
+    urlResult && urlResult.riskScore > msgResult.riskScore && urlResult.riskScore >= 60
+      ? "CẢNH BÁO ĐỎ: Đường dẫn có dấu hiệu giả mạo/phát tán mã độc. Tuyệt đối KHÔNG bấm link, KHÔNG cài .APK và KHÔNG nhập mật khẩu/OTP!"
+      : msgResult.urgentAdvice;
+
+  lines.push(`• Khuyến nghị: ${advice}`);
+  lines.push(`• Chế độ bảo vệ: ${resolveProtectionModeLabel(engine, viaLiveService)}`);
 
   return lines.join("\n");
 }
@@ -196,12 +224,21 @@ export async function handleBotWebhook(
   const riskLevel =
     maxScore >= 85 ? "CRITICAL" : maxScore >= 60 ? "HIGH" : maxScore >= 28 ? "MEDIUM" : "LOW";
 
-  const replyText = buildBotReplyText(platform, msgData, urlData, msgEnvelope.meta.engine);
-  const outboundDispatched = await tryDispatchOutbound(platform, event.chatId, replyText);
+  const normalizedPlatform: "TELEGRAM" | "ZALO" = platform === "TELEGRAM" ? "TELEGRAM" : "ZALO";
+  const viaLiveService = Boolean(msgEnvelope.viaLiveService);
+  const protectionMode = resolveProtectionModeLabel(msgEnvelope.meta.engine, viaLiveService);
+  const replyText = buildBotReplyText(
+    normalizedPlatform,
+    msgData,
+    urlData,
+    msgEnvelope.meta.engine,
+    viaLiveService,
+  );
+  const outboundDispatched = await tryDispatchOutbound(normalizedPlatform, event.chatId, replyText);
 
   return {
     received: true,
-    platform,
+    platform: normalizedPlatform,
     chatId: event.chatId,
     senderName: event.senderName ?? "Người dùng",
     analyzedText: text,
@@ -209,6 +246,8 @@ export async function handleBotWebhook(
     riskScore: maxScore,
     riskLevel,
     engine: msgEnvelope.meta.engine,
+    viaLiveService,
+    protectionMode,
     auditHash: msgEnvelope.meta.auditHash,
     replyText,
     messageAnalysis: msgData,

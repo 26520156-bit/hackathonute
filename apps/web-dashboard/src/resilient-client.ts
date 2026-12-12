@@ -179,13 +179,18 @@ export async function checkUpstreamHealth(): Promise<{
   return { aiDefense, antiScam };
 }
 
+export type ResilientEnvelope<T> = ApiEnvelope<T> & {
+  viaLiveService: boolean;
+  upstreamTarget: ":4001" | ":4002";
+};
+
 function finalizeEnvelope<T>(
   envelope: ApiEnvelope<T>,
   eventKind: string,
   verdict: string,
   fallbackUsed: boolean,
   extraSummary: Record<string, string | number | boolean> = {},
-): ApiEnvelope<T> & { viaLiveService: boolean; upstreamTarget: ":4001" | ":4002" } {
+): ResilientEnvelope<T> {
   const auditEntry = auditStore.record(eventKind, {
     requestId: envelope.meta.requestId,
     service: envelope.meta.service,
@@ -210,7 +215,7 @@ function finalizeEnvelope<T>(
 
 export async function inspectPromptResilient(
   payload: LlmGatewayInspectRequest,
-): Promise<ApiEnvelope<LlmGatewayInspectResponse>> {
+): Promise<ResilientEnvelope<LlmGatewayInspectResponse>> {
   const started = Date.now();
 
   return aiDefenseBreaker.execute(
@@ -283,7 +288,7 @@ export async function inspectPromptResilient(
 
 export async function factCheckResilient(
   payload: RagFactCheckRequest,
-): Promise<ApiEnvelope<RagFactCheckResponse>> {
+): Promise<ResilientEnvelope<RagFactCheckResponse>> {
   const started = Date.now();
 
   return aiDefenseBreaker.execute(
@@ -348,7 +353,7 @@ export async function factCheckResilient(
 
 export async function analyzeMessageResilient(
   payload: ScamMessageAnalyzeRequest,
-): Promise<ApiEnvelope<ScamMessageAnalyzeResponse>> {
+): Promise<ResilientEnvelope<ScamMessageAnalyzeResponse>> {
   const started = Date.now();
 
   return antiScamBreaker.execute(
@@ -430,7 +435,7 @@ function flagTyposquatToken(base: PhishingUrlAnalyzeResponse): PhishingUrlAnalyz
 
 export async function analyzeUrlResilient(
   payload: PhishingUrlAnalyzeRequest,
-): Promise<ApiEnvelope<PhishingUrlAnalyzeResponse>> {
+): Promise<ResilientEnvelope<PhishingUrlAnalyzeResponse>> {
   const started = Date.now();
 
   return antiScamBreaker.execute(
@@ -473,7 +478,7 @@ export async function analyzeUrlResilient(
 
 export async function analyzeReceiptResilient(
   payload: ReceiptForensicsRequest,
-): Promise<ApiEnvelope<ReceiptForensicsResponse>> {
+): Promise<ResilientEnvelope<ReceiptForensicsResponse>> {
   const started = Date.now();
 
   return antiScamBreaker.execute(
@@ -550,7 +555,7 @@ export async function analyzeReceiptResilient(
 
 export async function inspectVietQrResilient(
   payload: VietQrInspectRequest,
-): Promise<ApiEnvelope<VietQrInspectResponse>> {
+): Promise<ResilientEnvelope<VietQrInspectResponse>> {
   const started = Date.now();
 
   return antiScamBreaker.execute(

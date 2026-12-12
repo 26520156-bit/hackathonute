@@ -482,10 +482,41 @@
   // ========================================================================
   // BOT SIMULATOR DRAWER (ZALO OA & TELEGRAM WEBHOOKS)
   // ========================================================================
+  function normalizeBotPlatform(raw) {
+    return String(raw || "").trim().toUpperCase() === "TELEGRAM" ? "TELEGRAM" : "ZALO";
+  }
+
+  function getActiveBotPlatform() {
+    const activeBtn = document.querySelector("#botDrawer .bot-plat-btn.active") || document.querySelector(".bot-plat-btn.active");
+    const domPlatform = activeBtn && activeBtn.dataset ? activeBtn.dataset.platform : "";
+    const resolved = normalizeBotPlatform(domPlatform || state.botPlatform);
+    state.botPlatform = resolved;
+    return resolved;
+  }
+
+  function setBotPlatform(nextPlatform) {
+    const resolved = normalizeBotPlatform(nextPlatform);
+    state.botPlatform = resolved;
+    document.querySelectorAll(".bot-plat-btn").forEach((b) => {
+      const isMatch = normalizeBotPlatform(b.dataset.platform) === resolved;
+      b.classList.toggle("active", isMatch);
+      b.setAttribute("aria-pressed", isMatch ? "true" : "false");
+    });
+    const inputEl = $("botInput");
+    if (inputEl) {
+      inputEl.placeholder =
+        resolved === "TELEGRAM" ? "Nhập tin nhắn thử qua Telegram Bot..." : "Nhập tin nhắn thử qua Zalo Bot...";
+    }
+    return resolved;
+  }
+
   function toggleBotDrawer(forceOpen) {
     const drawer = $("botDrawer");
     const shouldOpen = typeof forceOpen === "boolean" ? forceOpen : drawer.classList.contains("hidden");
     drawer.classList.toggle("hidden", !shouldOpen);
+    if (shouldOpen) {
+      setBotPlatform(getActiveBotPlatform());
+    }
     (shouldOpen ? $("botInput") : $("botFab")).focus();
   }
 
@@ -501,22 +532,27 @@
     const trimmed = text.trim();
     if (!trimmed) return;
 
-    const platform = state.botPlatform;
+    // Luôn đọc trạng thái nút .bot-plat-btn.active trực tiếp từ DOM để tuyệt đối không bị lệch Zalo/Telegram
+    const platform = getActiveBotPlatform();
     appendChatBubble("user", trimmed);
     $("botInput").value = "";
 
     const endpoint = platform === "TELEGRAM" ? "/api/webhooks/telegram" : "/api/webhooks/zalo";
-    const resp = await postJson(endpoint, {
-      platform,
-      chatId: `sim-${platform.toLowerCase()}-judge`,
-      senderName: "Ban Giám Khảo",
-      messageText: trimmed,
-      receivedAt: new Date().toISOString(),
-    });
+    try {
+      const resp = await postJson(endpoint, {
+        platform,
+        chatId: `sim-${platform.toLowerCase()}-judge`,
+        senderName: "Ban Giám Khảo",
+        messageText: trimmed,
+        receivedAt: new Date().toISOString(),
+      });
 
-    const isDanger = resp.riskScore >= 60;
-    appendChatBubble("bot", resp.replyText ?? "Bot chưa trả lời được. Thử gửi lại sau vài giây.", isDanger);
-    refreshSystemStatus();
+      const isDanger = Number(resp.riskScore || 0) >= 60;
+      appendChatBubble("bot", resp.replyText ?? "Bot chưa trả lời được. Thử gửi lại sau vài giây.", isDanger);
+      refreshSystemStatus();
+    } catch {
+      appendChatBubble("bot", `[LÁ CHẮN AI 2026 · ${platform} BOT]\nKhông kết nối được máy chủ phân tích. Vui lòng thử lại.`, true);
+    }
   }
 
   // ========================================================================
@@ -624,11 +660,12 @@
   });
 
   document.querySelectorAll(".bot-plat-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.botPlatform = btn.dataset.platform;
-      document.querySelectorAll(".bot-plat-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      setBotPlatform(btn.dataset.platform);
     });
   });
+  setBotPlatform(getActiveBotPlatform());
 
   document.querySelectorAll(".quick-pill").forEach((btn) => {
     btn.addEventListener("click", () => sendBotMessage(btn.dataset.text || ""));
