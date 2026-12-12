@@ -1,4 +1,5 @@
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { PersistentWalStore, type WalRecoveryReport } from "../production-core/persistent-wal-store";
 
 /**
  * QUẢN TRỊ ĐA KHÁCH HÀNG (MULTI-TENANT RBAC) & API KEY SCRYPT CÓ SALT
@@ -139,18 +140,84 @@ interface TenantRuntimeUsage {
   estimatedSpendUsd: number;
 }
 
+interface PersistedTenantRbacState {
+  keys: Record<string, StoredApiKeyRecord>;
+  usage: Record<string, { totalRequests: number; totalTokensConsumed: number; estimatedSpendUsd: number }>;
+}
+
+type TenantWalPayload =
+  | { kind: "ISSUE_KEY"; record: StoredApiKeyRecord }
+  | {
+      kind: "CHARGE_USAGE";
+      tenantId: string;
+      keyId: string;
+      tokens: number;
+      addedCostUsd: number;
+      lastUsedAt: string;
+    };
+
 const tenantStore = new Map<string, TenantRuntimeUsage>();
 const apiKeyStore = new Map<string, StoredApiKeyRecord>(); // keyId -> hashed record
 
-for (const cfg of DEFAULT_TENANTS) {
-  tenantStore.set(cfg.tenantId, {
-    config: cfg,
-    recentRequestTimestamps: [],
-    totalRequests: 0,
-    totalTokensConsumed: 0,
-    estimatedSpendUsd: 0,
-  });
+function initDefaultTenants(): void {
+  tenantStore.clear();
+  for (const cfg of DEFAULT_TENANTS) {
+    tenantStore.set(cfg.tenantId, {
+      config: cfg,
+      recentRequestTimestamps: [],
+      totalRequests: 0,
+      totalTokensConsumed: 0,
+      estimatedSpendUsd: 0,
+    });
+  }
 }
+
+const tenantRbacWalStore = new PersistentWalStore<
+  PersistedTenantRbacState,
+  "ISSUE_KEY" | "CHARGE_USAGE",
+  TenantWalPayload
+>({
+  namespace: "tenant-rbac",
+  compactThreshold: 120,
+  initialState: () => ({ keys: {}, usage: {} }),
+  applyOp: (state, _op, payload) => {
+    if (payload.kind === "ISSUE_KEY") {
+      state.keys[payload.record.keyId] = { ...payload.record, scopes: [...payload.record.scopes] };
+    } else if (payload.kind === "CHARGE_USAGE") {
+      const existing = state.usage[payload.tenantId] ?? {
+        totalRequests: 0,
+        totalTokensConsumed: 0,
+        estimatedSpendUsd: 0,
+      };
+      existing.totalRequests += 1;
+      existing.totalTokensConsumed += payload.tokens;
+      existing.estimatedSpendUsd = Number((existing.estimatedSpendUsd + payload.addedCostUsd).toFixed(6));
+      state.usage[payload.tenantId] = existing;
+      const keyRec = state.keys[payload.keyId];
+      if (keyRec) keyRec.lastUsedAt = payload.lastUsedAt;
+    }
+    return state;
+  },
+});
+
+function syncRuntimeFromWal(): void {
+  initDefaultTenants();
+  apiKeyStore.clear();
+  const persisted = tenantRbacWalStore.getState();
+  for (const record of Object.values(persisted.keys)) {
+    apiKeyStore.set(record.keyId, { ...record, scopes: [...record.scopes] });
+  }
+  for (const [tenantId, stats] of Object.entries(persisted.usage)) {
+    const runtime = tenantStore.get(tenantId);
+    if (runtime) {
+      runtime.totalRequests = stats.totalRequests;
+      runtime.totalTokensConsumed = stats.totalTokensConsumed;
+      runtime.estimatedSpendUsd = stats.estimatedSpendUsd;
+    }
+  }
+}
+
+syncRuntimeFromWal();
 
 function deriveScryptHash(rawKey: string, saltHex: string): Buffer {
   return scryptSync(rawKey, Buffer.from(saltHex, "hex"), 32, { N: 16384, r: 8, p: 1 });
@@ -208,8 +275,8 @@ export function issueTenantApiKey(
   const createdAt = new Date().toISOString();
   const label = (request.label?.trim() || `${tenantId}-${role}`).slice(0, 80);
 
-  // CHỈ lưu bản băm scrypt + salt, tuyệt đối KHÔNG lưu rawApiKey
-  apiKeyStore.set(keyId, {
+  // CHỈ lưu bản băm scrypt + salt, tuyệt đối KHÔNG lưu rawApiKey (ghi bền vững vào WAL)
+  const record: StoredApiKeyRecord = {
     keyId,
     tenantId,
     keyPrefix,
@@ -222,7 +289,9 @@ export function issueTenantApiKey(
     createdAt,
     lastUsedAt: null,
     revoked: false,
-  });
+  };
+  apiKeyStore.set(keyId, record);
+  tenantRbacWalStore.append("ISSUE_KEY", { kind: "ISSUE_KEY", record });
 
   return {
     ok: true,
@@ -309,11 +378,20 @@ export function authenticateAndChargeTenantKey(
     };
   }
 
+  const lastUsedAt = new Date(nowMs).toISOString();
   tenant.recentRequestTimestamps.push(nowMs);
   tenant.totalRequests += 1;
   tenant.totalTokensConsumed += estimatedTokens;
   tenant.estimatedSpendUsd = Number((tenant.estimatedSpendUsd + addedCostUsd).toFixed(6));
-  matchedRecord.lastUsedAt = new Date(nowMs).toISOString();
+  matchedRecord.lastUsedAt = lastUsedAt;
+  tenantRbacWalStore.append("CHARGE_USAGE", {
+    kind: "CHARGE_USAGE",
+    tenantId: matchedRecord.tenantId,
+    keyId: matchedRecord.keyId,
+    tokens: estimatedTokens,
+    addedCostUsd,
+    lastUsedAt,
+  });
 
   return {
     authenticated: true,
@@ -390,4 +468,20 @@ export function inspectHashedKeyStoreForAudit(): Array<{
     saltHex: r.saltHex,
     scryptHashHex: r.scryptHashHex,
   }));
+}
+
+export function rehydrateTenantRbacStore(
+  customStorageDir?: string,
+): WalRecoveryReport<PersistedTenantRbacState> {
+  const report = tenantRbacWalStore.rehydrate(customStorageDir);
+  syncRuntimeFromWal();
+  return report;
+}
+
+export function compactTenantRbacStore(): { compacted: boolean; lastSeq: number; snapshotSha256: string | null } {
+  return tenantRbacWalStore.compact();
+}
+
+export function getTenantRbacPersistenceStats() {
+  return tenantRbacWalStore.getStats();
 }

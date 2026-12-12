@@ -1,0 +1,122 @@
+{
+  "uid": "ai-defense-soc-prod",
+  "title": "AI Defense Enterprise SOC — Port 4001 (Production)",
+  "description": "Real-time AI Firewall, Decree 13/2023 PII DLP, Mid-Stream SSE Kill-Switch, Multi-Provider Failover & SOAR Telemetry",
+  "tags": ["ai-defense", "owasp-llm", "decree-13", "soc", "prometheus"],
+  "timezone": "Asia/Ho_Chi_Minh",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": { "from": "now-1h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Gateway Requests / sec by Verdict",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "expr": "sum by (verdict) (rate(aid_requests_total[1m]))",
+          "legendFormat": "{{verdict}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "API Latency Quantiles (P50 / P95 / P99)",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "s" } },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum(rate(aid_request_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "P50"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(aid_request_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "P95"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum(rate(aid_request_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "P99"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Decree 13/2023 PII Entities Redacted",
+      "gridPos": { "x": 0, "y": 8, "w": 6, "h": 5 },
+      "targets": [
+        { "expr": "aid_pii_redacted_total", "legendFormat": "PII Saved" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Mid-Stream SSE Kill-Switch Triggers",
+      "gridPos": { "x": 6, "y": 8, "w": 6, "h": 5 },
+      "targets": [
+        { "expr": "aid_stream_killswitch_total", "legendFormat": "Kill-Switch Aborts" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Binary Documents Scanned (DOCX/XLSX/PDF)",
+      "gridPos": { "x": 12, "y": 8, "w": 6, "h": 5 },
+      "targets": [
+        { "expr": "aid_documents_scanned_total", "legendFormat": "Files Scanned" }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Service Uptime",
+      "gridPos": { "x": 18, "y": 8, "w": 6, "h": 5 },
+      "fieldConfig": { "defaults": { "unit": "s" } },
+      "targets": [
+        { "expr": "aid_uptime_seconds", "legendFormat": "Uptime" }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "bargauge",
+      "title": "OWASP LLM & MITRE ATLAS Attacks Detected",
+      "gridPos": { "x": 0, "y": 13, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "expr": "sum by (attack_type) (aid_attacks_detected_total)",
+          "legendFormat": "{{attack_type}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "SOAR Alerts & Multi-Provider Failovers",
+      "gridPos": { "x": 12, "y": 13, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "expr": "sum by (channel, status) (aid_soar_alerts_total)",
+          "legendFormat": "SOAR {{channel}} ({{status}})"
+        },
+        {
+          "expr": "sum by (from, to) (aid_provider_failovers_total)",
+          "legendFormat": "Failover {{from}} -> {{to}}"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Node.js Memory Footprint (RSS & V8 Heap)",
+      "gridPos": { "x": 0, "y": 21, "w": 24, "h": 7 },
+      "fieldConfig": { "defaults": { "unit": "bytes" } },
+      "targets": [
+        { "expr": "process_resident_memory_bytes", "legendFormat": "RSS Bytes" },
+        { "expr": "process_heap_used_bytes", "legendFormat": "V8 Heap Used" }
+      ]
+    }
+  ]
+}

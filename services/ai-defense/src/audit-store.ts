@@ -3,14 +3,27 @@ import {
   verifyAuditChain,
   type AuditChainEntry,
 } from "@hackathon/security-core";
+import { PersistentWalStore, type WalRecoveryReport } from "../production-core/persistent-wal-store";
 
 /**
  * Chuỗi Nhật ký Kiểm toán Bất biến (Tamper-Evident SHA-256 Hash Chain)
- * Lưu giữ các sự kiện chặn/lọc của AI Defense Gateway để Dashboard SOC hiển thị & kiểm chứng.
+ * Lưu bền vững bằng Crash-Safe Append-Only WAL + Atomic Snapshot để tắt/bật server
+ * vẫn giữ nguyên 100% chuỗi băm SHA-256 kiểm chứng hợp lệ.
  */
 
-const MAX_AUDIT_ENTRIES = 500;
-const auditChain: AuditChainEntry[] = [];
+const MAX_SNAPSHOT_RETURN_ENTRIES = 500;
+
+const auditWalStore = new PersistentWalStore<AuditChainEntry[], "APPEND", AuditChainEntry>({
+  namespace: "audit-chain",
+  compactThreshold: 500,
+  initialState: () => [],
+  applyOp: (state, op, entry) => {
+    if (op === "APPEND") {
+      state.push(entry);
+    }
+    return state;
+  },
+});
 
 export interface AuditLogSnapshot {
   totalEntries: number;
@@ -33,21 +46,15 @@ export function recordAuditEvent(
   eventKind: string,
   summary: Record<string, string | number | boolean>,
 ): AuditChainEntry {
-  const previous = auditChain.length > 0 ? auditChain[auditChain.length - 1] : null;
+  const chain = auditWalStore.getState();
+  const previous = chain.length > 0 ? chain[chain.length - 1] : null;
   const entry = appendAuditEntry(previous, eventKind, summary);
-  auditChain.push(entry);
-
-  // Giữ tối đa MAX_AUDIT_ENTRIES mà không làm đứt liên kết kiểm chứng
-  // (Nếu vượt quá giới hạn bộ nhớ trong runtime dài, chỉ giữ toàn bộ chuỗi từ genesis cho bản Demo SOC)
-  if (auditChain.length > MAX_AUDIT_ENTRIES) {
-    // Không cắt đầu chuỗi vì verifyAuditChain yêu cầu entries[0].prevHash === AUDIT_GENESIS_HASH
-    // Trong thực tế hackathon (< 500 req/phiên) chuỗi giữ nguyên toàn vẹn 100%.
-  }
-
+  auditWalStore.append("APPEND", entry);
   return entry;
 }
 
 export function getAuditLogSnapshot(limit = 100): AuditLogSnapshot {
+  const auditChain = auditWalStore.getState();
   const verification = verifyAuditChain(auditChain);
 
   let blockedCount = 0;
@@ -68,7 +75,7 @@ export function getAuditLogSnapshot(limit = 100): AuditLogSnapshot {
     else if (entry.eventKind === "RATE_LIMIT_EXCEEDED") rateLimitedCount += 1;
   }
 
-  const safeLimit = Math.max(1, Math.min(limit, MAX_AUDIT_ENTRIES));
+  const safeLimit = Math.max(1, Math.min(limit, MAX_SNAPSHOT_RETURN_ENTRIES));
   const recentEntries = auditChain.slice(-safeLimit).reverse();
 
   return {
@@ -87,5 +94,21 @@ export function getAuditLogSnapshot(limit = 100): AuditLogSnapshot {
 }
 
 export function getFullAuditChain(): readonly AuditChainEntry[] {
-  return auditChain;
+  return auditWalStore.getState();
+}
+
+export function rehydrateAuditStore(customStorageDir?: string): WalRecoveryReport<AuditChainEntry[]> {
+  return auditWalStore.rehydrate(customStorageDir);
+}
+
+export function compactAuditStore(): { compacted: boolean; lastSeq: number; snapshotSha256: string | null } {
+  return auditWalStore.compact();
+}
+
+export function getAuditPersistenceStats() {
+  return auditWalStore.getStats();
+}
+
+export function getAuditWalPath(): string {
+  return auditWalStore.getWalPath();
 }

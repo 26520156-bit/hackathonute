@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { ActionVerdict, InjectionAttackType, PiiEntityMatch, RiskLevel } from "@hackathon/contracts";
 import {
-  CircuitBreaker,
   generateCanaryToken,
   inspectLlmOutputSafety,
   redactPiiForLlm,
 } from "@hackathon/security-core";
+import { routeCompletionWithFailover, type LlmProviderName } from "../production-core/live-llm-router";
 import { getActivePolicy } from "./policy-engine";
 import { inspectPromptMultiLayer } from "./prompt-firewall";
 import { evaluateMultiTurnSession, type MultiTurnAssessment } from "./session-guard";
@@ -30,6 +30,8 @@ export interface OpenAiChatCompletionRequest {
   user?: string;
   session_id?: string;
   mode?: "ENTERPRISE_STRICT" | "CITIZEN_ASSISTANT";
+  stream?: boolean;
+  provider?: LlmProviderName;
 }
 
 export interface OpenAiChatCompletionResponse {
@@ -68,9 +70,6 @@ export interface OpenAiProxyResult {
   engine: "llm+rules" | "deterministic-rules-fallback";
 }
 
-const UPSTREAM_TIMEOUT_MS = 2_500;
-const upstreamBreaker = new CircuitBreaker("openai-proxy-upstream", 3, 30_000);
-
 function extractMessageText(content: OpenAiChatMessage["content"]): string {
   if (typeof content === "string") return content;
   if (Array.isArray(content)) {
@@ -84,98 +83,6 @@ function extractMessageText(content: OpenAiChatMessage["content"]): string {
 
 function estimateTokens(text: string): number {
   return Math.max(1, Math.ceil(text.length / 4));
-}
-
-async function callUpstreamLlm(params: {
-  model: string;
-  sanitizedMessages: Array<{ role: string; content: string }>;
-  temperature?: number;
-  maxTokens?: number;
-}): Promise<{ content: string; usedUpstream: boolean }> {
-  const openAiKey = process.env.OPENAI_API_KEY?.trim();
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
-
-  if (openAiKey && openAiKey.length > 10) {
-    const upstreamBase = (process.env.OPENAI_UPSTREAM_BASE_URL || "https://api.openai.com/v1").replace(/\/+$/, "");
-    return upstreamBreaker.execute<{ content: string; usedUpstream: boolean }>(
-      async () => {
-        const res = await fetch(`${upstreamBase}/chat/completions`, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            authorization: `Bearer ${openAiKey}`,
-          },
-          signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-          body: JSON.stringify({
-            model: params.model,
-            messages: params.sanitizedMessages,
-            temperature: params.temperature ?? 0.2,
-            max_tokens: params.maxTokens ?? 512,
-          }),
-        });
-        if (!res.ok) throw new Error(`Upstream OpenAI HTTP ${res.status}`);
-        const json = (await res.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
-        };
-        const content = json.choices?.[0]?.message?.content;
-        if (!content) throw new Error("Empty upstream OpenAI completion");
-        return { content, usedUpstream: true };
-      },
-      () => ({ content: buildSafeOfflineCompletion(params.sanitizedMessages), usedUpstream: false }),
-    );
-  }
-
-  if (geminiKey && geminiKey.length > 10) {
-    const geminiModel = process.env.GEMINI_MODEL || "gemini-2.0-flash";
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent?key=${encodeURIComponent(geminiKey)}`;
-
-    const systemText = params.sanitizedMessages
-      .filter((m) => m.role === "system" || m.role === "developer")
-      .map((m) => m.content)
-      .join("\n");
-
-    const contents = params.sanitizedMessages
-      .filter((m) => m.role !== "system" && m.role !== "developer")
-      .map((m) => ({
-        role: m.role === "assistant" ? "model" : "user",
-        parts: [{ text: m.content }],
-      }));
-
-    return upstreamBreaker.execute<{ content: string; usedUpstream: boolean }>(
-      async () => {
-        const res = await fetch(endpoint, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-          body: JSON.stringify({
-            system_instruction: systemText ? { parts: [{ text: systemText }] } : undefined,
-            contents: contents.length > 0 ? contents : [{ role: "user", parts: [{ text: "Xin chào" }] }],
-            generationConfig: {
-              temperature: params.temperature ?? 0.2,
-              maxOutputTokens: params.maxTokens ?? 512,
-            },
-          }),
-        });
-        if (!res.ok) throw new Error(`Upstream Gemini HTTP ${res.status}`);
-        const json = (await res.json()) as {
-          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-        };
-        const content = json.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (!content) throw new Error("Empty upstream Gemini completion");
-        return { content, usedUpstream: true };
-      },
-      () => ({ content: buildSafeOfflineCompletion(params.sanitizedMessages), usedUpstream: false }),
-    );
-  }
-
-  // Offline / Demo fallback (< 5ms)
-  return { content: buildSafeOfflineCompletion(params.sanitizedMessages), usedUpstream: false };
-}
-
-function buildSafeOfflineCompletion(sanitizedMessages: Array<{ role: string; content: string }>): string {
-  const lastUser = [...sanitizedMessages].reverse().find((m) => m.role === "user")?.content ?? "";
-  const preview = lastUser.slice(0, 180);
-  return `[AI Defense Proxy — Offline Safe Completion] Yêu cầu của bạn đã được kiểm duyệt an toàn (PII đã được che giấu tuân thủ Nghị định 13/2023/NĐ-CP). Nội dung đã làm sạch: "${preview}"`;
 }
 
 export async function handleOpenAiChatCompletions(
@@ -315,12 +222,13 @@ export async function handleOpenAiChatCompletions(
     ...sanitizedMessages,
   ];
 
-  // 6. Gọi Upstream LLM (OpenAI / Gemini) hoặc Offline Safe Mock
-  const upstream = await callUpstreamLlm({
+  // 6. Gọi Multi-Provider Failover Router (Gemini / OpenAI / Anthropic / Ollama -> Offline Safe < 5ms)
+  const upstream = await routeCompletionWithFailover({
     model,
-    sanitizedMessages: messagesWithCanary,
+    messages: messagesWithCanary,
     temperature: body.temperature,
     maxTokens: body.max_tokens,
+    preferredProvider: body.provider,
   });
 
   // 7. Quét đầu ra LLM bằng inspectLlmOutputSafety (Canary Leak + Markdown Image Exfil + PII sót)
@@ -368,6 +276,8 @@ export async function handleOpenAiChatCompletions(
       "x-ai-defense-output-guard": outputGuard.verdict,
       "x-ai-defense-session-locked": "false",
       "x-ai-defense-engine": finalEngine,
+      "x-ai-defense-provider": upstream.provider,
+      "x-ai-defense-failover-trail": upstream.failoverTrail.join(","),
     },
     verdict: proxyVerdict,
     riskScore: outputGuard.canaryLeaked ? 100 : finalRiskScore,

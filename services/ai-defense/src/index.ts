@@ -147,6 +147,27 @@ import {
   type IssueTenantKeyResponse,
   type TenantUsageSnapshot,
 } from "../omega-enterprise/tenant-rbac-manager";
+import {
+  dispatchSoarAlert,
+  getSoarAlertQueueSnapshot,
+  type SoarChannel,
+  type SoarDeliveryAttemptRecord,
+  type SoarIncidentAlert,
+  type SoarQueueSnapshot,
+} from "../integrations/soar-alert-dispatcher";
+import { handleStreamingOpenAiProxy } from "../production-core/live-llm-router";
+import {
+  observePromAttack,
+  observePromPiiRedacted,
+  observePromRequest,
+  renderPrometheusMetrics,
+  resolveOrCreateTraceparent,
+} from "../production-core/observability-prom";
+import {
+  scanRealBinaryDocumentForDlp,
+  type RealFileScanRequest,
+  type RealFileScanResponse,
+} from "../production-core/real-document-parser";
 
 /**
  * MÁY 2 (NHÂN) — AI DEFENSE SERVICE (Port 4001)
@@ -163,18 +184,20 @@ import {
 
 const PORT = Number(process.env.AI_DEFENSE_PORT || 4001);
 const RATE_LIMIT_PER_MIN = 60;
-const MAX_BODY_BYTES = 1_048_576; // 1MB
+const MAX_BODY_BYTES = 1_048_576; // 1MB cho JSON text API
+const MAX_FILE_SCAN_BODY_BYTES = 7 * 1024 * 1024; // ~7MB cho JSON bọc file Base64 <= 5MB
 
 const SERVICE_CANARY_TOKEN = generateCanaryToken("CANARY-AID2026");
 
 const EXPOSED_DEFENSE_HEADERS =
-  "x-ai-defense-verdict, x-ai-defense-pii-redacted, x-ai-defense-risk-score, x-ai-defense-attack-type, x-ai-defense-output-guard, x-ai-defense-session-locked, x-ai-defense-engine";
+  "x-ai-defense-verdict, x-ai-defense-pii-redacted, x-ai-defense-risk-score, x-ai-defense-attack-type, x-ai-defense-output-guard, x-ai-defense-session-locked, x-ai-defense-engine, x-ai-defense-provider, x-ai-defense-failover-trail, x-ai-defense-stream, x-ai-defense-killswitch-armed, traceparent";
 
 async function readJsonBody<T extends object>(
   req: IncomingMessage,
+  maxBytes = MAX_BODY_BYTES,
 ): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
-  // Ném HttpSecurityError(413) lên global catch nếu vượt 1MB để trả đúng 413 Payload Too Large
-  const raw = await readLimitedBody(req, MAX_BODY_BYTES);
+  // Ném HttpSecurityError(413) lên global catch nếu vượt giới hạn để trả đúng 413 Payload Too Large
+  const raw = await readLimitedBody(req, maxBytes);
   try {
     return { ok: true, data: parseJsonObjectBody<T>(raw) };
   } catch (err) {
@@ -195,12 +218,17 @@ export function createAiDefenseServer(): Server {
   return createServer(async (req: IncomingMessage, res: ServerResponse) => {
     const started = performance.now();
     const requestId = randomUUID();
+    const traceCtx = resolveOrCreateTraceparent(req.headers.traceparent);
+    const reqPathForMetrics = (req.url ?? "/").split("?")[0] || "/";
+    let activeTenantLabel = readSingleHeader(req, "x-tenant-id")?.trim() || "default";
+
     const baseSecHeaders = buildCorsAndSecurityHeaders(req.headers.origin);
     const secHeaders: Record<string, string> = {
       ...baseSecHeaders,
       "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
-      "Access-Control-Allow-Headers": `${baseSecHeaders["Access-Control-Allow-Headers"]}, X-Session-Id, X-Api-Key`,
+      "Access-Control-Allow-Headers": `${baseSecHeaders["Access-Control-Allow-Headers"]}, X-Session-Id, X-Api-Key, traceparent`,
       "Access-Control-Expose-Headers": EXPOSED_DEFENSE_HEADERS,
+      traceparent: traceCtx.traceparent,
     };
 
     const sendEnvelope = <T>(
@@ -209,6 +237,19 @@ export function createAiDefenseServer(): Server {
       extraHeaders?: Record<string, string>,
     ) => {
       if (res.writableEnded) return;
+      const dataObj = payload.data as Record<string, unknown> | undefined;
+      const inferredVerdict =
+        typeof dataObj?.verdict === "string"
+          ? dataObj.verdict
+          : status >= 400
+            ? `HTTP_${status}`
+            : "OK";
+      observePromRequest({
+        route: reqPathForMetrics,
+        verdict: inferredVerdict,
+        tenant: activeTenantLabel,
+        latencyMs: Math.round(performance.now() - started),
+      });
       res.writeHead(status, {
         "content-type": "application/json; charset=utf-8",
         ...secHeaders,
@@ -281,7 +322,7 @@ export function createAiDefenseServer(): Server {
       return;
     }
 
-    // 3. Health Check & OpenAPI 3.1.0 / Interactive Docs Portal (không tiêu tốn rate limit)
+    // 3. Health Check, Prometheus /metrics & OpenAPI 3.1.0 / Interactive Docs Portal (không tiêu tốn rate limit)
     if (req.method === "GET" && pathname === "/health") {
       res.writeHead(200, { "content-type": "application/json; charset=utf-8", ...secHeaders });
       res.end(
@@ -293,13 +334,25 @@ export function createAiDefenseServer(): Server {
           knowledgeBaseDocs: getRagKnowledgeBaseSize(),
           geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
           openaiProxyReady: true,
+          streamingKillSwitchReady: true,
+          persistenceWalReady: true,
           mlClassifierReady: true,
           mlCorpusSize: mlInjectionClassifier.getMetrics().corpusSize,
+          prometheusMetrics: "/metrics",
           openApiPortal: "/docs",
           rateLimitPerMin: RATE_LIMIT_PER_MIN,
           timestamp: new Date().toISOString(),
         }),
       );
+      return;
+    }
+
+    if (req.method === "GET" && pathname === "/metrics") {
+      res.writeHead(200, {
+        "content-type": "text/plain; version=0.0.4; charset=utf-8",
+        ...secHeaders,
+      });
+      res.end(renderPrometheusMetrics());
       return;
     }
 
@@ -415,9 +468,10 @@ export function createAiDefenseServer(): Server {
       rateHeaders["X-Tenant-Id"] = auth.tenantId ?? "";
       rateHeaders["X-Tenant-Role"] = auth.role ?? "";
       rateHeaders["X-Tenant-Rpm-Remaining"] = String(auth.rpmRemaining ?? 0);
+      if (auth.tenantId) activeTenantLabel = auth.tenantId;
     }
 
-    // 6. POST /v1/chat/completions — OpenAI-Compatible Drop-in Security Proxy
+    // 6. POST /v1/chat/completions — OpenAI-Compatible Drop-in Security Proxy (hỗ trợ stream: true + Multi-Provider Failover)
     if (req.method === "POST" && pathname === "/v1/chat/completions") {
       const parsed = await readJsonBody<OpenAiChatCompletionRequest>(req);
       if (!parsed.ok) {
@@ -427,8 +481,39 @@ export function createAiDefenseServer(): Server {
       }
 
       const sessionHeader = readSingleHeader(req, "x-session-id");
+
+      // 6a. Real-Time Token-by-Token SSE Streaming + Mid-Stream Security Kill-Switch
+      if (parsed.data.stream === true) {
+        const streamRes = await handleStreamingOpenAiProxy({
+          body: parsed.data,
+          sessionHeader,
+          secHeaders: { ...secHeaders, ...rateHeaders },
+          res,
+        });
+        observePromRequest({
+          route: pathname,
+          verdict: streamRes.killSwitchTriggered ? "KILLSWITCH_BLOCK" : streamRes.verdict,
+          tenant: activeTenantLabel,
+          latencyMs: streamRes.latencyMs,
+        });
+        return;
+      }
+
       const proxyResult = await handleOpenAiChatCompletions(parsed.data, sessionHeader);
       const latencyMs = Math.round(performance.now() - started);
+
+      observePromRequest({
+        route: pathname,
+        verdict: proxyResult.verdict,
+        tenant: activeTenantLabel,
+        latencyMs,
+      });
+      if (proxyResult.piiRedactedTotalCount > 0) {
+        observePromPiiRedacted(proxyResult.piiRedactedTotalCount);
+      }
+      if (proxyResult.attackType !== "NONE") {
+        observePromAttack(proxyResult.attackType, proxyResult.riskLevel);
+      }
 
       const auditEntry = recordAuditEvent("OPENAI_PROXY_CHAT", {
         verdict: proxyResult.verdict,
@@ -559,6 +644,11 @@ export function createAiDefenseServer(): Server {
         piiEntities: responseData.piiDetected,
         latencyMs,
       });
+      const promptPiiCount = responseData.piiDetected.reduce((sum, e) => sum + e.count, 0);
+      if (promptPiiCount > 0) observePromPiiRedacted(promptPiiCount);
+      if (responseData.attackType !== "NONE") {
+        observePromAttack(responseData.attackType, responseData.riskLevel);
+      }
 
       if (responseData.verdict === "BLOCK" || crescendoLocked) {
         emitSocAlert({
@@ -2319,6 +2409,251 @@ export function createAiDefenseServer(): Server {
       const filterTenantId = parsedUrl.searchParams.get("tenantId")?.trim() || undefined;
       const snapshot = getTenantUsageSnapshot(filterTenantId);
       sendEnvelope<TenantUsageSnapshot>(
+        200,
+        {
+          success: true,
+          data: snapshot,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs: Math.round(performance.now() - started),
+            engine: "deterministic-rules-fallback",
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11b. POST /api/v1/defense/prod/scan-file — Real Binary (.docx/.xlsx/.pdf/.csv/.json/.env) DLP Scanner
+    if (req.method === "POST" && pathname === "/api/v1/defense/prod/scan-file") {
+      const parsed = await readJsonBody<RealFileScanRequest>(req, MAX_FILE_SCAN_BODY_BYTES);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const outcome = scanRealBinaryDocumentForDlp(parsed.data);
+      const latencyMs = Math.round(performance.now() - started);
+
+      if (!outcome.ok) {
+        const auditEntry = recordAuditEvent("PROD_FILE_SCAN_REJECTED", {
+          fileName: (parsed.data.fileName ?? "unknown").slice(0, 80),
+          verdict: "BLOCK",
+          statusCode: outcome.statusCode,
+          code: outcome.code,
+        });
+        if (outcome.statusCode === 415 || outcome.code.includes("SPOOF") || outcome.code.includes("BOMB")) {
+          observePromAttack(outcome.code, "HIGH");
+          emitSocAlert({
+            id: requestId,
+            timestamp: new Date().toISOString(),
+            source: "DLP_SCANNER",
+            verdict: "BLOCK",
+            riskLevel: "HIGH",
+            riskScore: 88,
+            attackType: outcome.code,
+            piiRedactedCount: 0,
+            summary: outcome.message,
+            auditHash: auditEntry.hash,
+          });
+        }
+        sendEnvelope(
+          outcome.statusCode,
+          {
+            success: false,
+            error: { code: outcome.code, message: outcome.message },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs,
+              engine: "deterministic-rules-fallback",
+              auditHash: auditEntry.hash,
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const auditEntry = recordAuditEvent("PROD_FILE_DLP_SCAN", {
+        fileName: outcome.data.fileName.slice(0, 80),
+        format: outcome.data.detectedFormat,
+        verdict: outcome.data.dlpReport.verdict,
+        riskScore: outcome.data.dlpReport.riskScore,
+        totalFindings: outcome.data.dlpReport.totalFindings,
+        fileSizeBytes: outcome.data.fileSizeBytes,
+      });
+
+      recordTelemetry({
+        endpoint: "dlpDocumentScan",
+        verdict: outcome.data.dlpReport.verdict,
+        attackType: outcome.data.dlpReport.totalFindings > 0 ? "DLP_SECRET_LEAK" : undefined,
+        latencyMs,
+      });
+
+      if (outcome.data.dlpReport.verdict === "BLOCK") {
+        observePromAttack("DLP_BINARY_FILE_LEAK", outcome.data.dlpReport.riskLevel);
+        emitSocAlert({
+          id: requestId,
+          timestamp: new Date().toISOString(),
+          source: "DLP_SCANNER",
+          verdict: "BLOCK",
+          riskLevel: outcome.data.dlpReport.riskLevel,
+          riskScore: outcome.data.dlpReport.riskScore,
+          attackType: "DLP_SECRET_LEAK",
+          piiRedactedCount: outcome.data.dlpReport.totalFindings,
+          summary: `Binary ${outcome.data.detectedFormat} DLP blocked '${outcome.data.fileName}' (${outcome.data.dlpReport.totalFindings} secrets/PII found).`,
+          auditHash: auditEntry.hash,
+        });
+      }
+
+      sendEnvelope<RealFileScanResponse>(
+        200,
+        {
+          success: true,
+          data: outcome.data,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs,
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11c. POST /api/v1/defense/prod/alerts/test — SOAR Alert Dispatcher Test & Retry/DLQ
+    if (req.method === "POST" && pathname === "/api/v1/defense/prod/alerts/test") {
+      const adminAuth = verifyAdminAuthorization(req.headers);
+      if (!adminAuth.authorized) {
+        sendEnvelope(
+          adminAuth.statusCode ?? 403,
+          {
+            success: false,
+            error: {
+              code: adminAuth.code ?? "FORBIDDEN_ADMIN_REQUIRED",
+              message: adminAuth.message ?? "Admin authorization required.",
+            },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      interface SoarTestRequestBody extends Partial<SoarIncidentAlert> {
+        channels?: SoarChannel[];
+        dryRun?: boolean;
+        targetUrlOverride?: Partial<Record<SoarChannel, string>>;
+        hmacSecretOverride?: string;
+        retryDelaysMs?: number[];
+        timeoutMs?: number;
+      }
+
+      const parsed = await readJsonBody<SoarTestRequestBody>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const d = parsed.data;
+      const incident: SoarIncidentAlert = {
+        incidentId: typeof d.incidentId === "string" ? d.incidentId : undefined,
+        severity: d.severity ?? "HIGH",
+        title: typeof d.title === "string" && d.title.trim() ? d.title.trim() : "AI Defense SOC Test Incident",
+        summary:
+          typeof d.summary === "string" && d.summary.trim()
+            ? d.summary.trim()
+            : "Kiểm thử cảnh báo SOAR thời gian thực (Slack Block Kit / Teams Adaptive Card / Telegram / HMAC Webhook).",
+        attackType: typeof d.attackType === "string" && d.attackType.trim() ? d.attackType.trim() : "PROMPT_INJECTION_TEST",
+        riskScore: typeof d.riskScore === "number" ? d.riskScore : 92,
+        tenantId: typeof d.tenantId === "string" ? d.tenantId : activeTenantLabel,
+        source: typeof d.source === "string" ? d.source : "SOAR_TEST_ENDPOINT",
+        traceId: traceCtx.traceId,
+        metadata: d.metadata,
+      };
+
+      const dispatchRes = await dispatchSoarAlert(incident, {
+        channels: Array.isArray(d.channels) ? d.channels : undefined,
+        dryRun: typeof d.dryRun === "boolean" ? d.dryRun : undefined,
+        targetUrlOverride: d.targetUrlOverride,
+        hmacSecretOverride: typeof d.hmacSecretOverride === "string" ? d.hmacSecretOverride : undefined,
+        retryDelaysMs: Array.isArray(d.retryDelaysMs) ? d.retryDelaysMs : undefined,
+        timeoutMs: typeof d.timeoutMs === "number" ? d.timeoutMs : undefined,
+      });
+
+      const auditEntry = recordAuditEvent("SOAR_ALERT_DISPATCH", {
+        incidentId: dispatchRes.incidentId,
+        channelsCount: dispatchRes.deliveries.length,
+        deliveredCount: dispatchRes.deliveries.filter((x) => x.status === "DELIVERED").length,
+        deadLetteredCount: dispatchRes.deliveries.filter((x) => x.status === "DEAD_LETTERED").length,
+        dryRunCount: dispatchRes.deliveries.filter((x) => x.status === "DRY_RUN").length,
+      });
+
+      sendEnvelope<{ incidentId: string; deliveries: SoarDeliveryAttemptRecord[] }>(
+        200,
+        {
+          success: true,
+          data: dispatchRes,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs: Math.round(performance.now() - started),
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11d. GET /api/v1/defense/prod/alerts/queue — SOAR Delivery History & Dead-Letter Queue
+    if (req.method === "GET" && pathname === "/api/v1/defense/prod/alerts/queue") {
+      const snapshot = getSoarAlertQueueSnapshot();
+      sendEnvelope<SoarQueueSnapshot>(
         200,
         {
           success: true,

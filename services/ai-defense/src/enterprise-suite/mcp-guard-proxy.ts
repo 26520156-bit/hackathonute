@@ -8,6 +8,7 @@ import {
   sha256HexSync,
 } from "@hackathon/security-core";
 import { decodeObfuscatedPayloads } from "./obfuscation-decoder";
+import { PersistentWalStore, type WalRecoveryReport } from "../../production-core/persistent-wal-store";
 
 /**
  * LÁ CHẮN CHỐNG ĐẦU ĐỘC MCP SERVER & RUG-PULL — OWASP AGENTIC AI 2026
@@ -64,7 +65,32 @@ interface PinnedToolSchema {
   pinnedAt: string;
 }
 
+const mcpPinWalStore = new PersistentWalStore<
+  Record<string, PinnedToolSchema>,
+  "PIN_TOOL",
+  { registryKey: string; pin: PinnedToolSchema }
+>({
+  namespace: "mcp-schema-pins",
+  compactThreshold: 100,
+  initialState: () => ({}),
+  applyOp: (state, op, payload) => {
+    if (op === "PIN_TOOL") {
+      state[payload.registryKey] = { ...payload.pin };
+    }
+    return state;
+  },
+});
+
 const pinnedToolRegistry = new Map<string, PinnedToolSchema>();
+
+function syncPinsFromWal(): void {
+  pinnedToolRegistry.clear();
+  for (const [k, v] of Object.entries(mcpPinWalStore.getState())) {
+    pinnedToolRegistry.set(k, { ...v });
+  }
+}
+
+syncPinsFromWal();
 
 interface PoisoningRule {
   id: string;
@@ -191,11 +217,13 @@ export function inspectMcpManifest(
       });
       maxRiskScore = Math.max(maxRiskScore, finalToolScore);
     } else if (!existingPin) {
-      // Chỉ ghim SHA-256 cho các tool sạch ở lần duyệt đầu tiên
-      pinnedToolRegistry.set(registryKey, {
+      // Chỉ ghim SHA-256 cho các tool sạch ở lần duyệt đầu tiên (lưu bền vững WAL chống Rug-Pull sau restart)
+      const pin: PinnedToolSchema = {
         hash: currentHash,
         pinnedAt: new Date().toISOString(),
-      });
+      };
+      pinnedToolRegistry.set(registryKey, pin);
+      mcpPinWalStore.append("PIN_TOOL", { registryKey, pin });
     }
   }
 
@@ -231,4 +259,20 @@ export function inspectMcpManifest(
 
 export function getPinnedMcpToolsCount(): number {
   return pinnedToolRegistry.size;
+}
+
+export function rehydrateMcpPinStore(
+  customStorageDir?: string,
+): WalRecoveryReport<Record<string, PinnedToolSchema>> {
+  const report = mcpPinWalStore.rehydrate(customStorageDir);
+  syncPinsFromWal();
+  return report;
+}
+
+export function compactMcpPinStore(): { compacted: boolean; lastSeq: number; snapshotSha256: string | null } {
+  return mcpPinWalStore.compact();
+}
+
+export function getMcpPinPersistenceStats() {
+  return mcpPinWalStore.getStats();
 }
