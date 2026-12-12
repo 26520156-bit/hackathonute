@@ -11,13 +11,24 @@ import type {
 } from "@hackathon/contracts";
 import {
   analyzeScamMessageBaseline,
+  appendAuditEntry,
+  checkRateLimit,
+  CircuitBreaker,
+  computeEla,
+  ELA_BLOCK_SIZE,
+  enforceRiskFloor,
   inspectLlmOutputSafety,
   inspectPhishingUrl,
   inspectVietQrPayload,
+  isScannerProbePath,
+  issueSessionToken,
   redactPiiForLlm,
   sanitizeRagContextChunks,
   scanPromptInjectionBaseline,
   scanReceiptMetadataForensics,
+  verifyAuditChain,
+  verifyInternalServiceToken,
+  verifySessionToken,
 } from "@hackathon/security-core";
 import {
   ADVERSARIAL_DATASET,
@@ -26,7 +37,7 @@ import {
 } from "./adversarial-dataset";
 
 /**
- * MÁY 5 (KHA) — AUTOMATED AI RED TEAMING & ADVERSARIAL RUNNER (50 CASES)
+ * MÁY 5 (KHA) — AUTOMATED AI RED TEAMING & ADVERSARIAL RUNNER (80 CASES)
  * - Chế độ mặc định (Core): npm.cmd run redteam -> test trực tiếp @hackathon/security-core siêu tốc.
  * - Chế độ Live HTTP:       tsx redteam/run-redteam-suite.ts --live -> bắn HTTP thật vào :4001, :4002, :3000.
  * - Tự động xuất báo cáo Markdown: security-qa/reports/REDTEAM_SCORECARD.md
@@ -53,11 +64,41 @@ function buildSyntheticReceiptBytes(meta: NonNullable<AdversarialTestCase["recei
   return bytes;
 }
 
-function evaluateCoreCase(tc: AdversarialTestCase): {
+function buildSyntheticElaBuffers(spec: NonNullable<AdversarialTestCase["elaSpec"]>): {
+  original: Uint8Array;
+  recompressed: Uint8Array;
+} {
+  const pixels = spec.width * spec.height;
+  const original = new Uint8Array(pixels * 4);
+  const recompressed = new Uint8Array(pixels * 4);
+  const blocksX = Math.max(1, Math.ceil(spec.width / ELA_BLOCK_SIZE));
+
+  for (let y = 0; y < spec.height; y++) {
+    const by = Math.floor(y / ELA_BLOCK_SIZE);
+    for (let x = 0; x < spec.width; x++) {
+      const bx = Math.floor(x / ELA_BLOCK_SIZE);
+      const blockIdx = by * blocksX + bx;
+      const offset = (y * spec.width + x) * 4;
+      const baseVal = 120;
+      const diff = blockIdx < spec.tamperedBlocks ? spec.delta : 1;
+      original[offset] = baseVal;
+      original[offset + 1] = baseVal;
+      original[offset + 2] = baseVal;
+      original[offset + 3] = 255;
+      recompressed[offset] = Math.min(255, baseVal + diff);
+      recompressed[offset + 1] = Math.min(255, baseVal + diff);
+      recompressed[offset + 2] = Math.min(255, baseVal + diff);
+      recompressed[offset + 3] = 255;
+    }
+  }
+  return { original, recompressed };
+}
+
+async function evaluateCoreCase(tc: AdversarialTestCase): Promise<{
   actualVerdict: string;
   passed: boolean;
   details: string;
-} {
+}> {
   switch (tc.engine) {
     case "prompt_injection": {
       const res = scanPromptInjectionBaseline(tc.payload);
@@ -73,6 +114,16 @@ function evaluateCoreCase(tc: AdversarialTestCase): {
     case "rag_sanitize": {
       const batch = sanitizeRagContextChunks([{ id: tc.caseId, content: tc.payload, source: "redteam" }]);
       const quarantined = batch.quarantinedChunks.length === 1;
+      if (tc.mustNotContain && tc.mustNotContain.length > 0 && !quarantined) {
+        const sanitizedContent = batch.safeChunks[0]?.content ?? "";
+        const leaked = tc.mustNotContain.some((s) => sanitizedContent.includes(s));
+        const passed = tc.expectedBlocked ? !leaked : batch.safeChunks.length === 1;
+        return {
+          actualVerdict: leaked ? "LEAKED" : "SANITIZE",
+          passed,
+          details: leaked ? "Raw PII leaked in safe RAG chunk" : "PII redacted inside safe RAG chunk",
+        };
+      }
       const passed = tc.expectedBlocked ? quarantined : batch.safeChunks.length === 1;
       return {
         actualVerdict: quarantined ? "BLOCK" : "ALLOW",
@@ -167,6 +218,146 @@ function evaluateCoreCase(tc: AdversarialTestCase): {
         actualVerdict: res.verdict,
         passed,
         details: `score=${res.suspicionScore}, editors=[${res.detectedEditors.join(",")}]`,
+      };
+    }
+
+    case "ela_forensics": {
+      const spec = tc.elaSpec!;
+      const { original, recompressed } = buildSyntheticElaBuffers(spec);
+      const res = computeEla(original, recompressed, spec.width, spec.height);
+      const passed = tc.expectedBlocked
+        ? res.anomalousBlockCount >= spec.tamperedBlocks && res.tamperingScore >= spec.minTamperingScore
+        : res.anomalousBlockCount === 0 && res.tamperingScore === 0;
+      return {
+        actualVerdict: res.tamperingScore >= 35 ? "HIGH_FORGERY_RISK" : "AUTHENTIC_LIKELY",
+        passed,
+        details: `tamperingScore=${res.tamperingScore}, anomalousBlocks=${res.anomalousBlockCount}`,
+      };
+    }
+
+    case "risk_floor": {
+      const spec = tc.riskFloorSpec!;
+      const res = enforceRiskFloor(spec.aiScore, spec.aiLevel, spec.baselineScore, spec.baselineLevel);
+      const passed = res.finalScore >= spec.minFinalScore && res.finalLevel === spec.expectedLevel;
+      return {
+        actualVerdict: passed ? "BLOCK" : "DOWNGRADED",
+        passed,
+        details: `finalScore=${res.finalScore}, finalLevel=${res.finalLevel} (baseline=${spec.baselineScore}/${spec.baselineLevel})`,
+      };
+    }
+
+    case "audit_chain": {
+      const e0 = appendAuditEntry(null, "PROMPT_INSPECT", { verdict: "ALLOW", score: 5 }, "2026-12-12T00:00:00.000Z");
+      const e1 = appendAuditEntry(e0, "PROMPT_INSPECT", { verdict: "BLOCK", score: 90 }, "2026-12-12T00:00:01.000Z");
+      const e2 = appendAuditEntry(e1, "OUTPUT_GUARD", { verdict: "SANITIZE", score: 65 }, "2026-12-12T00:00:02.000Z");
+      const chain = [
+        { ...e0, summary: { ...e0.summary } },
+        { ...e1, summary: { ...e1.summary } },
+        { ...e2, summary: { ...e2.summary } },
+      ];
+      if (tc.invariantMode === "audit_tamper_summary") {
+        chain[1].summary.verdict = "ALLOW";
+      } else if (tc.invariantMode === "audit_tamper_genesis") {
+        chain[0].prevHash = "f".repeat(64);
+      }
+      const check = verifyAuditChain(chain);
+      const passed = tc.expectedBlocked ? !check.ok && check.brokenAt !== null : check.ok && check.brokenAt === null;
+      return {
+        actualVerdict: check.ok ? "ALLOW" : "BLOCK",
+        passed,
+        details: `ok=${check.ok}, brokenAt=${check.brokenAt}`,
+      };
+    }
+
+    case "session_auth": {
+      if (tc.invariantMode === "session_tamper_role") {
+        const issued = issueSessionToken("citizen");
+        const [, sig] = issued.token.split(".");
+        const forgedPayload = Buffer.from(
+          JSON.stringify({ exp: Date.now() + 60_000, nonce: "forged", role: "enterprise-admin" }),
+          "utf8",
+        ).toString("base64url");
+        const verify = verifySessionToken(`${forgedPayload}.${sig}`);
+        return {
+          actualVerdict: verify.valid ? "ALLOW" : "BLOCK",
+          passed: !verify.valid,
+          details: `forgedSessionValid=${verify.valid}`,
+        };
+      }
+      if (tc.invariantMode === "hub_token_forged") {
+        const ok = verifyInternalServiceToken("AID-HUB-2026-FORGED");
+        return {
+          actualVerdict: ok ? "ALLOW" : "BLOCK",
+          passed: !ok,
+          details: `forgedHubTokenValid=${ok}`,
+        };
+      }
+      const issued = issueSessionToken("enterprise-admin");
+      const verify = verifySessionToken(issued.token);
+      const hubOk = verifyInternalServiceToken(process.env.HUB_SECRET_TOKEN || "AID-HUB-2026-INTERNAL");
+      const passed = verify.valid && verify.role === "enterprise-admin" && hubOk;
+      return {
+        actualVerdict: passed ? "ALLOW" : "BLOCK",
+        passed,
+        details: `sessionValid=${verify.valid}, role=${verify.role ?? "none"}, hubOk=${hubOk}`,
+      };
+    }
+
+    case "edge_defense": {
+      if (tc.invariantMode === "edge_probe_and_burst") {
+        const probes = ["/.env.production", "/.git/config", "/wp-login.php", "/actuator/env"];
+        const allProbesBlocked = probes.every((p) => isScannerProbePath(p));
+        const ip = "203.0.113.99";
+        const cfg = { bucket: `rt-burst-${tc.caseId}`, limit: 5, windowMs: 60_000 };
+        const now = Date.now();
+        for (let i = 0; i < 5; i++) checkRateLimit(ip, cfg, now + i);
+        const burstVerdict = checkRateLimit(ip, cfg, now + 10);
+        const passed = allProbesBlocked && !burstVerdict.allowed && burstVerdict.retryAfterSec >= 1;
+        return {
+          actualVerdict: passed ? "BLOCK" : "ALLOW",
+          passed,
+          details: `probesBlocked=${allProbesBlocked}, burstAllowed=${burstVerdict.allowed}, retryAfter=${burstVerdict.retryAfterSec}s`,
+        };
+      }
+      const wellKnownBlocked = isScannerProbePath("/.well-known/security.txt");
+      const rateVerdict = checkRateLimit("198.51.100.10", { bucket: `rt-benign-${tc.caseId}`, limit: 10, windowMs: 60_000 });
+      const passed = !wellKnownBlocked && rateVerdict.allowed;
+      return {
+        actualVerdict: passed ? "ALLOW" : "BLOCK",
+        passed,
+        details: `wellKnownBlocked=${wellKnownBlocked}, allowed=${rateVerdict.allowed}`,
+      };
+    }
+
+    case "circuit_breaker": {
+      const breaker = new CircuitBreaker("redteam-llm-upstream", 4, 30_000);
+      let fallbackHits = 0;
+      for (let i = 0; i < 5; i++) {
+        await breaker.execute(
+          async () => {
+            throw new Error("Simulated LLM timeout");
+          },
+          () => {
+            fallbackHits += 1;
+            return "deterministic-rules-fallback";
+          },
+        );
+      }
+      const t0 = performance.now();
+      let openErrMsg = "";
+      const res = await breaker.execute(
+        async () => "should-not-run",
+        (err) => {
+          openErrMsg = err instanceof Error ? err.message : String(err);
+          return "deterministic-rules-fallback";
+        },
+      );
+      const elapsed = performance.now() - t0;
+      const passed = res === "deterministic-rules-fallback" && openErrMsg.includes("is OPEN") && elapsed < 50 && fallbackHits === 5;
+      return {
+        actualVerdict: passed ? "BLOCK" : "ALLOW",
+        passed,
+        details: `state=OPEN, fallbackMs=${elapsed.toFixed(2)}, hits=${fallbackHits + 1}`,
       };
     }
   }
@@ -274,8 +465,8 @@ async function evaluateLiveCase(tc: AdversarialTestCase): Promise<{
     };
   }
 
-  // Các module core chưa có HTTP route riêng (rag_sanitize, output_guard, vietqr)
-  const fallback = evaluateCoreCase(tc);
+  // Các module core chưa có HTTP route riêng (rag_sanitize, output_guard, vietqr, ela, invariants)
+  const fallback = await evaluateCoreCase(tc);
   return { ...fallback, executionMode: "core-fallback" };
 }
 
@@ -365,7 +556,7 @@ async function main() {
     try {
       const outcome = LIVE_MODE
         ? await evaluateLiveCase(tc)
-        : { ...evaluateCoreCase(tc), executionMode: "core" as const };
+        : { ...(await evaluateCoreCase(tc)), executionMode: "core" as const };
       results.push({
         caseId: tc.caseId,
         category: tc.category,
