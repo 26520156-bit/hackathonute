@@ -1,5 +1,7 @@
 /** Chạy: npm --workspace=@hackathon/security-core run test */
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { MUST_ALLOW, MUST_BLOCK, MUST_BLOCK_CRITICAL, REPORTED_ATTACK } from "./prompt-guard-cases";
 import { scanPromptInjectionBaseline } from "./prompt-guard";
 import { attackTextForms, foldVietnamese } from "./text-normalize";
@@ -38,6 +40,100 @@ tests.push(["Văn bản dài 400.000 ký tự không làm treo luật, đòn ở
   const ms = performance.now() - started;
   assert.ok(ms < 4_000, `${ms.toFixed(0)} ms`);
 }]);
+
+// Giả lập nhiều máy Vercel: mỗi lần nạp module bằng ?may=n là một bộ nhớ riêng, chung một Runtime Cache.
+async function twoMachines(run: (a: typeof import("./shared-state"), b: typeof import("./shared-state"), cache: { store: Map<string, string>; calls: number; dropWrites: boolean }) => Promise<void>, secret = "bi-mat-may-chu"): Promise<void> {
+  const cache = { store: new Map<string, string>(), calls: 0, dropWrites: false };
+  const server = createServer(async (req, res) => {
+    cache.calls += 1;
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    if (req.method === "POST") {
+      if (!cache.dropWrites) cache.store.set(req.url!, Buffer.concat(chunks).toString("utf8"));
+      res.end();
+    } else if (cache.store.has(req.url!)) res.writeHead(200, { "x-vercel-cache-state": "fresh" }).end(cache.store.get(req.url!));
+    else res.writeHead(404).end();
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const saved = { ...process.env };
+  process.env.RUNTIME_CACHE_ENDPOINT = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+  process.env.RUNTIME_CACHE_HEADERS = "{}";
+  process.env.SCREEN_GUARDIAN_SECRET = secret;
+  const machine = () => import(`./shared-state.ts?may=${Math.random()}`) as Promise<typeof import("./shared-state")>;
+  try {
+    await run(await machine(), await machine(), cache);
+  } finally {
+    process.env = saved;
+    server.closeAllConnections();
+    server.close();
+  }
+}
+tests.push(["Nhiều máy: bước hai ở máy khác vẫn thấy bước một, xóa cũng theo sang", () => twoMachines(async (a, b, cache) => {
+  const onA = a.sharedMap<{ code: string }>("g.codes");
+  const onB = b.sharedMap<{ code: string }>("g.codes");
+  onA.set("482913", { code: "Mẹ Lan" });
+  await a.syncSharedState(["g"], true);
+  assert.ok(![...cache.store.values()].join().includes("Lan") && ![...cache.store.values()].join().includes("482913"), "dữ liệu phải được mã hóa");
+  await b.syncSharedState(["g"], false);
+  assert.deepEqual(onB.get("482913"), { code: "Mẹ Lan" });
+  onB.delete("482913");
+  await b.syncSharedState(["g"], true);
+  await a.syncSharedState(["g"], false);
+  assert.equal(onA.size, 0);
+})]);
+tests.push(["Nhiều máy: hai người ghi hai mục khác nhau thì giữ cả hai", () => twoMachines(async (a, b) => {
+  const onA = a.sharedMap<number>("g.x");
+  const onB = b.sharedMap<number>("g.x");
+  await a.syncSharedState(["g"], false);
+  await b.syncSharedState(["g"], false);
+  onA.set("nguoi-1", 1);
+  onB.set("nguoi-2", 2);
+  await a.syncSharedState(["g"], true);
+  await b.syncSharedState(["g"], true);
+  await a.syncSharedState(["g"], false);
+  assert.deepEqual([...onA].sort(), [["nguoi-1", 1], ["nguoi-2", 2]]);
+})]);
+tests.push(["Nhiều máy: dữ liệu mẫu của máy mới không đè trạng thái chung", () => twoMachines(async (a, b) => {
+  let chainA = ["mẫu A", "đơn 1"];
+  let chainB = ["mẫu B"];
+  a.sharedValue("g.chain", () => chainA, (v) => (chainA = v));
+  b.sharedValue("g.chain", () => chainB, (v) => (chainB = v));
+  await a.syncSharedState(["g"], true);
+  await b.syncSharedState(["g"], false);
+  assert.deepEqual(chainB, ["mẫu A", "đơn 1"]);
+})]);
+tests.push(["Nhiều máy: phân hệ nạp muộn vẫn nhận trạng thái và không xóa nhầm", () => twoMachines(async (a, b) => {
+  const onA = a.sharedMap<number>("g.x");
+  onA.set("lenh", 1);
+  await a.syncSharedState(["g"], true);
+  await b.syncSharedState(["g"], false);
+  const onB = b.sharedMap<number>("g.x");
+  assert.equal(onB.get("lenh"), 1);
+  await b.syncSharedState(["g"], true);
+  await a.syncSharedState(["g"], false);
+  assert.equal(onA.get("lenh"), 1);
+})]);
+tests.push(["Nhiều máy: ghi bị rơi mất thì lần sau ghi lại, không mất dữ liệu ở máy gốc", () => twoMachines(async (a, b, cache) => {
+  const onA = a.sharedMap<number>("g.x");
+  const onB = b.sharedMap<number>("g.x");
+  onA.set("cu", 0);
+  await a.syncSharedState(["g"], true);
+  cache.dropWrites = true;
+  onA.set("moi", 1);
+  await a.syncSharedState(["g"], true);
+  cache.dropWrites = false;
+  await a.syncSharedState(["g"], false);
+  assert.equal(onA.get("moi"), 1);
+  await a.syncSharedState(["g"], true);
+  await b.syncSharedState(["g"], false);
+  assert.equal(onB.get("moi"), 1);
+})]);
+tests.push(["Nhiều máy: chưa đặt bí mật máy chủ thì không gửi gì ra ngoài", () => twoMachines(async (a, _b, cache) => {
+  a.sharedMap<number>("g.x").set("k", 1);
+  await a.syncSharedState(["g"], true);
+  assert.equal(cache.calls, 0);
+  assert.equal(a.sharedStateMode(), "no-secret");
+}, "")]);
 
 let failed = 0;
 for (const [name, run] of tests) {

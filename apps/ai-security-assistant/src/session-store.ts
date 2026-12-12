@@ -1,3 +1,4 @@
+import { sharedMap } from "@hackathon/security-core";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { open, rename, stat } from "node:fs/promises";
@@ -87,7 +88,7 @@ function decode(line: string): WalRecord | null {
 }
 
 export class SessionStore {
-  private readonly sessions = new Map<string, Session>();
+  private readonly sessions = sharedMap<Session>("assistant.sessions");
   private pending: string[] = [];
   private chain: Promise<void> = Promise.resolve();
   private scheduled: Promise<void> | null = null;

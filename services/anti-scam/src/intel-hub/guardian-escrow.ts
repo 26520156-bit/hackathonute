@@ -2,7 +2,7 @@ import { createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type AuditChainEntry, canonicalJson, sha256HexSync } from "@hackathon/security-core";
+import { type AuditChainEntry, canonicalJson, sha256HexSync, serverKey, sharedMap } from "@hackathon/security-core";
 import { writeFileAtomic } from "./atomic-file";
 import { IntelInputError, lookupIndicator } from "./community-threat-registry";
 import { type RiskFusionRequest, type RiskFusionResponse, assessRiskFusion } from "./risk-fusion-engine";
@@ -96,8 +96,9 @@ const PIN_LOCKOUT_MS = 5 * 60_000;
 const PANIC_LOCK_MS = 24 * 3_600_000;
 const PIN_RE = /^\d{6}$/;
 
-// Khóa mới mỗi lần chạy: sau restart mọi token cũ vô hiệu, nên mất tập nonce trong RAM không mở đường cho replay.
-const SIGNING_KEY = randomBytes(32);
+// Chưa đặt SCREEN_GUARDIAN_SECRET thì là khóa mới mỗi lần chạy: sau restart mọi token cũ vô hiệu.
+// Có đặt thì mọi máy dùng chung khóa, và tập nonce đã dùng cũng được chia sẻ để không dùng lại được token.
+const SIGNING_KEY = serverKey("guardian-challenge");
 const hmac = (text: string) => createHmac("sha256", SIGNING_KEY).update(text).digest();
 
 interface PinRecord {
@@ -112,9 +113,10 @@ interface PinRecord {
 type PinScope = "DECIDE" | "PANIC";
 
 // shortcut: trạng thái dành cho một tiến trình, chuyển sang DB khi chạy nhiều instance.
-const pinRecords = new Map<string, PinRecord>();
-const pinFailures = new Map<string, { count: number; lockedUntil: number }>();
-const consumedNonces = new Map<string, number>();
+const pinRecords = sharedMap<PinRecord>("guardian.pinRecords");
+const pinFailures = sharedMap<{ count: number; lockedUntil: number }>("guardian.pinFailures");
+const consumedNonces = sharedMap<number>("guardian.consumedNonces");
+// Cố ý không chia sẻ giữa các máy: tài khoản mẫu khóa được không cần PIN, chia sẻ thì một người bấm là cả web demo bị đóng băng 24 giờ.
 const panicLocks = new Map<string, number>();
 const auditLog = new SealedLog("GUARDIAN_AUDIT", "guardian");
 

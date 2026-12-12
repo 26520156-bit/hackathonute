@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { withSessionAiKey } from "../shared/security-core/src/session-ai-key";
+import { sharedStateMode, syncSharedState } from "../shared/security-core/src/shared-state";
 
 /**
  * TRUSTSHIELD.AI — UNIFIED 11-IN-1 VERCEL SERVERLESS GATEWAY & SINGLE-PORT LAUNCHER
@@ -906,6 +907,20 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   await withSessionAiKey(req.headers, () => handleRequest(req, res));
 }
 
+/** Việc cần nhiều bước thì trạng thái phải theo người dùng sang máy khác. Phần sau là tên nhóm trong sharedMap. */
+const SHARED_STATE_ROUTES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\/scam\/intel\/|\/bot\/family\//, "guardian"],
+  [/\/(?:de)?tokenize-pii$/, "vault"],
+  [/\/api\/(?:v1\/)?bot\/|\/webhooks?\//, "family"],
+  [/\/api\/v1\/pos\//, "pos"],
+  [/\/voice-job\/live-call\//, "calls"],
+  [/\/api\/v1\/assistant\//, "assistant"],
+  [/\/api\/v1\/guardian\//, "screen"],
+  [/\/api\/v1\/legal\//, "legal"],
+  [/\/api\/v1\/mcp\/|\/mcp$/, "mcp"],
+  [/\/api\/v1\/academy\/certificates/, "academy"],
+];
+
 async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const secFetchDest = String(req.headers["sec-fetch-dest"] ?? "").trim().toLowerCase();
   const isIframeDest = secFetchDest === "iframe";
@@ -983,6 +998,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
           success: true,
           mode: process.env.VERCEL === "1" ? "vercel-unified-11-in-1" : "local-unified-11-in-1",
           totalServices: checks.length,
+          sharedState: sharedStateMode(),
           healthyServices: checks.filter((c) => c.ok).length,
           services: checks,
         }),
@@ -1019,8 +1035,19 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       return;
     }
 
+    const sharedGroups = SHARED_STATE_ROUTES.filter(([route]) => route.test(pathname)).map(([, group]) => group);
+    await syncSharedState(sharedGroups, false);
+
     // 3. Cho phép truyền thẳng stream SSE nếu client kết nối /stream hoặc /events
     if (pathname.endsWith("/stream") || pathname.endsWith("/events")) {
+      if (req.method === "POST") {
+        // Trả lời từng chữ vẫn phải lưu phiên trước khi đóng, vì Vercel dừng máy ngay sau đó.
+        const end = res.end.bind(res) as (...args: unknown[]) => ServerResponse;
+        res.end = ((...args: unknown[]) => {
+          void syncSharedState(sharedGroups, true).then(() => end(...args));
+          return res;
+        }) as typeof res.end;
+      }
       req.url = `${rewrittenPath}${parsedUrl.search}`;
       targetServer.emit("request", req, res);
       return;
@@ -1034,6 +1061,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       req.headers,
       bodyBuf,
     );
+    await syncSharedState(sharedGroups, true);
 
     const isServerError =
       captured.statusCode === 500 || captured.statusCode === 502 || captured.statusCode === 503;

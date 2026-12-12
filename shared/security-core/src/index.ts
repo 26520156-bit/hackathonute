@@ -18,3 +18,4 @@ export * from "./http-hardening";
 export * from "./llm-models";
 export * from "./vn-number-validator";
 export * from "./session-ai-key";
+export * from "./shared-state";

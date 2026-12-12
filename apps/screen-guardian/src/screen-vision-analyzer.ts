@@ -16,6 +16,7 @@ import {
   testAiKey,
   validateUploadMagicBytes,
   type AiProvider,
+  sharedMap,
 } from "@hackathon/security-core";
 import type { ConsentAndDeviceGuard, DeviceType } from "./consent-and-device-guard";
 import type { GuardianWalStore } from "./wal-store";
@@ -300,7 +301,7 @@ const SENSITIVE_FIELD_PATTERNS: { re: RegExp; label: string; weight: number }[] 
 ];
 
 export class ScreenVisionAnalyzer {
-  private readonly pendingChallenges = new Map<string, PendingPiiChallenge>();
+  private readonly pendingChallenges = sharedMap<PendingPiiChallenge>("screen.challenges");
   private framesAnalyzed = 0;
   private alertsTriggered = 0;
 

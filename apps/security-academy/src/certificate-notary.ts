@@ -10,7 +10,7 @@ import {
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { canonicalJson, sha256HexSync } from "@hackathon/security-core";
+import { canonicalJson, sha256HexSync, sharedMap, sharedValue } from "@hackathon/security-core";
 import { TRACK_METADATA, type AcademyTrackId } from "./curriculum-corpus";
 
 const DEFAULT_WAL_PATH = join(fileURLToPath(new URL("..", import.meta.url)), ".cache", "academy-wal.jsonl");
@@ -46,11 +46,22 @@ export class CertificateNotary {
   private privateKey!: KeyObject;
   private publicPem = "";
   private publicKeyFingerprintSha256 = "";
-  private readonly certs = new Map<string, IssuedCertificateRecord>();
+  private readonly certs = sharedMap<IssuedCertificateRecord>("academy.certs");
 
   constructor(walPath?: string) {
     this.walPath = walPath || process.env.ACADEMY_WAL_PATH || DEFAULT_WAL_PATH;
     this.loadOrInitFromWal();
+    // Chứng chỉ ký ở máy này phải xác minh được ở máy khác.
+    sharedValue(
+      "academy.keys",
+      () => this.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+      (pem) => {
+        this.privateKey = createPrivateKey(pem);
+        this.publicKey = createPublicKey(pem);
+        this.publicPem = this.publicKey.export({ type: "spki", format: "pem" }).toString();
+        this.publicKeyFingerprintSha256 = sha256HexSync(this.publicPem);
+      },
+    );
   }
 
   private appendWal(rec: NotaryWalLine): void {

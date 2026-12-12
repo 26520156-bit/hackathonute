@@ -4,7 +4,7 @@ import {
   randomBytes,
   randomUUID,
 } from "node:crypto";
-import { maskAccountNumber, maskCccd, maskEmail, maskPhone } from "@hackathon/security-core";
+import { maskAccountNumber, maskCccd, maskEmail, maskPhone, serverKey, sharedMap } from "@hackathon/security-core";
 import { isLikelyPaymentCard } from "../enterprise-suite/dlp-document-scanner";
 
 /**
@@ -81,10 +81,10 @@ const VAULT_MASTER_KEY: Buffer = (() => {
   if (envHex && /^[0-9a-fA-F]{64}$/.test(envHex)) {
     return Buffer.from(envHex, "hex");
   }
-  return randomBytes(32);
+  return serverKey("pii-vault");
 })();
 
-const encryptedVaultStore = new Map<string, EncryptedVaultRecord>();
+const encryptedVaultStore = sharedMap<EncryptedVaultRecord>("vault.sessions");
 
 function purgeExpiredVaultSessions(nowMs = Date.now()): void {
   for (const [id, rec] of encryptedVaultStore.entries()) {

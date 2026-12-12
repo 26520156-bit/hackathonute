@@ -7,6 +7,7 @@ import {
   sha256HexSync,
   verifyAuditChain,
   type AuditChainEntry,
+  sharedMap,
 } from "@hackathon/security-core";
 
 /**
@@ -53,7 +54,7 @@ function computeLineHash(line: Omit<McpPinWalLine, "lineHash">): string {
 export class McpPinWalStore {
   private pinFilePath: string;
   private persistenceEnabled: boolean;
-  private pins = new Map<string, McpToolPinRecord>();
+  private pins = sharedMap<McpToolPinRecord>("mcp.pins");
   private lastSeq = 0;
   private lastRecovery: McpPinRecoveryStats;
 

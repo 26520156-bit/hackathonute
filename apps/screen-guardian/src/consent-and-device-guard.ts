@@ -9,6 +9,8 @@ import {
   sha256HexSync,
   timingSafeStringEqual,
   type SensitiveKind,
+  sharedMap,
+  sharedValue,
 } from "@hackathon/security-core";
 import type { GuardianWalStore } from "./wal-store";
 
@@ -178,16 +180,28 @@ function normalizeSessionId(raw: unknown): string {
 }
 
 export class ConsentAndDeviceGuard {
-  private readonly sessions = new Map<string, SessionConsentState>();
+  private readonly sessions = sharedMap<SessionConsentState>("screen.sessions");
   private readonly revokedTokenIds = new Set<string>();
   private readonly revokedSessions = new Set<string>();
-  private readonly pairingCodes = new Map<string, PendingPairingCode>();
-  private readonly hostAgents = new Map<string, PairedHostAgent>();
+  private readonly pairingCodes = sharedMap<PendingPairingCode>("screen.pairingCodes");
+  private readonly hostAgents = sharedMap<PairedHostAgent>("screen.hostAgents");
   private readonly revokedAgentIds = new Set<string>();
   private readonly eventListeners = new Set<(event: string, data: Record<string, unknown>) => void>();
 
   constructor(private readonly wal: GuardianWalStore) {
     this.replayFromWal();
+    sharedValue("screen.revokedTokenIds", () => [...this.revokedTokenIds], (ids) => {
+      this.revokedTokenIds.clear();
+      for (const id of ids) this.revokedTokenIds.add(id);
+    });
+    sharedValue("screen.revokedSessions", () => [...this.revokedSessions], (ids) => {
+      this.revokedSessions.clear();
+      for (const id of ids) this.revokedSessions.add(id);
+    });
+    sharedValue("screen.revokedAgentIds", () => [...this.revokedAgentIds], (ids) => {
+      this.revokedAgentIds.clear();
+      for (const id of ids) this.revokedAgentIds.add(id);
+    });
   }
 
   public subscribe(listener: (event: string, data: Record<string, unknown>) => void): () => void {

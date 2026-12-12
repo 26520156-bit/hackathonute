@@ -1,5 +1,5 @@
 import type { ActionVerdict, RiskLevel, ScamCategory } from "@hackathon/contracts";
-import { inspectPhishingUrl, isUnusableNumber, type VnNumberValidation } from "@hackathon/security-core";
+import { inspectPhishingUrl, isUnusableNumber, type VnNumberValidation, sharedMap } from "@hackathon/security-core";
 import { type BehavioralPattern, scoreBehavior } from "./behavioral-biometrics";
 import { type IndicatorKind, type IntelLookupResponse, IntelInputError, lookupIndicator, lookupOrExplain } from "./community-threat-registry";
 import { createEvidenceDossier } from "./evidence-dossier";
@@ -380,7 +380,7 @@ export interface DashboardGuardianResponse {
 }
 
 // M4 dùng challengeId ngắn thay cho token đã ký; token chỉ nằm ở server.
-const dashboardTokens = new Map<string, { token: string; expiresAt: number }>();
+const dashboardTokens = sharedMap<{ token: string; expiresAt: number }>("guardian.tokens");
 const MAX_DASHBOARD_TOKENS = 10_000;
 const FROZEN_CHALLENGE_ID = "KHOA-KHAN-CAP";
 

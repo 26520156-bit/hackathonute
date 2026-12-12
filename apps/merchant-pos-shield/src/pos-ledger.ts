@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CircuitBreaker, canonicalJson, maskAccountNumber, sha256HexSync } from "@hackathon/security-core";
+import { CircuitBreaker, canonicalJson, maskAccountNumber, sha256HexSync, sharedMap, sharedValue } from "@hackathon/security-core";
 import {
   buildVietQrPayload,
   computeAccountFingerprint,
@@ -92,11 +92,11 @@ type WalRecord =
 export class PosLedgerEngine {
   public readonly emitter = new EventEmitter();
   private readonly walPath: string;
-  private readonly standees = new Map<string, MerchantStandeeRecord>();
-  private readonly orders = new Map<string, PosOrderRecord>();
-  private readonly seenIpnTxIds = new Map<string, { orderCode: string; amountVnd: number; seenAt: string }>();
-  private readonly seenReceiptHashes = new Map<string, { orderCode: string; seenAt: string }>();
-  private readonly pinAttempts = new Map<string, { fails: number; lockedUntilMs: number | null }>();
+  private readonly standees = sharedMap<MerchantStandeeRecord>("pos.standees");
+  private readonly orders = sharedMap<PosOrderRecord>("pos.orders");
+  private readonly seenIpnTxIds = sharedMap<{ orderCode: string; amountVnd: number; seenAt: string }>("pos.ipn");
+  private readonly seenReceiptHashes = sharedMap<{ orderCode: string; seenAt: string }>("pos.receipts");
+  private readonly pinAttempts = sharedMap<{ fails: number; lockedUntilMs: number | null }>("pos.pinAttempts");
   private chain: HashChainEntry[] = [];
   private metrics = {
     ordersCreated: 0,
@@ -113,6 +113,7 @@ export class PosLedgerEngine {
     this.walPath = walPath || process.env.POS_WAL_PATH || DEFAULT_WAL_PATH;
     this.replayWal();
     this.ensureDefaultDemoStandee();
+    sharedValue("pos.chain", () => this.chain, (chain) => (this.chain = chain));
   }
 
   private appendWal(rec: WalRecord): void {

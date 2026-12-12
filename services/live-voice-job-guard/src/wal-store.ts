@@ -15,6 +15,7 @@ import {
   appendAuditEntry,
   verifyAuditChain,
   type AuditChainEntry,
+  sharedMap,
 } from "../../../shared/security-core/src/index";
 import { redactPiiStrict, scrubApiSecrets } from "./ai-provider-client";
 
@@ -64,7 +65,7 @@ interface WalLinePayload {
 
 export class VoiceJobWalStore {
   private readonly walPath: string;
-  private sessions = new Map<string, StoredCallSession>();
+  private sessions = sharedMap<StoredCallSession>("calls.sessions");
   private jobScans: StoredJobScanSummary[] = [];
   private auditChain: AuditChainEntry[] = [];
   private chainIntegrityOk = true;

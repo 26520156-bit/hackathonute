@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
-import { HttpSecurityError, canonicalJson, sha256HexSync, timingSafeStringEqual } from "@hackathon/security-core";
+import { HttpSecurityError, canonicalJson, sha256HexSync, timingSafeStringEqual, sharedMap } from "@hackathon/security-core";
 import type { GuardianWalStore } from "./wal-store";
 
 /**
@@ -270,8 +270,8 @@ function evaluateLivenessAcrossFrames(
 }
 
 export class BiometricAndPinVault {
-  private readonly faces = new Map<string, EnrolledFaceRecord>();
-  private readonly pins = new Map<string, EnrolledPinRecord>();
+  private readonly faces = sharedMap<EnrolledFaceRecord>("screen.faces");
+  private readonly pins = sharedMap<EnrolledPinRecord>("screen.pins");
 
   constructor(private readonly wal: GuardianWalStore) {
     this.replayFromWal();

@@ -10,6 +10,7 @@ import {
   sanitizeRagContextChunks,
   scanPromptInjectionBaseline,
   sha256HexSync,
+  sharedMap,
 } from "@hackathon/security-core";
 import type { JsonRpcMessage } from "./demo-upstream-mcp";
 import { McpAuditTrail, McpPinWalStore, type McpToolPinRecord } from "./mcp-pin-store";
@@ -250,7 +251,7 @@ export class McpSecurityFirewallEngine {
   readonly auditTrail: McpAuditTrail;
 
   private readonly startedAtMs = Date.now();
-  private readonly tickets = new Map<string, HumanApprovalTicket>();
+  private readonly tickets = sharedMap<HumanApprovalTicket>("mcp.tickets");
   private readonly trafficLog: McpTrafficEvent[] = [];
   private readonly sseClients = new Set<ServerResponse>();
   private readonly serversSeen = new Map<

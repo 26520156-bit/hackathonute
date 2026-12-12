@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { RiskLevel } from "@hackathon/contracts";
-import { canonicalJson, redactPiiForLlm, sha256HexSync } from "@hackathon/security-core";
+import { canonicalJson, redactPiiForLlm, sha256HexSync, sharedMap, sharedValue } from "@hackathon/security-core";
 import type { BotPlatform, BotStreamEvent } from "./types";
 
 const DEFAULT_CACHE_FILE = join(
@@ -61,9 +61,9 @@ interface PersistedState {
 
 export class FamilyGuardianHub {
   private readonly storePath: string;
-  private groups = new Map<string, FamilyGroupRecord>();
-  private pendingCodes = new Map<string, PendingPairCode>();
-  private elderToGroup = new Map<string, string>();
+  private groups = sharedMap<FamilyGroupRecord>("family.groups");
+  private pendingCodes = sharedMap<PendingPairCode>("family.codes");
+  private elderToGroup = sharedMap<string>("family.elders");
   private alerts: FamilyCascadeAlert[] = [];
   private recentStreamEvents: BotStreamEvent[] = [];
   public readonly emitter = new EventEmitter();
@@ -71,6 +71,7 @@ export class FamilyGuardianHub {
   constructor(customStorePath?: string) {
     this.storePath = customStorePath ?? process.env.FAMILY_STORE_PATH ?? DEFAULT_CACHE_FILE;
     this.emitter.setMaxListeners(100);
+    sharedValue("family.alerts", () => this.alerts, (alerts) => (this.alerts = alerts));
     this.loadFromDisk();
   }
 

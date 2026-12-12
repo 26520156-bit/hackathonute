@@ -12,6 +12,8 @@ import { fileURLToPath } from "node:url";
 import {
   redactPiiForLlm,
   sha256HexSync,
+  sharedMap,
+  sharedValue,
 } from "@hackathon/security-core";
 
 /**
@@ -234,8 +236,8 @@ export class LegalDossierStore {
   private publicKey!: KeyObject;
   private privateKey!: KeyObject;
   private publicKeyPem = "";
-  private readonly dossiers = new Map<string, SignedDossierRecord>();
-  private readonly order: string[] = [];
+  private readonly dossiers = sharedMap<SignedDossierRecord>("legal.dossiers");
+  private order: string[] = [];
   private readonly walFile: string;
   public replayedWalCount = 0;
   public corruptWalSkipped = 0;
@@ -243,6 +245,7 @@ export class LegalDossierStore {
   constructor(walFile: string = DEFAULT_WAL_PATH) {
     this.walFile = walFile;
     this.replayOrInitializeWal();
+    sharedValue("legal.order", () => this.order, (order) => (this.order = order));
   }
 
   private appendWal(evt: LegalWalEvent): void {
