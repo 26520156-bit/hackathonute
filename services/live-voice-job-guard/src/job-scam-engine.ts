@@ -52,8 +52,10 @@ export interface JobScamInput {
   salaryMonthlyVnd?: number;
   contactChannel?: string;
   contactEmailOrLink?: string;
+  contactPhone?: string;
   requirementsSummary?: string;
   description?: string;
+  imagePreviewText?: string;
   offerLetterText?: string;
   aiProvider?: AiProviderName;
   byokApiKey?: string;
@@ -650,8 +652,10 @@ export async function analyzeJobScam(
     input.salaryText ?? "",
     input.contactChannel ? `Kênh liên hệ: ${input.contactChannel}` : "",
     input.contactEmailOrLink ?? "",
+    input.contactPhone ? `SĐT tuyển dụng: ${input.contactPhone}` : "",
     input.requirementsSummary ?? "",
     input.description ?? "",
+    input.imagePreviewText ?? "",
     input.offerLetterText ?? "",
   ]
     .filter((s) => s.trim().length > 0)
@@ -768,13 +772,20 @@ export async function analyzeJobScam(
     );
   }
 
-  // (6) Impersonated Corporate HR
-  if (domainTrustCheck.impersonationDetected) {
+  // (6) Impersonated Corporate HR (hoặc dùng SĐT rác/cá nhân mạo danh tập đoàn lớn trên Zalo/TikTok/FB)
+  const rawPhone = (input.contactPhone ?? "").replace(/\D/g, "");
+  const suspiciousPhoneWithBrand =
+    Boolean(domainTrustCheck.mentionedBrand) &&
+    rawPhone.length >= 9 &&
+    (/^(06|05|099|0899|0700)/.test(rawPhone) || /(\d)\1{4,}/.test(rawPhone) || /telegram|tiktok|zalo_private/i.test(channelNorm));
+  if (domainTrustCheck.impersonationDetected || suspiciousPhoneWithBrand) {
     addPattern(
       "IMPERSONATED_CORPORATE_HR",
       "HIGH",
-      "6. Giả mạo HR Tập đoàn / Ngân hàng lớn bằng Gmail hoặc tên miền nhái",
-      domainTrustCheck.detailVi,
+      "6. Giả mạo HR Tập đoàn / Ngân hàng lớn bằng Gmail, tên miền nhái hoặc SĐT cá nhân bất thường",
+      domainTrustCheck.impersonationDetected
+        ? domainTrustCheck.detailVi
+        : `Mạo danh thương hiệu lớn '${domainTrustCheck.mentionedBrand}' nhưng liên hệ qua SĐT cá nhân/đầu số bất thường trên mạng xã hội thay vì cổng tuyển dụng chính thức.`,
       40,
     );
   }

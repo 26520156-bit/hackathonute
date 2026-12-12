@@ -3,8 +3,54 @@
   let camStream = null;
   let drawLoopId = null;
 
+  let livenessStepProgress = 0;
+
   /**
-   * Pure-JS 64-D Face Feature Extractor (Regional Intensity + Horizontal/Vertical Gradient + LBP-like Micro-Contrast)
+   * Histogram / Min-Max Contrast Normalization (Cân sáng tự động vùng ROI mặt)
+   * Giúp vector 64 chiều ổn định trong phòng tối, đèn vàng hoặc ngược sáng.
+   */
+  function normalizeFaceRoiHistogram(gray) {
+    const n = gray.length;
+    if (n === 0) return gray;
+    // Xây dựng histogram 64 mức để cắt biên 2% nhiễu sáng/tối (robust percentile stretch)
+    const bins = new Uint32Array(64);
+    for (let i = 0; i < n; i++) {
+      const b = Math.max(0, Math.min(63, Math.floor(gray[i] * 63)));
+      bins[b] += 1;
+    }
+    const lowCut = Math.floor(n * 0.02);
+    const highCut = Math.floor(n * 0.98);
+    let acc = 0;
+    let loBin = 0;
+    let hiBin = 63;
+    for (let b = 0; b < 64; b++) {
+      acc += bins[b];
+      if (acc >= lowCut) {
+        loBin = b;
+        break;
+      }
+    }
+    acc = 0;
+    for (let b = 0; b < 64; b++) {
+      acc += bins[b];
+      if (acc >= highCut) {
+        hiBin = b;
+        break;
+      }
+    }
+    const lo = loBin / 63;
+    const hi = hiBin / 63;
+    const span = Math.max(0.08, hi - lo);
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const v = (gray[i] - lo) / span;
+      out[i] = v < 0 ? 0 : v > 1 ? 1 : v;
+    }
+    return out;
+  }
+
+  /**
+   * Pure-JS 64-D Face Feature Extractor (Histogram-Normalized Regional Intensity + Gradient)
    * Extracts strictly numerical 64-D vector from central face oval — ZERO raw face photo uploaded or persisted!
    */
   function extract64dFaceDescriptor(ctx, width, height) {
@@ -15,10 +61,11 @@
     const rh = Math.max(32, Math.floor(height * 0.68));
 
     const img = ctx.getImageData(rx, ry, rw, rh).data;
-    const gray = new Float32Array(rw * rh);
+    const rawGray = new Float32Array(rw * rh);
     for (let i = 0, p = 0; i < img.length; i += 4, p++) {
-      gray[p] = (0.299 * img[i] + 0.587 * img[i + 1] + 0.114 * img[i + 2]) / 255;
+      rawGray[p] = (0.299 * img[i] + 0.587 * img[i + 1] + 0.114 * img[i + 2]) / 255;
     }
+    const gray = normalizeFaceRoiHistogram(rawGray);
 
     // 4x4 grid = 16 facial zones; for each zone compute 4 descriptors -> 64 dimensions:
     // [meanIntensity, stdDevIntensity, horizEdgeGradient, vertEdgeGradient]
@@ -97,18 +144,27 @@
     const ctx = canvas.getContext("2d");
     if (ctx && video.readyState >= 2) {
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      ctx.strokeStyle = "#34c08e";
-      ctx.lineWidth = 2.2;
+      // Vòng hướng dẫn căn khuôn mặt oval + thanh tiến độ Liveness trực quan
+      ctx.strokeStyle = livenessStepProgress > 0 ? "#10b981" : "#34c08e";
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.ellipse(canvas.width / 2, canvas.height / 2, canvas.width * 0.24, canvas.height * 0.36, 0, 0, Math.PI * 2);
       ctx.stroke();
+
+      if (livenessStepProgress > 0) {
+        const barW = canvas.width - 40;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+        ctx.fillRect(20, 12, barW, 10);
+        ctx.fillStyle = "#10b981";
+        ctx.fillRect(20, 12, Math.round((livenessStepProgress / 3) * barW), 10);
+      }
     }
     drawLoopId = requestAnimationFrame(renderCameraFrameLoop);
   }
 
   async function startCamera() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      throw new Error("Trình duyệt không hỗ trợ Camera (getUserMedia). Hãy dùng nút mẫu khuôn mặt mô phỏng bên dưới.");
+      throw new Error("Trình duyệt không hỗ trợ Camera (getUserMedia). Bạn có thể dùng mẫu mô phỏng hoặc chuyển sang Xác thực bằng Mã PIN.");
     }
     stopCamera();
     camStream = await navigator.mediaDevices.getUserMedia({
@@ -116,9 +172,15 @@
       audio: false,
     });
     const video = $("faceCameraVideo");
+    // Bắt buộc trên iPhone Safari để không bung full-screen làm hỏng khung quét mặt
+    video.setAttribute("playsinline", "true");
+    video.setAttribute("webkit-playsinline", "true");
+    video.playsInline = true;
+    video.muted = true;
+    video.autoplay = true;
     video.srcObject = camStream;
     await video.play();
-    $("faceCameraHint").textContent = "Camera trước đang mở — Giữ mặt trong khung oval và chớp mắt nhẹ.";
+    $("faceCameraHint").textContent = "Camera trước đang mở (đã bật cân sáng tự động) — Giữ mặt trong khung oval và chớp mắt nhẹ.";
     renderCameraFrameLoop();
     return true;
   }
@@ -144,16 +206,30 @@
     const video = $("faceCameraVideo");
     const canvas = $("faceCameraCanvas");
     if (!camStream || !video || video.readyState < 2) {
-      throw new Error("Camera trước chưa bật. Hãy bấm 'Bật Camera trước' hoặc dùng nút mẫu mô phỏng.");
+      throw new Error("Camera trước chưa bật. Hãy bấm 'Bật Camera trước', dùng mẫu mô phỏng hoặc chuyển sang xác thực Mã PIN dự phòng.");
     }
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     const frames = [];
-    for (let i = 0; i < 3; i++) {
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      frames.push(extract64dFaceDescriptor(ctx, canvas.width, canvas.height));
-      if (i < 2) await new Promise((r) => setTimeout(r, 260));
+    livenessStepProgress = 0;
+    try {
+      for (let i = 0; i < 3; i++) {
+        livenessStepProgress = i + 1;
+        if ($("faceCameraHint")) {
+          $("faceCameraHint").textContent = `Đang quét Liveness (cân sáng tự động) — Khung ${i + 1}/3…`;
+        }
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        frames.push(extract64dFaceDescriptor(ctx, canvas.width, canvas.height));
+        if (i < 2) await new Promise((r) => setTimeout(r, 260));
+      }
+      if ($("faceCameraHint")) {
+        $("faceCameraHint").textContent = "Hoàn tất 3/3 khung hình Liveness — Đang so khớp vector 64 chiều…";
+      }
+      return frames;
+    } finally {
+      setTimeout(() => {
+        livenessStepProgress = 0;
+      }, 600);
     }
-    return frames;
   }
 
   /**

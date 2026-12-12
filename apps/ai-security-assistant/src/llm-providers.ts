@@ -20,8 +20,8 @@ export interface ProviderSpec {
 export const PROVIDERS: readonly ProviderSpec[] = [
   { id: "gemini", label: "Google Gemini", models: ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash"], needsKey: true },
   { id: "openai", label: "OpenAI", models: ["gpt-4o-mini", "gpt-4o", "gpt-6-luna"], needsKey: true },
-  { id: "anthropic", label: "Anthropic Claude", models: ["claude-haiku-5-5", "claude-sonnet-5-5"], needsKey: true },
-  { id: "groq", label: "Groq", models: ["openai/gpt-oss-120b", "openai/gpt-oss-20b"], needsKey: true },
+  { id: "anthropic", label: "Anthropic Claude", models: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-3-5-haiku-latest"], needsKey: true },
+  { id: "groq", label: "Groq", models: ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.3-70b-versatile"], needsKey: true },
   { id: "ollama", label: "Ollama", models: ["llama3.1", "qwen3"], needsKey: false },
 ];
 

@@ -780,6 +780,41 @@ th {
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.22);
 }
 
+@media (max-width: 640px) {
+  body {
+    overflow-x: hidden;
+  }
+  .topbar-inner,
+  .shell {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .bench-left,
+  .bench-right {
+    padding: 16px 14px;
+  }
+  .facts {
+    grid-template-columns: 1fr;
+  }
+  input[type="text"],
+  input[type="password"],
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  .btn,
+  .tab-btn,
+  .chip {
+    min-height: 44px;
+  }
+  .meter-score {
+    font-size: 32px;
+  }
+  .verdict-title {
+    font-size: 22px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     transition: none !important;
