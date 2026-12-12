@@ -621,6 +621,51 @@ async function runAllTests(): Promise<void> {
     const htmlRes = await fetch(`${BASE_URL}/`);
     assertTest("HTTP GET / (index.html) 200 OK", htmlRes.status === 200, `status=${htmlRes.status}`);
 
+    // === VESPER CINEMATIC LANDING (/landing) & MODE DEEP-LINKS ===
+    const landingRes = await fetch(`${BASE_URL}/landing`);
+    const landingHtml = await landingRes.text();
+    const landingCsp = landingRes.headers.get("content-security-policy") ?? "";
+    const exactVideoUrl =
+      "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260818_072341_50851634-bbc3-4c33-9acc-7647d4db44aa.mp4";
+    assertTest("Landing GET /landing 200 OK", landingRes.status === 200, `status=${landingRes.status}`);
+    assertTest(
+      "Landing exact CloudFront video & zero white flash #000000",
+      landingHtml.includes(exactVideoUrl) &&
+        landingHtml.includes("background: #000000 !important") &&
+        landingHtml.includes('style="background:#000;color:#fff"'),
+      "video URL + #000000 zero-flash verified",
+    );
+    assertTest(
+      "Landing typography (Inter + Instrument Serif), dual-rAF .is-in fallback & mobile menu",
+      landingHtml.includes("Instrument Serif") &&
+        landingHtml.includes("Inter") &&
+        landingHtml.includes("getAnimations") &&
+        landingHtml.includes("is-in") &&
+        landingHtml.includes("menu-backdrop") &&
+        landingHtml.includes("prefers-reduced-motion"),
+      "fonts + dual-rAF fallback + responsive menu verified",
+    );
+    assertTest(
+      "Landing CSP allows CloudFront media-src & Google Fonts while keeping OWASP protections",
+      landingCsp.includes("media-src 'self' https://d8j0ntlcm91z4.cloudfront.net") &&
+        landingCsp.includes("https://fonts.googleapis.com") &&
+        landingCsp.includes("https://fonts.gstatic.com") &&
+        landingRes.headers.get("x-frame-options") === "DENY",
+      "CSP media-src + font-src + X-Frame-Options DENY OK",
+    );
+
+    const entRes = await fetch(`${BASE_URL}/?mode=enterprise`);
+    const citRes = await fetch(`${BASE_URL}/?mode=citizen`);
+    const uiShellSrc = await readFile(join(PUBLIC_DIR, "ui-shell.js"), "utf8");
+    assertTest(
+      "Mode deep-links /?mode=enterprise & /?mode=citizen",
+      entRes.status === 200 &&
+        citRes.status === 200 &&
+        uiShellSrc.includes('modeParam === "enterprise"') &&
+        uiShellSrc.includes('modeParam === "citizen"'),
+      "enterprise + citizen mode routing verified",
+    );
+
     const cssRes = await fetch(`${BASE_URL}/styles.css`);
     assertTest("HTTP GET /styles.css 200 OK", cssRes.status === 200, `status=${cssRes.status}`);
 

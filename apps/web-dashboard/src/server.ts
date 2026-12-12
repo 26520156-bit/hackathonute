@@ -122,7 +122,11 @@ const MIME_TYPES: Record<string, string> = {
   ".png": "image/png",
   ".ico": "image/x-icon",
   ".woff2": "font/woff2",
+  ".mp4": "video/mp4",
 };
+
+const STATIC_PAGE_CSP =
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; media-src 'self' https://d8j0ntlcm91z4.cloudfront.net; connect-src 'self' http://localhost:3000 http://127.0.0.1:3000 http://localhost:4001 http://127.0.0.1:4001 http://localhost:4002 http://127.0.0.1:4002 http://localhost:4004 http://localhost:4006; frame-ancestors 'none'; base-uri 'self'; object-src 'none'";
 
 async function readJsonBody<T extends object>(
   req: IncomingMessage,
@@ -165,7 +169,12 @@ function sendJson(
 }
 
 async function serveStaticFile(res: ServerResponse, pathname: string): Promise<boolean> {
-  const relPath = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+  const relPath =
+    pathname === "/"
+      ? "index.html"
+      : pathname === "/landing" || pathname === "/landing/"
+        ? "landing.html"
+        : pathname.replace(/^\/+/, "");
   const safePath = normalize(relPath).replace(/^(\.\.(\/|\\|$))+/, "");
   const fullPath = join(PUBLIC_DIR, safePath);
   if (!fullPath.startsWith(PUBLIC_DIR)) return false;
@@ -176,6 +185,7 @@ async function serveStaticFile(res: ServerResponse, pathname: string): Promise<b
     res.writeHead(200, {
       "content-type": MIME_TYPES[ext] ?? "application/octet-stream",
       ...OWASP_SECURITY_HEADERS,
+      "Content-Security-Policy": STATIC_PAGE_CSP,
     });
     res.end(content);
     return true;
