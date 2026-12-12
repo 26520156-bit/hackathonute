@@ -16,6 +16,7 @@
     }
   },
   "include": [
+    "api/**/*.ts",
     "contracts/**/*.ts",
     "shared/**/*.ts",
     "services/**/*.ts",

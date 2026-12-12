@@ -51,6 +51,7 @@ const MAX_BODY_BYTES = 512 * 1024;
 export interface SocOpsServerOptions {
   port?: number;
   host?: string;
+  noListen?: boolean;
   cacheDir?: string;
   governanceDir?: string;
   seedDemo?: boolean;
@@ -851,6 +852,26 @@ export function createSocOpsServer(options: SocOpsServerOptions = {}): Promise<S
   const server = createServer((req, res) => {
     void handleRequest(req, res);
   });
+
+  if (options?.noListen) {
+    return Promise.resolve({
+      server,
+      port: requestedPort,
+      baseUrl: `http://${host}:${requestedPort}`,
+      caseManager,
+      playbookEngine,
+      complianceRoom,
+      sreWatchdog,
+      siemEngine,
+      kmsManager,
+      slaGate,
+      governanceExporter,
+      close: async () => {
+        caseManager.stopSseIngestion();
+        sreWatchdog.stopPolling();
+      },
+    });
+  }
 
   return new Promise<SocOpsServerHandle>((resolvePromise, rejectPromise) => {
     server.once("error", rejectPromise);

@@ -1684,6 +1684,10 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => {
-  console.log(`[M3 - Anti-Scam] Listening on http://localhost:${PORT}`);
-});
+export { server };
+
+if (process.env.DISABLE_AUTO_LISTEN !== "1") {
+  server.listen(PORT, () => {
+    console.log(`[M3 - Anti-Scam] Listening on http://localhost:${PORT}`);
+  });
+}

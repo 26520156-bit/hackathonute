@@ -1,13 +1,19 @@
 import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
 
 /** Ghi file tạm rồi đổi tên: tắt server giữa chừng không làm hỏng bản đang có. Ném lỗi nếu không ghi được. */
 export function writeFileAtomic(file: string, text: string, createDir = false): void {
-  const tempFile = `${file}.${process.pid}.tmp`;
+  const target =
+    process.env.VERCEL === "1" && !file.startsWith(tmpdir())
+      ? join(tmpdir(), "trustshield-vercel-cache", "intel-hub", basename(file))
+      : file;
+  const needDir = createDir || target !== file;
+  const tempFile = `${target}.${process.pid}.tmp`;
   try {
-    if (createDir) mkdirSync(dirname(file), { recursive: true });
+    if (needDir) mkdirSync(dirname(target), { recursive: true });
     writeFileSync(tempFile, text);
-    renameSync(tempFile, file);
+    renameSync(tempFile, target);
   } catch (err) {
     try {
       rmSync(tempFile, { force: true });

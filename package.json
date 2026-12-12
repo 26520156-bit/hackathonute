@@ -12,6 +12,7 @@
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "dev:unified": "tsx api/index.ts",
     "dev:m2": "npm --workspace=@hackathon/ai-defense run dev",
     "dev:m3": "npm --workspace=@hackathon/anti-scam run dev",
     "dev:m4": "npm --workspace=@hackathon/web-dashboard run dev",
