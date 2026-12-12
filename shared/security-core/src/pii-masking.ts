@@ -51,6 +51,9 @@ export function replaceWrittenVnPhones(text: string, replace: (original: string,
   });
 }
 
+/** Số thẻ viết cách nhóm: 4-4-4-4 (NAPAS có thể thêm 3 số) hoặc 4-6-5 của Amex. Số viết liền do luật theo ngữ cảnh xử lý. */
+const GROUPED_CARD_RE = /(?<![\dA-Za-z])(?<!\d[.,-])(?:\d{4}([ .-])\d{4}\1\d{4}\1\d{4}(?:\1\d{3})?|3[47]\d{2}([ .-])\d{6}\2\d{5})(?![.,-]?\d)/g;
+
 function isValidVnCccd(digits: string): boolean {
   if (digits.length !== 12 || !digits.startsWith("0")) return false;
   const provinceCode = Number(digits.slice(0, 3));
@@ -90,6 +93,15 @@ export function redactPiiForLlm(input: string | null | undefined): RedactionOutp
   working = working.replace(EMAIL_RE, (match) => {
     const masked = maskEmail(match);
     record("EMAIL", masked);
+    return masked;
+  });
+
+  working = working.replace(GROUPED_CARD_RE, (match, _sep1: string, _sep2: string, offset: number) => {
+    const digits = match.replace(/\D/g, "");
+    const known = digits.length === 15 || isLikelyCardNumber(digits.slice(0, 16));
+    if (!known && !CARD_CONTEXT_BEFORE.test(working.slice(Math.max(0, offset - 28), offset))) return match;
+    const masked = `${digits.slice(0, 4)}${"*".repeat(digits.length - 8)}${digits.slice(-4)}`;
+    record("CARD_NUMBER", masked);
     return masked;
   });
 

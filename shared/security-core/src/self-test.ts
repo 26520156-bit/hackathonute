@@ -165,6 +165,16 @@ tests.push(["Che số điện thoại viết có dấu chấm, cách, gạch ho�
   for (const text of ["Giá 84.912.345.678 đồng", "Doanh thu 12.500.000 đồng", "Họp 03.12.2026 lúc 15:30", "Ngày 09-12-2026, 08:15", "Phiên bản 0.35.1.22", "Tổng đài 1900 1234"]) assert.equal(redactPiiForLlm(text).sanitizedText, text);
   assert.equal(maskPhone("+84 912 345 678"), "091***678");
 }]);
+tests.push(["Che số thẻ viết cách nhóm", () => {
+  for (const card of ["4532 0151 1283 0366", "4532-0151-1283-0366", "4532.0151.1283.0366", "5500 0000 0000 0004", "9704 1234 5678 9012", "9704 1234 5678 9012 345", "3782 822463 10005"]) {
+    const out = redactPiiForLlm(`Thanh toán ${card} hết hạn 12/28`);
+    assert.ok(!out.sanitizedText.includes(card.slice(5, 9)), out.sanitizedText);
+    assert.equal(out.entities[0]?.kind, "CARD_NUMBER", card);
+    assert.ok(out.sanitizedText.endsWith("hết hạn 12/28"));
+  }
+  assert.ok(!redactPiiForLlm("Số thẻ: 1234 5678 9012 3456").sanitizedText.includes("5678"), "có chữ thẻ phía trước thì đầu số lạ cũng che");
+  for (const text of ["Các năm 2021 2022 2023 2024 tăng đều", "Dãy 1000 2000 3000 4000", "Các năm 2023-2024-2025-2026", "Bản 10.4532.0151.1283.0366"]) assert.equal(redactPiiForLlm(text).sanitizedText, text);
+}]);
 tests.push(["Nhật ký đã cắt bớt phần đầu vẫn kiểm được, sửa lén vẫn bị phát hiện", () => {
   const chain: AuditChainEntry[] = [];
   for (let i = 0; i < 250; i += 1) chain.push(appendAuditEntry(chain.at(-1) ?? null, "QA", { i }, "2026-12-13T00:00:00.000Z"));
