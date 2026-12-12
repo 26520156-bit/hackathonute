@@ -1,0 +1,12 @@
+{
+  "name": "TrustShield VN Mobile — Siêu Ứng Dụng Chống Lừa Đảo 2026",
+  "short_name": "TrustShield VN",
+  "start_url": "/mobile",
+  "scope": "/mobile",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#020617",
+  "theme_color": "#059669",
+  "lang": "vi",
+  "description": "Lá chắn chống lừa đảo công dân Việt Nam: SOS 15 ngân hàng & A05, phá mã Teencode NLP, giám định bill DQT/Copy-Move, cảnh báo cuộc gọi Deepfake & Đấu trường Anti-Scam Dojo."
+}

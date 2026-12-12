@@ -110,21 +110,41 @@ const isOfficialHost = (host: string) =>
 const hashIndicator = (kind: IndicatorKind, canonical: string) =>
   sha256HexSync(`${PEPPER}|${kind}|${canonical}`);
 
-function parsePhone(text: string): Indicator | null {
+function phoneDigits(text: string): string | null {
   if (!/^\+?[\d\s().-]+$/.test(text)) return null;
   const digits = text.replace(/\D/g, "").replace(/^(?:00)?84(?=\d{9,10}$)/, "0");
   // Di động (10 số), cố định (11 số), tổng đài 1800/1900.
-  if (!/^(?:0\d{9,10}|1[89]00\d{4,6})$/.test(digits)) return null;
+  return /^(?:0\d{9,10}|1[89]00\d{4,6})$/.test(digits) ? digits : null;
+}
+
+function parsePhone(text: string): Indicator | null {
+  const digits = phoneDigits(text);
+  if (digits === null) return null;
   return {
     key: hashIndicator("PHONE", digits),
     maskedValue: digits.length === 10 && digits.startsWith("0") ? maskPhone(digits) : maskAccountNumber(digits),
   };
 }
 
-function parseAccount(text: string): Indicator | null {
+function accountDigits(text: string): string | null {
   if (!/^[\d\s.-]+$/.test(text)) return null;
   const digits = text.replace(/\D/g, "");
-  if (digits.length < 6 || digits.length > 19) return null;
+  return digits.length >= 6 && digits.length <= 19 ? digits : null;
+}
+
+/** Dạng số chuẩn, là dữ liệu cá nhân thô: chỉ dùng trong lúc xử lý, không lưu và không trả về. */
+export function canonicalIndicator(value: string, kind: "BANK_ACCOUNT" | "PHONE"): string {
+  const text = typeof value === "string" && value.length <= 64 ? normalizeForRules(value).trim() : "";
+  const digits = kind === "PHONE" ? phoneDigits(text) : accountDigits(text);
+  if (digits === null) {
+    throw new IntelInputError("UNRECOGNIZED_INDICATOR", "Số tài khoản (6-19 số) hoặc số điện thoại Việt Nam không hợp lệ.");
+  }
+  return digits;
+}
+
+function parseAccount(text: string): Indicator | null {
+  const digits = accountDigits(text);
+  if (digits === null) return null;
   return { key: hashIndicator("BANK_ACCOUNT", digits), maskedValue: maskAccountNumber(digits) };
 }
 

@@ -77,6 +77,23 @@ import {
   type HtmlDomAnalyzeResponse,
   analyzeHtmlPhishingDom,
 } from "./heavy-lab/html-phishing-dom-analyzer.js";
+import {
+  type BinaryForensicsRequest,
+  type BinaryForensicsResponse,
+  analyzeBinaryForensics,
+} from "../omega-lab/binary-forensics-engine.js";
+import {
+  type NlpClassifyRequest,
+  type NlpClassifyResponse,
+  classifyVietnameseScamNlp,
+} from "../omega-lab/vn-nlp-deobfuscator.js";
+import { type StixBundle, exportStix21Bundle } from "../omega-lab/stix-exporter.js";
+import {
+  type DojoGradeRequest,
+  type DojoGradeResponse,
+  gradeDojoSubmission,
+  listDojoScenarios,
+} from "../omega-lab/scam-dojo.js";
 
 /**
  * MÁY 3 (QUÂN) — ANTI-SCAM SERVICE (Port 4002)
@@ -90,6 +107,7 @@ import {
 const PORT = Number(process.env.ANTI_SCAM_PORT || 4002);
 const MAX_BODY_BYTES = 8 * 1024 * 1024; // 8MB cho ảnh biên lai base64
 const SDK_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../sdk");
+const MOBILE_PWA_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../mobile-pwa");
 
 let latestAuditEntry: AuditChainEntry | null = null;
 
@@ -190,6 +208,12 @@ const server = createServer(async (req, res) => {
           "GET /api/v1/scam/demo-scenarios",
           "GET /sdk/demo-bank",
           "GET /sdk/trustguard.js",
+          "GET /mobile",
+          "POST /api/v1/scam/omega/binary-forensics",
+          "POST /api/v1/scam/omega/nlp-classify",
+          "GET /api/v1/scam/omega/stix-bundle",
+          "GET /api/v1/scam/omega/dojo/scenarios",
+          "POST /api/v1/scam/omega/dojo/grade",
           "ANY /api/v1/scam/intel/*",
         ],
       }),
@@ -208,6 +232,32 @@ const server = createServer(async (req, res) => {
     const js = readFileSync(resolve(SDK_DIR, "trustguard.js"), "utf8");
     res.writeHead(200, { "content-type": "application/javascript; charset=utf-8", ...secHeaders });
     res.end(js);
+    return;
+  }
+
+  // TrustShield VN Mobile Super-App PWA (GET /mobile & static assets)
+  if (req.method === "GET" && (pathname === "/mobile" || pathname === "/mobile/")) {
+    const html = readFileSync(resolve(MOBILE_PWA_DIR, "index.html"), "utf8");
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8", ...secHeaders });
+    res.end(html);
+    return;
+  }
+  if (req.method === "GET" && pathname === "/mobile/manifest.webmanifest") {
+    const manifest = readFileSync(resolve(MOBILE_PWA_DIR, "manifest.webmanifest"), "utf8");
+    res.writeHead(200, { "content-type": "application/manifest+json; charset=utf-8", ...secHeaders });
+    res.end(manifest);
+    return;
+  }
+  if (req.method === "GET" && pathname === "/mobile/app.js") {
+    const js = readFileSync(resolve(MOBILE_PWA_DIR, "app.js"), "utf8");
+    res.writeHead(200, { "content-type": "application/javascript; charset=utf-8", ...secHeaders });
+    res.end(js);
+    return;
+  }
+  if (req.method === "GET" && pathname === "/mobile/styles.css") {
+    const css = readFileSync(resolve(MOBILE_PWA_DIR, "styles.css"), "utf8");
+    res.writeHead(200, { "content-type": "text/css; charset=utf-8", ...secHeaders });
+    res.end(css);
     return;
   }
 
@@ -925,6 +975,162 @@ const server = createServer(async (req, res) => {
           latencyMs,
           engine: "deterministic-rules-fallback",
           auditHash,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 16. POST /api/v1/scam/omega/binary-forensics (JPEG DQT + PNG IEND/LSB + Copy-Move 8x8)
+    if (req.method === "POST" && pathname === "/api/v1/scam/omega/binary-forensics") {
+      const body = parseJsonBody<BinaryForensicsRequest>(rawBody);
+      const data: BinaryForensicsResponse = analyzeBinaryForensics(body);
+      const latencyMs = Math.round(performance.now() - started);
+      const blocked = data.verdict === "HIGH_FORGERY_RISK";
+      const auditHash = recordAudit("OMEGA_BINARY_FORENSICS", {
+        format: data.format,
+        verdict: data.verdict,
+        suspicionScore: data.suspicionScore,
+        copyMoveDetected: Boolean(data.copyMove?.copyMoveDetected),
+      });
+      recordScamTelemetry({
+        endpoint: pathname,
+        category: blocked ? "FAKE_RECEIPT_FORGERY" : "NONE",
+        blocked,
+        latencyMs,
+      });
+      if (blocked) {
+        broadcastBlockedScamEvent({
+          endpoint: pathname,
+          category: "FAKE_RECEIPT_FORGERY",
+          verdict: data.verdict,
+          riskScore: data.suspicionScore,
+          riskLevel: data.riskLevel,
+          summary: data.forensicSignals[0] ?? "Chặn ảnh giả mạo qua giám định nhị phân DQT/Copy-Move.",
+          protectedAmountVnd: 20_000_000,
+          latencyMs,
+        });
+      }
+
+      sendJson<BinaryForensicsResponse>(200, {
+        success: true,
+        data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs,
+          engine: "deterministic-rules-fallback",
+          auditHash,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 17. POST /api/v1/scam/omega/nlp-classify (10-Layer VN Deobfuscator + 200-Sample NLP)
+    if (req.method === "POST" && pathname === "/api/v1/scam/omega/nlp-classify") {
+      const body = parseJsonBody<NlpClassifyRequest>(rawBody);
+      const data: NlpClassifyResponse = classifyVietnameseScamNlp({
+        text: typeof body.text === "string" ? body.text : "",
+      });
+      const latencyMs = Math.round(performance.now() - started);
+      const blocked = data.verdict === "BLOCK";
+      const auditHash = recordAudit("OMEGA_NLP_CLASSIFIED", {
+        predictedLabel: data.predictedLabel,
+        verdict: data.verdict,
+        riskScore: data.riskScore,
+        obfuscationScore: data.deobfuscation.obfuscationScore,
+      });
+      recordScamTelemetry({
+        endpoint: pathname,
+        category: data.isScam ? data.predictedLabel : "NONE",
+        blocked,
+        latencyMs,
+      });
+      if (blocked) {
+        broadcastBlockedScamEvent({
+          endpoint: pathname,
+          category: data.predictedLabel,
+          verdict: data.verdict,
+          riskScore: data.riskScore,
+          riskLevel: data.riskLevel,
+          summary: data.redFlags[0] ?? `Chặn tin nhắn lách luật tiếng Việt (${data.predictedLabel}).`,
+          protectedAmountVnd: 15_000_000,
+          latencyMs,
+        });
+      }
+
+      sendJson<NlpClassifyResponse>(200, {
+        success: true,
+        data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs,
+          engine: "deterministic-rules-fallback",
+          auditHash,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 18. GET /api/v1/scam/omega/stix-bundle (OASIS STIX 2.1 Exporter, ?download=1)
+    if (req.method === "GET" && pathname === "/api/v1/scam/omega/stix-bundle") {
+      const bundle: StixBundle = exportStix21Bundle();
+      if (parsedUrl.searchParams.get("download") === "1") {
+        res.writeHead(200, {
+          "content-type": "application/stix+json; charset=utf-8",
+          "content-disposition": 'attachment; filename="trustshield-vn-stix-2.1.json"',
+          ...secHeaders,
+        });
+        res.end(JSON.stringify(bundle, null, 2));
+        return;
+      }
+      sendJson<StixBundle>(200, {
+        success: true,
+        data: bundle,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs: Math.round(performance.now() - started),
+          engine: "deterministic-rules-fallback",
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 19. GET /api/v1/scam/omega/dojo/scenarios
+    if (req.method === "GET" && pathname === "/api/v1/scam/omega/dojo/scenarios") {
+      const data = listDojoScenarios();
+      sendJson(200, {
+        success: true,
+        data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs: Math.round(performance.now() - started),
+          engine: "deterministic-rules-fallback",
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 20. POST /api/v1/scam/omega/dojo/grade
+    if (req.method === "POST" && pathname === "/api/v1/scam/omega/dojo/grade") {
+      const body = parseJsonBody<DojoGradeRequest>(rawBody);
+      const data: DojoGradeResponse = gradeDojoSubmission(body);
+      sendJson<DojoGradeResponse>(200, {
+        success: true,
+        data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs: Math.round(performance.now() - started),
+          engine: "deterministic-rules-fallback",
+          auditHash: data.certificate.certificateSha256,
           timestamp: new Date().toISOString(),
         },
       });

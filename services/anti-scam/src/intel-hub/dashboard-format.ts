@@ -1,5 +1,6 @@
 import type { ActionVerdict, RiskLevel, ScamCategory } from "@hackathon/contracts";
 import { inspectPhishingUrl } from "@hackathon/security-core";
+import { type BehavioralPattern, scoreBehavior } from "./behavioral-biometrics";
 import { type IndicatorKind, type IntelLookupResponse, IntelInputError, lookupIndicator } from "./community-threat-registry";
 import { createEvidenceDossier } from "./evidence-dossier";
 import {
@@ -18,7 +19,7 @@ import {
 import { type GeoPoint, type RiskFactorId, assessRiskFusion } from "./risk-fusion-engine";
 
 /**
- * Định dạng request/response của web-dashboard (M4: phase2-client.ts, phase4-client.ts) cho Intel Hub.
+ * Định dạng request/response của web-dashboard (M4: phase2, phase4, phase6-client.ts) cho Intel Hub.
  * Chỉ đổi tên trường và gọi lại hàm gốc; mọi luật phát hiện nằm ở các module còn lại.
  */
 
@@ -471,4 +472,76 @@ export function panicLockForDashboard(
     };
   });
   return reply.ok ? reply : { freezeCode: "CHƯA KHÓA", ...reply };
+}
+
+// ---------------------------------------------------------------------------
+// M4 Phase 6: nhịp gõ phím trực tiếp
+// ---------------------------------------------------------------------------
+
+export interface DashboardBehaviorRequest {
+  interKeyIntervalsMs?: (number | null)[];
+  pasteDetected?: boolean;
+  activeCallDetected?: boolean;
+  fieldName?: string;
+}
+
+export interface DashboardBehaviorResponse {
+  verdict: ActionVerdict;
+  riskScore: number;
+  riskLevel: RiskLevel;
+  behavioralProfile: string;
+  metrics: {
+    sampleCount: number;
+    meanIntervalMs: number;
+    stdDevMs: number;
+    pasteDetected: boolean;
+    activeCallDetected: boolean;
+  };
+  signals: string[];
+}
+
+const BEHAVIOR_PROFILE: Record<BehavioralPattern, string> = {
+  AUTOMATION_BOT: "AUTOMATED_RAT_BOT_KEYSTROKES",
+  REMOTE_CONTROL: "REMOTE_CONTROL_SESSION",
+  COERCION: "COERCED_VICTIM_PASTE_IN_CALL",
+  NATURAL: "ORGANIC_HUMAN_TYPING",
+  INSUFFICIENT_DATA: "INSUFFICIENT_DATA",
+};
+const MAX_DASHBOARD_INTERVALS = 2_000;
+
+export function behavioralScoreForDashboard(req: DashboardBehaviorRequest): DashboardBehaviorResponse {
+  const raw = Array.isArray(req.interKeyIntervalsMs) ? req.interKeyIntervalsMs : [];
+  // M4 ép kiểu bằng Number(), giá trị hỏng thành null khi qua JSON. Phiên gõ dài thì lấy phần mới nhất.
+  const intervals = raw
+    .filter((ms): ms is number => typeof ms === "number" && ms >= 0 && ms <= 600_000)
+    .slice(-MAX_DASHBOARD_INTERVALS);
+  const pasteDetected = req.pasteDetected === true;
+  const activeCallDetected = req.activeCallDetected === true;
+  const result = scoreBehavior({
+    interKeyIntervalsMs: intervals,
+    // M4 chỉ biết có dán hay không, không đo tỉ lệ.
+    ...(pasteDetected ? { pasteRatio: 1 } : {}),
+    activeCall: activeCallDetected,
+  });
+  return {
+    verdict: result.verdict,
+    riskScore: result.riskScore,
+    riskLevel: result.riskLevel,
+    behavioralProfile: BEHAVIOR_PROFILE[result.pattern],
+    metrics: {
+      sampleCount: intervals.length,
+      meanIntervalMs: Number((result.stats.meanMs ?? 0).toFixed(1)),
+      stdDevMs: Number((result.stats.stdDevMs ?? 0).toFixed(1)),
+      pasteDetected,
+      activeCallDetected,
+    },
+    signals:
+      result.signals.length > 0
+        ? result.signals
+        : [
+            result.pattern === "INSUFFICIENT_DATA"
+              ? "Chưa đủ dữ liệu để kết luận, hãy gõ thêm (cần ít nhất 9 phím)."
+              : "Không thấy dấu hiệu máy gõ hoặc bị hướng dẫn từng bước.",
+          ],
+  };
 }

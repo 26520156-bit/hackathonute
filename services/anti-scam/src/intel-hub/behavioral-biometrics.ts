@@ -92,11 +92,13 @@ export function scoreBehavior(req: BehavioralRequest): BehavioralResponse {
   let stdDev: number | null = null;
   let cv: number | null = null;
   let z: number | null = null;
-  if (enoughKeys) {
+  if (intervals.length >= 2) {
     mean = intervals.reduce((sum, ms) => sum + ms, 0) / intervals.length;
     const center = mean;
     stdDev = Math.sqrt(intervals.reduce((sum, ms) => sum + (ms - center) ** 2, 0) / intervals.length);
     cv = mean > 0 ? stdDev / mean : 0;
+  }
+  if (enoughKeys && mean !== null && stdDev !== null && cv !== null) {
     if (stdDev < ROBOTIC_STD_DEV_MS || cv < ROBOTIC_CV) {
       add(65, `Nhịp gõ đều như máy: độ lệch chuẩn ${stdDev.toFixed(1)} ms, CV ${cv.toFixed(2)} trên ${intervals.length} phím.`, "AUTOMATION_BOT");
     }
@@ -108,7 +110,7 @@ export function scoreBehavior(req: BehavioralRequest): BehavioralResponse {
     const baseMean = readNumber(req.baseline?.meanMs ?? null, "baseline.meanMs", 600_000)!;
     const baseStdDev = readNumber(req.baseline?.stdDevMs ?? null, "baseline.stdDevMs", 600_000)!;
     if (baseStdDev === 0) throw new IntelInputError("INVALID_TELEMETRY", "Trường 'baseline.stdDevMs' phải lớn hơn 0.");
-    if (mean !== null) {
+    if (enoughKeys && mean !== null) {
       z = (mean - baseMean) / baseStdDev;
       if (Math.abs(z) > BASELINE_Z_LIMIT) add(20, `Nhịp gõ lệch ${Math.abs(z).toFixed(1)} độ lệch chuẩn so với thói quen của người dùng.`);
     }

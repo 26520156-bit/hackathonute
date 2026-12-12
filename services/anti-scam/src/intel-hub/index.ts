@@ -2,7 +2,9 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ApiEnvelope } from "@hackathon/contracts";
 import { scoreBehavior } from "./behavioral-biometrics";
 import { IntelInputError, enableRegistryPersistence, lookupIndicator, reportIndicator } from "./community-threat-registry";
+import { federationStats, publishFilter, queryFederation } from "./cross-bank-psi";
 import {
+  behavioralScoreForDashboard,
   createDossierForDashboard,
   evaluateTransferForDashboard,
   guardianChallengeForDashboard,
@@ -20,13 +22,18 @@ import {
   panicLockAccount,
   registerPinWithProof,
 } from "./guardian-escrow";
+import { enableNotaryPersistence, sealBatch, verifyProof } from "./merkle-evidence-notary";
+import { analyzeLedger } from "./mule-flow-analyzer";
 import { evaluateTransfer } from "./mule-velocity-shield";
 
 export * from "./behavioral-biometrics";
 export * from "./community-threat-registry";
+export * from "./cross-bank-psi";
 export * from "./dashboard-format";
 export * from "./evidence-dossier";
 export * from "./guardian-escrow";
+export * from "./merkle-evidence-notary";
+export * from "./mule-flow-analyzer";
 export * from "./mule-velocity-shield";
 export * from "./risk-fusion-engine";
 
@@ -40,7 +47,7 @@ const DASHBOARD_FUSION_FIELDS = [
 
 // Mỗi hàm tự kiểm tra dữ liệu đầu vào, nên body chưa tin cậy được truyền thẳng.
 // Request theo định dạng web-dashboard được nhận ra qua trường riêng của nó và trả về đúng định dạng đó.
-const ROUTES = new Map<string, (body: any) => unknown>([
+const POST_ROUTES = new Map<string, (body: any) => unknown>([
   ["lookup", (body) => ("identifier" in body ? lookupForDashboard(body) : lookupIndicator(body))],
   ["report", (body) => reportIndicator(body)],
   ["evaluate-transfer", (body) => ("transfersVnd" in body ? evaluateTransferForDashboard(body) : evaluateTransfer(body))],
@@ -49,7 +56,11 @@ const ROUTES = new Map<string, (body: any) => unknown>([
     (body) =>
       "incidentTitle" in body || "incidentSummary" in body ? createDossierForDashboard(body) : createEvidenceDossier(body),
   ],
-  ["behavioral-score", (body) => scoreBehavior(body)],
+  [
+    "behavioral-score",
+    (body) =>
+      "pasteDetected" in body || "activeCallDetected" in body ? behavioralScoreForDashboard(body) : scoreBehavior(body),
+  ],
   [
     "risk-fusion",
     (body) => (DASHBOARD_FUSION_FIELDS.some((f) => f in body) ? riskFusionForDashboard(body) : assessGuardedRiskFusion(body)),
@@ -61,14 +72,28 @@ const ROUTES = new Map<string, (body: any) => unknown>([
     (body) => ("account" in body || "challengeId" in body ? panicLockForDashboard(body) : panicLockAccount(body)),
   ],
   ["guardian/register-pin", (body) => registerPinWithProof(body)],
+  ["federation/publish-filter", (body) => publishFilter(body)],
+  ["federation/query-psi", (body) => queryFederation(body)],
+  ["notary/seal-batch", (body) => sealBatch(body)],
+  ["notary/verify-proof", (body) => verifyProof(body)],
+  ["flow/analyze-ledger", (body) => analyzeLedger(body)],
 ]);
+const GET_ROUTES = new Map<string, () => unknown>([["federation/stats", () => federationStats()]]);
+
+export const INTEL_HUB_ROUTES: readonly string[] = [
+  ...[...POST_ROUTES.keys()].map((name) => `POST ${name}`),
+  ...[...GET_ROUTES.keys()].map((name) => `GET ${name}`),
+];
 
 /** Trả về null khi đường dẫn không thuộc Intel Hub để server xử lý tiếp. */
 export function handleIntelHubRoute(method: string, pathname: string, rawBody: string): ApiEnvelope<unknown> | null {
   const started = performance.now();
   const path = pathname.split("?")[0];
-  const route = path.startsWith(PREFIX) ? ROUTES.get(path.slice(PREFIX.length)) : undefined;
+  const name = path.startsWith(PREFIX) ? path.slice(PREFIX.length) : "";
+  const getRoute = GET_ROUTES.get(name);
+  const route = getRoute ?? POST_ROUTES.get(name);
   if (!route) return null;
+  const allowedMethod = getRoute ? "GET" : "POST";
 
   const meta = (auditHash?: string): ApiEnvelope<unknown>["meta"] => ({
     requestId: crypto.randomUUID(),
@@ -84,12 +109,12 @@ export function handleIntelHubRoute(method: string, pathname: string, rawBody: s
     meta: meta(),
   });
 
-  if (method !== "POST") return fail("METHOD_NOT_ALLOWED", "Endpoint này chỉ nhận POST.");
+  if (method !== allowedMethod) return fail("METHOD_NOT_ALLOWED", `Endpoint này chỉ nhận ${allowedMethod}.`);
   if (rawBody.length > MAX_BODY_CHARS) return fail("PAYLOAD_TOO_LARGE", "Nội dung gửi lên vượt quá 256KB.");
 
-  let body: unknown;
+  let body: unknown = {};
   try {
-    body = JSON.parse(rawBody);
+    if (!getRoute) body = JSON.parse(rawBody);
   } catch {
     return fail("INVALID_JSON", "Body không phải JSON hợp lệ.");
   }
@@ -103,6 +128,8 @@ export function handleIntelHubRoute(method: string, pathname: string, rawBody: s
     return { success: true, data, meta: meta(sealed.seal?.sealHash ?? sealed.evidenceSha256 ?? sealed.auditHash) };
   } catch (err) {
     if (err instanceof IntelInputError) return fail(err.code, err.message);
+    // canonicalJson đệ quy theo độ sâu của body do client gửi.
+    if (err instanceof RangeError && /call stack/i.test(err.message)) return fail("INVALID_JSON", "Body lồng quá sâu.");
     // Chỉ ghi tên lỗi: message có thể chứa PII từ request.
     console.error("[intel-hub] unexpected error:", err instanceof Error ? err.name : typeof err);
     return fail("INTERNAL_ERROR", "Lỗi nội bộ, vui lòng thử lại.");
@@ -114,8 +141,11 @@ export function intelHubHttpStatus(envelope: ApiEnvelope<unknown>): number {
   switch (envelope.error?.code) {
     case "INVALID_CHALLENGE":
     case "INVALID_PIN":
+    case "INVALID_SIGNATURE":
       return 401;
     case "CHALLENGE_REPLAYED":
+    case "FILTER_REPLAYED":
+    case "STALE_EPOCH":
       return 409;
     case "CHALLENGE_EXPIRED":
       return 410;
@@ -147,6 +177,7 @@ export function handleIntelHubRequest(
 ): boolean {
   enableRegistryPersistence();
   enableGuardianPersistence();
+  enableNotaryPersistence();
   const envelope = handleIntelHubRoute(req.method ?? "GET", ctx.pathname, ctx.rawBody);
   if (!envelope) return false;
   res.writeHead(intelHubHttpStatus(envelope), { "content-type": "application/json; charset=utf-8", ...ctx.secHeaders });
