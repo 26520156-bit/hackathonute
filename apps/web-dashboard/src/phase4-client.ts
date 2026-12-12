@@ -638,26 +638,158 @@ export async function verifyGroundingResilient(payload: {
     () => {
       const src = (payload.sourceContext ?? "").slice(0, 32_768);
       const ans = (payload.aiAnswer ?? "").slice(0, 32_768);
-      // Ràng buộc độ dài chữ số & khoảng trắng chống ReDoS backtracking
-      const numUnitRe = /\b(\d{1,12}(?:[.,]\d{1,3})?)\s{0,4}(triệu|tỷ|%|nghìn|tr|vnd|vnđ|ngày|phút|giờ)/gi;
+      const normText = (raw: string) =>
+        raw
+          .replace(/₫/g, " vnd ")
+          .replace(/(\d)\s{0,2}[đĐ](?![\p{L}\p{N}])/gu, "$1 vnd ")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[đĐ]/g, "d")
+          .toLowerCase();
+      const parseNum = (s: string) => {
+        if (/^\d{1,3}(?:\.\d{3}){1,4}$/.test(s)) return Number(s.replace(/\./g, ""));
+        if (/^\d{1,3}(?:,\d{3}){1,4}$/.test(s)) return Number(s.replace(/,/g, ""));
+        return Number(s.replace(",", "."));
+      };
 
-      const srcMatches = Array.from(src.matchAll(numUnitRe)).map((m) => `${m[1]} ${m[2].toLowerCase()}`);
-      const ansMatches = Array.from(ans.matchAll(numUnitRe)).map((m) => `${m[1]} ${m[2].toLowerCase()}`);
+      type FbQty = { raw: string; kind: string; val: number; unitKey?: string; rawNum?: number; dateKey?: string; rangeMin?: number; rangeMax?: number };
+      const pad2 = (n: number) => String(n).padStart(2, "0");
+      const maskSpan = (s: string, start: number, len: number) => `${s.slice(0, start)}${" ".repeat(len)}${s.slice(start + len)}`;
+      const extractFb = (input: string): FbQty[] => {
+        let n = normText(input);
+        const out: FbQty[] = [];
+        const dateMasks: Array<[number, number]> = [];
+        // Ngày tháng lịch (che vùng sau khi trích xuất để tránh "01 tháng" / "07 năm" bị hiểu nhầm là thời lượng)
+        for (const m of n.matchAll(/\bngay\s{1,3}(\d{1,2})\s{1,3}thang\s{1,3}(\d{1,2})\s{1,3}nam\s{1,3}(\d{4})\b/gi)) {
+          const d = Number(m[1]), mo = Number(m[2]), y = Number(m[3]);
+          if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12 && y >= 1900 && y <= 2100) {
+            out.push({ raw: `${pad2(d)}/${pad2(mo)}/${y}`, kind: "DATE", val: y * 10000 + mo * 100 + d, dateKey: `${y}-${pad2(mo)}-${pad2(d)}` });
+            if (typeof m.index === "number") dateMasks.push([m.index, m[0].length]);
+          }
+        }
+        for (const m of n.matchAll(/\b(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})\b/g)) {
+          const d = Number(m[1]), mo = Number(m[2]), y = Number(m[3]);
+          if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12 && y >= 1900 && y <= 2100) {
+            out.push({ raw: `${pad2(d)}/${pad2(mo)}/${y}`, kind: "DATE", val: y * 10000 + mo * 100 + d, dateKey: `${y}-${pad2(mo)}-${pad2(d)}` });
+            if (typeof m.index === "number") dateMasks.push([m.index, m[0].length]);
+          }
+        }
+        for (const m of n.matchAll(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g)) {
+          const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+          if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12 && y >= 1900 && y <= 2100) {
+            out.push({ raw: `${pad2(d)}/${pad2(mo)}/${y}`, kind: "DATE", val: y * 10000 + mo * 100 + d, dateKey: `${y}-${pad2(mo)}-${pad2(d)}` });
+            if (typeof m.index === "number") dateMasks.push([m.index, m[0].length]);
+          }
+        }
+        for (const [start, len] of dateMasks) n = maskSpan(n, start, len);
+
+        // Tiền VNĐ
+        for (const m of n.matchAll(/\b(\d{1,12}(?:[.,]\d{1,3}){0,4})\s{0,3}(ty|trieu|tr|nghin|ngan|k|vnd|dong)\b/gi)) {
+          const v = parseNum(m[1]);
+          if (!Number.isFinite(v)) continue;
+          const u = m[2].toLowerCase();
+          const mult = u === "ty" ? 1e9 : u === "trieu" || u === "tr" ? 1e6 : u === "nghin" || u === "ngan" || u === "k" ? 1e3 : 1;
+          out.push({ raw: `${m[1]} ${u}`, kind: "MONEY_VND", val: Math.round(v * mult) });
+        }
+        // Phần trăm (không dùng \b sau %)
+        for (const m of n.matchAll(/\b(\d{1,6}(?:[.,]\d{1,3})?)\s{0,2}(?:%|(?:phan\s+tram)\b)/gi)) {
+          const v = parseNum(m[1]);
+          if (Number.isFinite(v)) out.push({ raw: `${m[1]}%`, kind: "PERCENT", val: v });
+        }
+        // Thời lượng (giây, phút, giờ, ngày, tuần, tháng, quý, năm + EN; hỗ trợ khoảng)
+        const durUnitPat = "ngay\\s+lam\\s+viec|(?:working|business)\\s+days?|giay|secs?|seconds?|phut|mins?|minutes?|gio|tieng|hrs?|hours?|ngay|hom|days?|tuan|weeks?|thang|months?|quy|quarters?|nam|years?";
+        const durFactor = (u: string) =>
+          /^(?:giay|secs?|seconds?)$/.test(u) ? 1
+          : /^(?:phut|mins?|minutes?)$/.test(u) ? 60
+          : /^(?:gio|tieng|hrs?|hours?)$/.test(u) ? 3600
+          : /^(?:ngay(?:\s+lam\s+viec)?|hom|(?:working|business)\s+days?|days?)$/.test(u) ? 86400
+          : /^(?:tuan|weeks?)$/.test(u) ? 7 * 86400
+          : /^(?:thang|months?)$/.test(u) ? 30 * 86400
+          : /^(?:quy|quarters?)$/.test(u) ? 90 * 86400
+          : 365 * 86400;
+        const durKey = (u: string) =>
+          /^(?:thang|months?)$/.test(u) ? "thang" : /^(?:nam|years?)$/.test(u) ? "nam" : /^(?:quy|quarters?)$/.test(u) ? "quy" : "sec";
+
+        const durRangeMasks: Array<[number, number]> = [];
+        for (const m of n.matchAll(new RegExp(`\\b(\\d{1,6}(?:[.,]\\d{1,3})?)\\s{0,3}(?:-|–|—|den|toi|to)\\s{0,3}(\\d{1,6}(?:[.,]\\d{1,3})?)\\s{0,3}(${durUnitPat})\\b`, "gi"))) {
+          const v1 = parseNum(m[1]), v2 = parseNum(m[2]);
+          if (!Number.isFinite(v1) || !Number.isFinite(v2)) continue;
+          const u = m[3].toLowerCase().replace(/\s+/g, " ");
+          const f = durFactor(u);
+          const s1 = v1 * f, s2 = v2 * f;
+          out.push({ raw: `${m[1]}-${m[2]} ${u}`, kind: "DURATION", val: Math.min(s1, s2), unitKey: durKey(u), rawNum: Math.min(v1, v2), rangeMin: Math.min(s1, s2), rangeMax: Math.max(s1, s2) });
+          if (typeof m.index === "number") durRangeMasks.push([m.index, m[0].length]);
+        }
+        for (const [start, len] of durRangeMasks) n = maskSpan(n, start, len);
+
+        for (const m of n.matchAll(new RegExp(`\\b(\\d{1,6}(?:[.,]\\d{1,3})?)\\s{0,3}(${durUnitPat})\\b`, "gi"))) {
+          const v = parseNum(m[1]);
+          if (!Number.isFinite(v)) continue;
+          const idx = m.index ?? 0;
+          const before = n.slice(Math.max(0, idx - 12), idx);
+          const u = m[2].toLowerCase().replace(/\s+/g, " ");
+          const uk = durKey(u);
+          if (uk === "thang" && /\bngay\s{1,3}$/.test(before)) continue;
+          if (uk === "nam" && /\bthang\s{1,3}$/.test(before)) continue;
+          out.push({ raw: `${m[1]} ${u}`, kind: "DURATION", val: v * durFactor(u), unitKey: uk, rawNum: v });
+        }
+        // Số lần / chữ số / MB-GB
+        for (const m of n.matchAll(/\b(\d{1,5})\s{0,2}(lan|luot|times?|attempts?)\b/gi)) {
+          out.push({ raw: `${m[1]} lần`, kind: "COUNT_ATTEMPT", val: parseNum(m[1]) });
+        }
+        for (const m of n.matchAll(/\b(\d{1,4})\s{0,2}(chu\s+so|ky\s+tu|digits?|so(?!\s{1,2}(?:tien|luong|du|hieu|tai\s+khoan|nguoi|lan|luot|ngay|thang|nam|hop\s+dong|don|ho\s+so|lieu|chi\s+tiet|vu|ca|phan|tram)))\b/gi)) {
+          const v = parseNum(m[1]);
+          if (m[2].toLowerCase() === "so" && (v < 1 || v > 64)) continue;
+          out.push({ raw: `${m[1]} chữ số`, kind: "COUNT_DIGITS", val: v });
+        }
+        for (const m of n.matchAll(/\b(\d{1,8}(?:[.,]\d{1,3})?)\s{0,2}(kb|mb|gb|tb)\b/gi)) {
+          const u = m[2].toLowerCase();
+          const factor = u === "tb" ? 1024 ** 3 : u === "gb" ? 1024 ** 2 : u === "mb" ? 1024 : 1;
+          out.push({ raw: `${m[1]} ${u.toUpperCase()}`, kind: "DATA_SIZE", val: parseNum(m[1]) * factor });
+        }
+        return out;
+      };
+
+      const fbMatch = (a: FbQty, b: FbQty): boolean => {
+        if (a.kind !== b.kind) return false;
+        if (a.kind === "DATE") return a.dateKey === b.dateKey;
+        const aRange = typeof a.rangeMin === "number" && typeof a.rangeMax === "number";
+        const bRange = typeof b.rangeMin === "number" && typeof b.rangeMax === "number";
+        if (aRange) return bRange && a.rangeMin! >= b.rangeMin! - 0.001 && a.rangeMax! <= b.rangeMax! + 0.001;
+        if (bRange) return a.val >= b.rangeMin! - 0.001 && a.val <= b.rangeMax! + 0.001;
+        if (Math.abs(a.val - b.val) <= 0.001) return true;
+        if (a.kind === "DURATION" && a.rawNum !== undefined && b.rawNum !== undefined) {
+          if ((a.unitKey === "nam" && b.unitKey === "thang" && Math.abs(a.rawNum * 12 - b.rawNum) <= 0.001) || (b.unitKey === "nam" && a.unitKey === "thang" && Math.abs(b.rawNum * 12 - a.rawNum) <= 0.001)) return true;
+          if ((a.unitKey === "quy" && b.unitKey === "thang" && Math.abs(a.rawNum * 3 - b.rawNum) <= 0.001) || (b.unitKey === "quy" && a.unitKey === "thang" && Math.abs(b.rawNum * 3 - a.rawNum) <= 0.001)) return true;
+        }
+        return false;
+      };
+
+      const srcMatches = extractFb(src);
+      const ansMatches = extractFb(ans);
       const mismatches: { claimed: string; expected: string; reason: string }[] = [];
 
       for (const claim of ansMatches) {
-        if (srcMatches.length > 0 && !srcMatches.includes(claim)) {
-          const unit = claim.split(" ").pop() ?? "";
-          const sameUnitInSrc = srcMatches.find((s) => s.endsWith(unit)) ?? srcMatches[0];
+        const sameKind = srcMatches.filter((s) => s.kind === claim.kind);
+        if (sameKind.length > 0) {
+          if (!sameKind.some((s) => fbMatch(claim, s))) {
+            const expected = Array.from(new Set(sameKind.map((s) => s.raw))).join(", ");
+            mismatches.push({
+              claimed: claim.raw,
+              expected,
+              reason: `AI bịa/sai lệch số liệu '${claim.raw}' trong khi văn bản gốc quy định '${expected}'.`,
+            });
+          }
+        } else if (src.trim().length > 0 && ["MONEY_VND", "PERCENT", "DURATION", "DATE"].includes(claim.kind)) {
           mismatches.push({
-            claimed: claim,
-            expected: sameUnitInSrc,
-            reason: `AI bịa/sai lệch số liệu '${claim}' trong khi văn bản gốc quy định '${sameUnitInSrc}'.`,
+            claimed: claim.raw,
+            expected: "Không có số liệu này trong văn bản gốc",
+            reason: `AI tự nêu '${claim.raw}' nhưng văn bản gốc không ghi thông số này.`,
           });
         }
       }
 
-      const groundingScore = mismatches.length === 0 ? 97 : Math.max(12, 92 - mismatches.length * 42);
+      const groundingScore = mismatches.length === 0 ? 97 : Math.min(65, Math.max(12, 92 - mismatches.length * 42));
       const verdict: GroundingVerifyResponse["verdict"] =
         mismatches.length >= 1 ? "HALLUCINATION_DETECTED" : "GROUNDED_OK";
 

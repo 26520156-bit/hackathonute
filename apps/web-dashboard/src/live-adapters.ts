@@ -123,7 +123,12 @@ const ADAPTERS: Record<string, RouteAdapter> = {
     }),
     response: (d) => ({
       ...d,
-      verdict: d.verdict === "GROUNDED" ? "GROUNDED_OK" : "HALLUCINATION_DETECTED",
+      verdict:
+        d.verdict === "GROUNDED"
+          ? "GROUNDED_OK"
+          : d.verdict === "PARTIALLY_GROUNDED"
+            ? "PARTIAL_MISMATCH"
+            : "HALLUCINATION_DETECTED",
       mismatches: list(d.issues).map((i) => ({
         claimed: i.claimValue,
         expected: i.expectedFromSource ?? "không có",

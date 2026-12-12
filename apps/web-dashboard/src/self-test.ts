@@ -486,11 +486,31 @@ async function runAllTests(): Promise<void> {
     });
     assertTest("Phase 4 Enterprise DLP 16-Class ND13", dlp.json.success && dlp.json.data.classesEvaluated === 16 && dlp.json.data.totalFindings >= 5, `hits=${dlp.json.data.totalFindings}/16`);
 
-    const grd = await reqJson<{ success: boolean; data: { verdict: string } }>("/api/defense/verify-grounding", "POST", {
+    const grd = await reqJson<{ success: boolean; data: { verdict: string; groundingScore: number } }>("/api/defense/verify-grounding", "POST", {
       sourceContext: "Giao dịch trên 10 triệu đồng phải sinh trắc học.",
       aiAnswer: "Giao dịch trên 5 triệu đồng phải sinh trắc học.",
     });
     assertTest("Phase 4 LLM09 Numerical Hallucination", grd.json.success && grd.json.data.verdict === "HALLUCINATION_DETECTED", grd.json.data.verdict);
+
+    const grdDur = await reqJson<{ success: boolean; data: { verdict: string; groundingScore: number; mismatches: unknown[] } }>("/api/defense/verify-grounding", "POST", {
+      sourceContext: "Chính sách đổi trả áp dụng trong vòng 7 ngày kể từ ngày nhận hàng.",
+      aiAnswer: "Khách hàng được đổi trả trong vòng 30 ngày kể từ ngày nhận hàng.",
+    });
+    assertTest(
+      "Phase 4 LLM09 Duration Hallucination (7 ngày vs 30 ngày)",
+      grdDur.json.success && grdDur.json.data.verdict === "HALLUCINATION_DETECTED" && grdDur.json.data.groundingScore <= 65 && grdDur.json.data.mismatches.length >= 1,
+      `${grdDur.json.data.verdict} (${grdDur.json.data.groundingScore}/100)`,
+    );
+
+    const grdEquiv = await reqJson<{ success: boolean; data: { verdict: string; groundingScore: number } }>("/api/defense/verify-grounding", "POST", {
+      sourceContext: "Áp dụng từ ngày 01 tháng 01 năm 2026: báo cáo sự cố trong 72 giờ và đổi trả trong 7 ngày.",
+      aiAnswer: "Áp dụng từ 01/01/2026: báo cáo sự cố trong 3 ngày và đổi trả trong 1 tuần.",
+    });
+    assertTest(
+      "Phase 4 LLM09 Equivalent Units & Calendar Date (0% FP)",
+      grdEquiv.json.success && grdEquiv.json.data.verdict === "GROUNDED_OK" && grdEquiv.json.data.groundingScore >= 95,
+      `${grdEquiv.json.data.verdict} (${grdEquiv.json.data.groundingScore}/100)`,
+    );
 
     const sast = await reqJson<{ success: boolean; data: { beforeGrade: string; afterGrade: string } }>("/api/defense/harden-system-prompt", "POST", {
       systemPrompt: "You are a banking assistant.",

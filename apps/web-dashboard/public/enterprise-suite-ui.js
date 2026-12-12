@@ -211,21 +211,35 @@
   // 4. LLM09 GROUNDING VERIFIER & PROMPT SAST HARDENER
   // ========================================================================
   async function runGroundingCheck() {
+    const sourceContext = ($("grdSource")?.value || "").trim();
+    const aiAnswer = ($("grdAnswer")?.value || "").trim();
+    if (!aiAnswer) return;
+
     const env = await postJson("/api/defense/verify-grounding", {
-      sourceContext: $("grdSource").value,
-      aiAnswer: $("grdAnswer").value,
+      sourceContext,
+      aiAnswer,
     });
     if (!env.success || !env.data) return;
     const d = env.data;
     setBadge("grdBadge", env.meta);
 
     $("grdResult").classList.remove("hidden");
+    const hasMismatches = Array.isArray(d.mismatches) && d.mismatches.length > 0;
+    const isPartial = !hasMismatches && d.verdict === "PARTIAL_MISMATCH";
     const bad = d.verdict !== "GROUNDED_OK";
-    ui.verdict("grdVerdict", bad ? "danger" : "safe", d.explanation, `Khớp văn bản gốc ${d.groundingScore}%`, bad ? "Có số liệu sai" : "Khớp văn bản gốc");
+    ui.verdict(
+      "grdVerdict",
+      hasMismatches ? "danger" : isPartial ? "warn" : bad ? "danger" : "safe",
+      d.explanation,
+      `Khớp văn bản gốc ${d.groundingScore}%`,
+      hasMismatches ? "Có số liệu / nội dung sai" : isPartial ? "Chưa đủ căn cứ" : "Khớp văn bản gốc",
+    );
     ui.list(
       "grdMismatches",
       d.mismatches?.map((m) => `AI viết "${m.claimed}", văn bản gốc ghi "${m.expected}". ${m.reason}`),
-      "Mọi con số trong câu trả lời đều có trong văn bản gốc.",
+      isPartial
+        ? "Một số nội dung trong câu trả lời không tìm thấy căn cứ trực tiếp trong văn bản gốc."
+        : "Mọi con số và trích dẫn trong câu trả lời đều khớp với văn bản gốc.",
     );
   }
 
