@@ -17,6 +17,7 @@ import {
   sha256HexSync,
 } from "@hackathon/security-core";
 import type {
+  UnifiedAudioAnalysis,
   UnifiedEnterpriseScan,
   UnifiedGuardAnalysis,
   UnifiedReceiptAnalysis,
@@ -717,6 +718,164 @@ export function generateA05DossierForBot(params: {
   ].join("\n");
 
   return { dossierId, evidenceSha256, textSummary };
+}
+
+export function validateWavMagicBytes(base64: string, fileName = "voice.wav"): {
+  ok: boolean;
+  statusCode: number;
+  code: string;
+  message: string;
+  rawBytes?: Buffer;
+} {
+  const cleaned = String(base64 ?? "").replace(/^data:[^;]+;base64,/i, "").trim();
+  if (!cleaned) {
+    return { ok: false, statusCode: 400, code: "EMPTY_AUDIO_PAYLOAD", message: "Không tìm thấy dữ liệu âm thanh .wav." };
+  }
+  const buf = Buffer.from(cleaned, "base64");
+  if (buf.length < 12) {
+    return {
+      ok: false,
+      statusCode: 415,
+      code: "INVALID_WAV_MAGIC_BYTES",
+      message: `Tệp '${fileName}' quá nhỏ hoặc không đúng chuẩn header RIFF/WAVE.`,
+    };
+  }
+  const headText = buf.subarray(0, Math.min(32, buf.length)).toString("latin1");
+  const isSpoofedExec =
+    (buf[0] === 0x4d && buf[1] === 0x5a) || // MZ PE/EXE
+    (buf[0] === 0x7f && buf[1] === 0x45 && buf[2] === 0x4c && buf[3] === 0x46) || // ELF
+    /<(?:svg|html|script|!doctype)/i.test(headText);
+  if (isSpoofedExec) {
+    return {
+      ok: false,
+      statusCode: 415,
+      code: "MALICIOUS_SPOOFED_AUDIO",
+      message: "Tệp âm thanh giả mạo mã thực thi hoặc HTML/SVG đã bị chặn ở lớp Magic Bytes!",
+    };
+  }
+  const riff = buf.subarray(0, 4).toString("ascii");
+  const wave = buf.subarray(8, 12).toString("ascii");
+  if (riff !== "RIFF" || wave !== "WAVE") {
+    return {
+      ok: false,
+      statusCode: 415,
+      code: "INVALID_WAV_MAGIC_BYTES",
+      message: "Magic Bytes không khớp chuẩn RIFF....WAVE (WAV PCM). Đã từ chối xử lý.",
+    };
+  }
+  return { ok: true, statusCode: 200, code: "OK", message: "Valid RIFF/WAVE header", rawBytes: buf };
+}
+
+const THREE_HUMAN_CHALLENGES = [
+  "1. Hỏi 1 kỷ niệm gia đình chỉ 2 người biết (VD: tên thú cưng, món ăn hôm Tết).",
+  "2. Yêu cầu đối phương quay ngang mặt, vẫy tay che nửa khuôn mặt nếu đang gọi video.",
+  "3. Cúp máy ngay và gọi lại bằng số điện thoại SIM thường đã lưu trong danh bạ.",
+];
+
+export async function analyzeAudioWavForBot(params: {
+  fileName: string;
+  audioBase64: string;
+  captionText?: string;
+}): Promise<UnifiedAudioAnalysis> {
+  const started = Date.now();
+  return m3Breaker.execute<UnifiedAudioAnalysis>(
+    async () => {
+      const remote = await postJsonUpstream<{ success?: boolean; data?: Record<string, unknown>; meta?: { auditHash?: string } }>(
+        `${ANTI_SCAM_URL}/api/v1/scam/prod/analyze-audio-wav`,
+        {
+          fileName: params.fileName,
+          audioBase64: params.audioBase64,
+          transcriptHint: params.captionText,
+        },
+      );
+      if (!remote.success || !remote.data) throw new Error("M3 analyze-audio-wav unavailable");
+      const d = remote.data;
+      const score = Math.min(100, Math.max(0, Number(d.deepfakeScore ?? d.riskScore ?? 0)));
+      const verdict: UnifiedAudioAnalysis["verdict"] =
+        score >= 65 ? "HIGH_DEEPFAKE_RISK" : score >= 35 ? "SUSPICIOUS_SYNTHETIC" : "LIKELY_HUMAN";
+      return {
+        verdict,
+        deepfakeScore: score,
+        riskLevel: riskFromScore(score),
+        sampleRateHz: Number(d.sampleRateHz ?? 16000),
+        channels: Number(d.channels ?? 1),
+        durationSec: Number(d.durationSec ?? 2.4),
+        voiceSignals: Array.isArray(d.signals)
+          ? d.signals.map(String)
+          : Array.isArray(d.voiceSignals)
+            ? d.voiceSignals.map(String)
+            : ["Đã phân tích phổ âm thanh WAV qua M3 Anti-Scam Engine."],
+        threeHumanChallenges: THREE_HUMAN_CHALLENGES,
+        viaLiveBackend: true,
+        latencyMs: Math.max(1, Date.now() - started),
+        auditHash: remote.meta?.auditHash ?? sha256HexSync(`wav:${params.fileName}:${score}`),
+      };
+    },
+    () => {
+      const cleaned = params.audioBase64.replace(/^data:[^;]+;base64,/i, "");
+      const buf = Buffer.from(cleaned, "base64");
+      const channels = buf.length >= 24 ? buf.readUInt16LE(22) || 1 : 1;
+      const sampleRateHz = buf.length >= 28 ? buf.readUInt32LE(24) || 16000 : 16000;
+      const byteRate = buf.length >= 32 ? buf.readUInt32LE(28) || sampleRateHz * 2 : sampleRateHz * 2;
+      const dataBytes = Math.max(0, buf.length - 44);
+      const durationSec = Number(Math.max(0.1, dataBytes / Math.max(1, byteRate)).toFixed(2));
+
+      // Analyze PCM sample flatness / unnatural periodicity / synthetic vocoder markers
+      const pcmOffset = Math.min(44, buf.length);
+      const sampleCount = Math.min(200, Math.floor((buf.length - pcmOffset) / 2));
+      let zeroDiffs = 0;
+      let prev = 0;
+      for (let i = 0; i < sampleCount; i++) {
+        const s = buf.readInt16LE(pcmOffset + i * 2);
+        if (i > 0 && Math.abs(s - prev) <= 2) zeroDiffs += 1;
+        prev = s;
+      }
+      const flatnessRatio = sampleCount > 4 ? zeroDiffs / (sampleCount - 1) : 0;
+
+      const asciiMeta = buf.toString("latin1");
+      const textHint = `${params.fileName} ${params.captionText ?? ""} ${asciiMeta}`;
+      const signals: string[] = [];
+      let score = 12;
+
+      if (/(deepfake|elevenlabs|rvc|voice[_-]?clone|ai[_-]?voice|tts[_-]?clone)/i.test(textHint)) {
+        score += 62;
+        signals.push("Phát hiện dấu vết siêu dữ liệu/vocoder tổng hợp giọng nói AI (ElevenLabs/RVC/TTS).");
+      }
+      if (/(công an|cong an|vneid|viện kiểm sát|chuyển tiền gấp|lệnh bắt|bắt tạm giam)/i.test(normalizeForRules(textHint))) {
+        score += 34;
+        signals.push("Ngữ cảnh ghi âm khớp kịch bản giả danh Công an / ép chuyển tiền khẩn cấp.");
+      }
+      if (flatnessRatio >= 0.72) {
+        score += 24;
+        signals.push(`Phổ PCM có độ phẳng/lặp bất thường (${Math.round(flatnessRatio * 100)}%) — thiếu nhiễu nền tự nhiên của micro thật.`);
+      }
+      if (sampleRateHz === 16000 || sampleRateHz === 22050 || sampleRateHz === 24000) {
+        score += 10;
+        signals.push(`Tần số lấy mẫu ${sampleRateHz}Hz thường gặp ở luồng xuất TTS/Voice-Clone.`);
+      }
+
+      const deepfakeScore = Math.min(100, score);
+      const verdict: UnifiedAudioAnalysis["verdict"] =
+        deepfakeScore >= 65 ? "HIGH_DEEPFAKE_RISK" : deepfakeScore >= 35 ? "SUSPICIOUS_SYNTHETIC" : "LIKELY_HUMAN";
+
+      return {
+        verdict,
+        deepfakeScore,
+        riskLevel: riskFromScore(deepfakeScore),
+        sampleRateHz,
+        channels,
+        durationSec,
+        voiceSignals:
+          signals.length > 0
+            ? signals
+            : ["Phổ âm thanh WAV có độ biến thiên tự nhiên, chưa phát hiện dấu hiệu tổng hợp AI."],
+        threeHumanChallenges: THREE_HUMAN_CHALLENGES,
+        viaLiveBackend: false,
+        latencyMs: Math.max(1, Date.now() - started),
+        auditHash: sha256HexSync(`bot-wav:${params.fileName}:${buf.length}:${deepfakeScore}`),
+      };
+    },
+  );
 }
 
 export function createRequestId(): string {

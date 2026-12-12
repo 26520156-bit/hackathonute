@@ -15,8 +15,8 @@
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">🛡️</div>
         <div>
-          <div class="brand-title">Lá Chắn Bot Đa Kênh &amp; Vòng Tay Gia Đình</div>
-          <div class="brand-sub">Telegram · Zalo OA v3 · Slack · Discord · Port 4003</div>
+          <div class="brand-title">Lá Chắn Bot Đa Kênh V2.0 &amp; Vòng Tay Gia Đình</div>
+          <div class="brand-sub">Telegram (.wav) · Zalo OA v3 · Meta Messenger · Telco BTS SMS · Slack · Discord · Port 4003</div>
         </div>
       </div>
 
@@ -39,7 +39,10 @@
         2. Slack &amp; Discord Enterprise AI-DLP Bot
       </button>
       <button id="tabBtnConfig" class="tab-btn" data-tab="config" role="tab" aria-selected="false">
-        3. Trạng Thái Kết Nối Thật &amp; Kiểm Tra HMAC (30s)
+        3. Trạng Thái, HMAC &amp; Prometheus /metrics
+      </button>
+      <button id="tabBtnMessengerTelco" class="tab-btn" data-tab="messengerTelco" role="tab" aria-selected="false">
+        4. Meta Messenger &amp; Chặn SMS Nhà Mạng BTS Giả
       </button>
     </nav>
 
@@ -75,6 +78,7 @@
 
           <div class="phone-quick-actions">
             <button id="btnDemoPoliceApk" type="button" class="quick-btn danger">📞 Giả Công an cài VNeID.apk (15tr)</button>
+            <button id="btnDemoDeepfakeWav" type="button" class="quick-btn danger">🎙️ Gửi ghi âm .wav Deepfake</button>
             <button id="btnDemoFakeBill" type="button" class="quick-btn danger">🧾 Gửi ảnh Bill giả Photoshop 50tr</button>
             <button id="btnDemoPhishLink" type="button" class="quick-btn warn">🔗 Link vietcombamk-verify.top</button>
             <button id="btnDemoDojo" type="button" class="quick-btn">🥋 Thử /dojo</button>
@@ -189,13 +193,20 @@ $env:TELEGRAM_BOT_TOKEN="123456:ABC-DEF_Token_Tu_BotFather"
 $env:TELEGRAM_POLLING="1"
 $env:TELEGRAM_WEBHOOK_SECRET="my-secret-token"
 $env:ZALO_OA_SECRET="my-zalo-oa-v3-secret"
+$env:MESSENGER_APP_SECRET="my-meta-app-secret"
 $env:SLACK_SIGNING_SECRET="my-slack-signing-secret"
 npm.cmd --workspace=@hackathon/bot-gateway run dev</pre>
+
+          <div class="card-head" style="margin-top:16px;margin-bottom:8px">
+            <h3 class="sub-head" style="margin:0">Prometheus Telemetry (GET /metrics)</h3>
+            <button id="btnFetchMetrics" type="button" class="btn-soft">↻ Xem /metrics</button>
+          </div>
+          <pre id="metricsPreviewBox" class="code-output">Bấm "Xem /metrics" để tải bộ đếm Prometheus Text Exposition.</pre>
         </div>
 
         <div class="card">
           <h2 class="section-title">Trình Kiểm Tra Chữ Ký Webhook (HMAC / SHA-256)</h2>
-          <p class="muted">Xác thực trực tiếp cơ chế ký hằng thời gian (`timingSafeStringEqual`) cho Slack HMAC-SHA256, Zalo OA v3 SHA-256 và Telegram Secret Token.</p>
+          <p class="muted">Xác thực trực tiếp cơ chế ký hằng thời gian (`timingSafeStringEqual`) cho Slack HMAC-SHA256, Meta Messenger X-Hub-Signature-256, Zalo OA v3 SHA-256 và Telegram Secret Token.</p>
 
           <form id="formHmacTester" class="stack">
             <div class="field-grid">
@@ -203,6 +214,7 @@ npm.cmd --workspace=@hackathon/bot-gateway run dev</pre>
                 <span>Giao thức</span>
                 <select id="hmacProtocol" class="input-field">
                   <option value="SLACK">Slack HMAC-SHA256 (v0 + Anti-Replay 5m)</option>
+                  <option value="MESSENGER">Meta Messenger (X-Hub-Signature-256 sha256=)</option>
                   <option value="ZALO">Zalo OA v3 (X-ZEvent-Signature SHA-256)</option>
                   <option value="TELEGRAM">Telegram (X-Telegram-Bot-Api-Secret-Token)</option>
                 </select>
@@ -227,6 +239,104 @@ npm.cmd --workspace=@hackathon/bot-gateway run dev</pre>
           </form>
 
           <div id="hmacOutputBox" class="info-banner hidden" style="margin-top:12px"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- TAB 4: META MESSENGER & TELCO FAKE BTS SMS BRANDNAME GUARD         -->
+    <!-- ================================================================== -->
+    <section id="panelMessengerTelco" class="tab-panel">
+      <div class="two-col">
+        <!-- CARRIER TELCO SMS BRANDNAME SPOOFING GUARD -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="section-title">Cổng Chặn SMS Brandname Giả Mạo Nhà Mạng (Fake BTS)</h2>
+              <p class="muted">Phát hiện trạm BTS 2G giả mạo Brandname Vietcombank, MBBank, VNeID, BHXH ngay tại tầng nhà mạng trong &lt; 5ms.</p>
+            </div>
+            <span id="telcoLatencyBadge" class="status-chip">Sẵn sàng (&lt;5ms)</span>
+          </div>
+
+          <div class="preset-row">
+            <button id="btnTelcoPresetVcb" type="button" class="quick-btn danger">📡 Fake BTS giả Vietcombank + link sinh trắc học</button>
+            <button id="btnTelcoPresetVneid" type="button" class="quick-btn danger">📡 Fake BTS giả VNeID dụ tải .apk</button>
+            <button id="btnTelcoPresetClean" type="button" class="quick-btn">✅ SMS OTP Vietcombank chính chủ</button>
+          </div>
+
+          <form id="formTelcoSms" class="stack">
+            <div class="field-grid">
+              <label>
+                <span>Nhà mạng</span>
+                <select id="telcoCarrier" class="input-field">
+                  <option value="VIETTEL">Viettel Telecom</option>
+                  <option value="VNPT">VNPT VinaPhone</option>
+                  <option value="MOBIFONE">MobiFone</option>
+                </select>
+              </label>
+              <label>
+                <span>Sender Brandname</span>
+                <input id="telcoBrandname" type="text" class="input-field mono" value="Vietcombank" />
+              </label>
+            </div>
+
+            <div class="field-grid">
+              <label>
+                <span>Công nghệ sóng thu được</span>
+                <select id="telcoNetworkTech" class="input-field">
+                  <option value="2G_GSM">2G GSM (Nguy cơ hạ sóng IMSI Catcher)</option>
+                  <option value="4G_LTE">4G LTE (Chuẩn nhà mạng)</option>
+                  <option value="5G_NR">5G NR</option>
+                </select>
+              </label>
+              <label style="justify-content:flex-end">
+                <span style="display:flex;gap:8px;align-items:center">
+                  <input id="telcoBtsMismatch" type="checkbox" checked />
+                  Trạm BTS Cell ID không khớp (Fake BTS)
+                </span>
+                <span style="display:flex;gap:8px;align-items:center;margin-top:4px">
+                  <input id="telcoRouteUnverified" type="checkbox" checked />
+                  Không đi qua SMS Gateway chính chủ
+                </span>
+              </label>
+            </div>
+
+            <label>
+              <span>Nội dung tin nhắn SMS</span>
+              <textarea id="telcoSmsBody" class="code-area" rows="3">[Vietcombank] Tai khoan cua quy khach se bi khoa do chua cap nhat sinh trac hoc. Truy cap ngay https://vietcombamk-verify.top de xac thuc!</textarea>
+            </label>
+
+            <button type="submit" class="btn-primary">🛡️ Quét SMS tại tầng Nhà mạng (/webhooks/sms-telco)</button>
+          </form>
+
+          <div id="telcoResultBox" class="info-banner hidden" style="margin-top:14px"></div>
+        </div>
+
+        <!-- META MESSENGER WEBHOOK SIMULATOR -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="section-title">Meta Messenger Webhook Guard (X-Hub-Signature-256)</h2>
+              <p class="muted">Phân tích tin nhắn, link phishing và ảnh biên lai chuyển khoản gửi qua Facebook Messenger kèm cảnh báo Vòng Tay Gia Đình.</p>
+            </div>
+            <span id="messengerStatusBadge" class="status-chip">/webhooks/messenger</span>
+          </div>
+
+          <div class="preset-row">
+            <button id="btnMsgPresetPhish" type="button" class="quick-btn danger">🔗 Link giả MBBank + ép xác thực OTP</button>
+            <button id="btnMsgPresetBill" type="button" class="quick-btn danger">🧾 Gửi ảnh Bill Photoshop qua Messenger</button>
+            <button id="btnMsgPresetSafe" type="button" class="quick-btn">✅ Tin nhắn hỏi thăm bình thường</button>
+          </div>
+
+          <form id="formMessengerTest" class="stack">
+            <label>
+              <span>Nội dung tin nhắn gửi tới Page Lá Chắn AI (Messenger)</span>
+              <textarea id="messengerTextInput" class="code-area" rows="4">Chao ban, nhan vien MBBank bao tai khoan sap bi khoa, bam https://mbbamk-login.top va doc ma OTP de huy phi thuong nien nhe!</textarea>
+            </label>
+            <button type="submit" class="btn-primary">💬 Gửi qua Meta Messenger Webhook</button>
+          </form>
+
+          <pre id="messengerOutputBox" class="code-output hidden" style="margin-top:14px"></pre>
         </div>
       </div>
     </section>

@@ -79,6 +79,38 @@
     return btoa(raw);
   }
 
+  // Build valid RIFF....WAVE 16kHz mono PCM audio buffer with AI vocoder cue for Deepfake .wav demo
+  function buildDemoDeepfakeWavBase64() {
+    const sampleCount = 160;
+    const dataLen = sampleCount * 2;
+    const note = "ElevenLabs_VoiceClone_CongAn_VNeID";
+    const totalLen = 44 + dataLen + note.length;
+    const buf = new Uint8Array(totalLen);
+    const dv = new DataView(buf.buffer);
+    const writeAscii = (off, str) => {
+      for (let i = 0; i < str.length; i++) buf[off + i] = str.charCodeAt(i);
+    };
+    writeAscii(0, "RIFF");
+    dv.setUint32(4, totalLen - 8, true);
+    writeAscii(8, "WAVE");
+    writeAscii(12, "fmt ");
+    dv.setUint32(16, 16, true);
+    dv.setUint16(20, 1, true); // PCM
+    dv.setUint16(22, 1, true); // Mono
+    dv.setUint32(24, 16000, true); // 16kHz TTS sample rate
+    dv.setUint32(28, 32000, true);
+    dv.setUint16(32, 2, true);
+    dv.setUint16(34, 16, true);
+    writeAscii(36, "data");
+    dv.setUint32(40, dataLen, true);
+    // Flat synthetic waveform
+    for (let i = 0; i < sampleCount; i++) dv.setInt16(44 + i * 2, 1200, true);
+    writeAscii(44 + dataLen, note);
+    let bin = "";
+    for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
+    return btoa(bin);
+  }
+
   // ========================================================================
   // TAB 1: DUAL-PHONE FAMILY GUARDIAN PAIRING & LIVE MESSAGES
   // ========================================================================
@@ -181,6 +213,76 @@
     speakAlert("Cảnh báo biên lai chuyển khoản có dấu hiệu chỉnh sửa Photoshop! Tuyệt đối không hoàn tiền!");
   }
 
+  async function sendElderDeepfakeWav() {
+    if (!state.groupId) await quickPairFamily();
+    appendElderBubble("user", "Ba/Mẹ (TELEGRAM · Voice .wav)", "🎙️ [Đã chuyển tiếp ghi âm: ghi_am_cong_an_deepfake.wav]");
+
+    const res = await postJson("/webhooks/telegram", {
+      message: {
+        chat: { id: state.elderChatId },
+        from: { first_name: "Ba/Mẹ" },
+        caption: "Có người xưng Công an gọi giọng rất giống người thật yêu cầu chuyển tiền gấp",
+        demoAudioWavBase64: buildDemoDeepfakeWavBase64(),
+        fileName: "ghi_am_cong_an_deepfake.wav",
+      },
+      familyGroupId: state.groupId,
+    });
+    appendElderBubble("bot", "Bot TELEGRAM · WAV Deepfake", res.replyText || "Đã giám định tệp ghi âm.", true);
+    speakAlert("Cảnh báo nguy cơ giọng nói giả mạo Deepfake AI! Bác hãy cúp máy ngay và gọi lại bằng số điện thoại thường cho con!");
+  }
+
+  async function runTelcoSmsTest() {
+    const res = await postJson("/webhooks/sms-telco", {
+      carrier: $("telcoCarrier").value,
+      senderBrandname: $("telcoBrandname").value.trim(),
+      networkTech: $("telcoNetworkTech").value,
+      btsCellMismatch: $("telcoBtsMismatch").checked,
+      senderRouteUnverified: $("telcoRouteUnverified").checked,
+      smsBody: $("telcoSmsBody").value.trim(),
+    });
+    if (!res.ok) return;
+    $("telcoLatencyBadge").className = `status-chip ${res.spoofDetected ? "" : "online"}`;
+    $("telcoLatencyBadge").textContent = `${res.action} · ${res.latencyMs}ms`;
+
+    const box = $("telcoResultBox");
+    box.classList.remove("hidden");
+    box.className = `info-banner ${res.spoofDetected ? "danger" : ""}`;
+    box.textContent = `${res.recommendedCarrierBanner} | Risk: ${res.riskScore}/100 | Lý do: ${(res.reasons || []).join(" · ")} | SHA-256: ${res.auditHash}`;
+  }
+
+  async function runMessengerTest(asReceipt = false) {
+    if (!state.groupId) await quickPairFamily();
+    const payload = asReceipt
+      ? {
+          senderId: state.elderChatId,
+          text: "Gửi biên lai chuyển nhầm 50 triệu",
+          demoPhotoBase64: buildDemoPhotoshopJpegBase64(),
+          fileName: "messenger_bill_photoshop.jpg",
+          mimeType: "image/jpeg",
+          familyGroupId: state.groupId,
+        }
+      : {
+          senderId: state.elderChatId,
+          text: $("messengerTextInput").value.trim(),
+          familyGroupId: state.groupId,
+        };
+
+    const res = await postJson("/webhooks/messenger", payload);
+    const badge = $("messengerStatusBadge");
+    badge.className = `status-chip ${res.riskScore >= 60 ? "" : "online"}`;
+    badge.textContent = `${res.verdict} (${res.riskScore}/100 · ${res.latencyMs}ms)`;
+
+    const out = $("messengerOutputBox");
+    out.classList.remove("hidden");
+    out.textContent = `${res.replyText}\n\n• Audit SHA-256: ${res.auditHash}\n• Family Cascade: ${res.familyCascadeAlert ? `ĐÃ BÁO ĐỘNG ĐỎ TỚI MÁY CON (${res.familyCascadeAlert.groupId})` : "Chưa kích hoạt"}`;
+  }
+
+  async function fetchPrometheusMetrics() {
+    const res = await fetch("/metrics");
+    const txt = await res.text();
+    if ($("metricsPreviewBox")) $("metricsPreviewBox").textContent = txt;
+  }
+
   async function triggerGuardianPanicLock() {
     const res = await postJson("/api/bot/family/panic-lock", {
       account: "990000000101",
@@ -243,10 +345,12 @@
         grid.innerHTML = [
           `<div class="status-box"><strong>M2 AI-Defense (:4001)</strong><span>${m2On ? `🟢 ONLINE (${json.backends.m2.latencyMs}ms)` : "🟡 Local Fallback (<5ms)"}</span></div>`,
           `<div class="status-box"><strong>M3 Anti-Scam (:4002)</strong><span>${m3On ? `🟢 ONLINE (${json.backends.m3.latencyMs}ms)` : "🟡 Local Fallback (<5ms)"}</span></div>`,
-          `<div class="status-box"><strong>Telegram Bot</strong><span>Webhook: /webhooks/telegram · Polling: ${ch.telegram.livePollingActive ? "ON" : "Ready"}</span></div>`,
+          `<div class="status-box"><strong>Telegram Bot (.wav)</strong><span>Webhook: /webhooks/telegram · Polling: ${ch.telegram.livePollingActive ? "ON" : "Ready"}</span></div>`,
           `<div class="status-box"><strong>Zalo OA v3</strong><span>Webhook: /webhooks/zalo · Secret: ${ch.zalo.oaSecretEnforced ? "Enforced" : "Dev Open"}</span></div>`,
+          `<div class="status-box"><strong>Meta Messenger</strong><span>Webhook: /webhooks/messenger · X-Hub-Signature-256</span></div>`,
+          `<div class="status-box"><strong>Telco BTS SMS Guard</strong><span>/webhooks/sms-telco · Viettel/VNPT/MobiFone (&lt;5ms)</span></div>`,
           `<div class="status-box"><strong>Slack AI-DLP</strong><span>Webhook: /webhooks/slack · HMAC + 5m Anti-Replay</span></div>`,
-          `<div class="status-box"><strong>Family Guardian Hub</strong><span>${json.familyHub.groupsCount} nhóm · ${json.familyHub.alertsCount} cảnh báo đã phát</span></div>`,
+          `<div class="status-box"><strong>Family Hub &amp; /metrics</strong><span>${json.familyHub.groupsCount} nhóm · ${json.familyHub.alertsCount} cảnh báo · Prometheus ON</span></div>`,
         ].join("");
       }
     } catch {
@@ -296,6 +400,7 @@
     $("panelFamily").classList.toggle("active", tabName === "family");
     $("panelEnterprise").classList.toggle("active", tabName === "enterprise");
     $("panelConfig").classList.toggle("active", tabName === "config");
+    $("panelMessengerTelco").classList.toggle("active", tabName === "messengerTelco");
   }
 
   function init() {
@@ -327,6 +432,7 @@
     $("btnDemoPoliceApk").addEventListener("click", () =>
       sendElderText("Tôi là cán bộ Công an kinh tế, lệnh bắt tạm giam đã ký. Giữ bí mật tuyệt đối, tải https://vneid-capnhat.example/VNeID.apk và chuyển gấp 15 triệu!"),
     );
+    $("btnDemoDeepfakeWav").addEventListener("click", sendElderDeepfakeWav);
     $("btnDemoFakeBill").addEventListener("click", sendElderFakeReceipt);
     $("btnDemoPhishLink").addEventListener("click", () => sendElderText("/url https://vietcombamk-verify.top/login"));
     $("btnDemoDojo").addEventListener("click", () => sendElderText("/dojo"));
@@ -366,13 +472,61 @@
       runEnterpriseScan();
     });
 
-    // Tab 3 Status & HMAC
+    // Tab 3 Status, HMAC & Prometheus
     $("btnRefreshStatus").addEventListener("click", refreshLiveStatus);
+    $("btnFetchMetrics").addEventListener("click", fetchPrometheusMetrics);
     $("formHmacTester").addEventListener("submit", (e) => {
       e.preventDefault();
       runHmacTest(false);
     });
     $("btnHmacTamper").addEventListener("click", () => runHmacTest(true));
+
+    // Tab 4 Meta Messenger & Telco BTS SMS Guard
+    $("btnTelcoPresetVcb").addEventListener("click", () => {
+      $("telcoCarrier").value = "VIETTEL";
+      $("telcoBrandname").value = "Vietcombank";
+      $("telcoNetworkTech").value = "2G_GSM";
+      $("telcoBtsMismatch").checked = true;
+      $("telcoRouteUnverified").checked = true;
+      $("telcoSmsBody").value = "[Vietcombank] Tai khoan sap bi khoa do chua cap nhat sinh trac hoc. Truy cap https://vietcombamk-verify.top ngay!";
+      runTelcoSmsTest();
+    });
+    $("btnTelcoPresetVneid").addEventListener("click", () => {
+      $("telcoCarrier").value = "VNPT";
+      $("telcoBrandname").value = "VNeID";
+      $("telcoNetworkTech").value = "2G_GSM";
+      $("telcoBtsMismatch").checked = true;
+      $("telcoRouteUnverified").checked = true;
+      $("telcoSmsBody").value = "[VNeID] Yeu cau nang cap dinh danh muc 2 khan cap, tai file https://vneid-capnhat.example/VNeID.apk";
+      runTelcoSmsTest();
+    });
+    $("btnTelcoPresetClean").addEventListener("click", () => {
+      $("telcoCarrier").value = "VIETTEL";
+      $("telcoBrandname").value = "Vietcombank";
+      $("telcoNetworkTech").value = "4G_LTE";
+      $("telcoBtsMismatch").checked = false;
+      $("telcoRouteUnverified").checked = false;
+      $("telcoSmsBody").value = "SD TK 102***889 +2,500,000 VND luc 09:15. So du kha dung 18,400,000 VND. Cam on quy khach.";
+      runTelcoSmsTest();
+    });
+    $("formTelcoSms").addEventListener("submit", (e) => {
+      e.preventDefault();
+      runTelcoSmsTest();
+    });
+
+    $("btnMsgPresetPhish").addEventListener("click", () => {
+      $("messengerTextInput").value = "Nhan vien MBBank thong bao tai khoan sap bi khoa, bam https://mbbamk-login.top va doc ma OTP de huy phi thuong nien!";
+      runMessengerTest(false);
+    });
+    $("btnMsgPresetBill").addEventListener("click", () => runMessengerTest(true));
+    $("btnMsgPresetSafe").addEventListener("click", () => {
+      $("messengerTextInput").value = "Chao ban, cuoi tuan nay gia dinh minh an com luc may gio?";
+      runMessengerTest(false);
+    });
+    $("formMessengerTest").addEventListener("submit", (e) => {
+      e.preventDefault();
+      runMessengerTest(false);
+    });
 
     connectSse();
     refreshLiveStatus();
