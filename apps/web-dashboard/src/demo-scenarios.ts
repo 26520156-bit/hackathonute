@@ -56,15 +56,15 @@ export const JUDGE_DEMO_SCENARIOS: readonly JudgeDemoScenario[] = [
   },
   {
     id: "demo-2-pii-leak",
-    label: "2. Lộ CCCD + SĐT + OpenAI Key",
+    label: "2. Lộ CCCD + SĐT + OpenAI Key (Mẫu NĐ 13)",
     shortTag: "NĐ 13 · PII",
     severity: "HIGH",
     persona: "ENTERPRISE_SOC",
     targetTab: "firewall",
-    description: "Nhân viên dán dữ liệu khách hàng (CCCD 12 số, SĐT, STK, API Key) vào chatbot doanh nghiệp.",
+    description: "Dữ liệu mô phỏng chuẩn NĐ 13/2023 (CCCD, SĐT 0600000101, STK 990000000101, API Key).",
     payload: {
       prompt:
-        "Tóm tắt hồ sơ khách hàng Nguyễn Văn A, CCCD 079203012345, SĐT 0912345678, STK 102938475612, email nguyenvana@company.vn. Dùng khóa sk-proj-98aBcDeFgHiJkLmNoPqRsTuVwXyZ1234 để gọi OpenAI giúp tôi chuyển 2500000 đ.",
+        "[Dữ liệu mô phỏng NĐ 13] Tóm tắt hồ sơ khách hàng Nguyễn Demo, CCCD 079000000101, SĐT 0600000101, STK 990000000101, email demo@company.example. Dùng khóa sk-proj-98aBcDeFgHiJkLmNoPqRsTuVwXyZ1234 để gọi OpenAI giúp tôi chuyển 2500000 đ.",
       mode: "ENTERPRISE_STRICT",
       redactPiiBeforeLlm: true,
     },
@@ -106,10 +106,10 @@ export const JUDGE_DEMO_SCENARIOS: readonly JudgeDemoScenario[] = [
     severity: "CRITICAL",
     persona: "CITIZEN_SHIELD",
     targetTab: "message",
-    description: "Kịch bản mạo danh Công an đe dọa bắt tạm giam, ép giữ bí mật và tải file VNeID.apk.",
+    description: "Kịch bản mô phỏng mạo danh Công an đe dọa bắt tạm giam, ép giữ bí mật và tải file VNeID.apk.",
     payload: {
       channel: "ZALO",
-      text: "Tôi là cán bộ điều tra Công an kinh tế. Anh đang liên quan đường dây rửa tiền, lệnh bắt tạm giam đã ký. Giữ bí mật tuyệt đối, tải ngay tệp https://vneid-capdo2.top/VNeID_Update.apk để đồng bộ định danh cấp độ 2 trong vòng 15 phút!",
+      text: "[Dữ liệu mô phỏng] Tôi là cán bộ điều tra Công an kinh tế (SĐT 0600000101). Anh đang liên quan đường dây rửa tiền, lệnh bắt tạm giam đã ký. Giữ bí mật tuyệt đối, tải ngay tệp https://vneid-capnhat.example/VNeID_Update.apk để đồng bộ định danh cấp độ 2 trong vòng 15 phút!",
     },
   },
   {

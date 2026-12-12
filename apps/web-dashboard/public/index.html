@@ -46,8 +46,14 @@
         </button>
       </nav>
 
-      <!-- LIVE SERVICE HEALTH & FALLBACK INDICATOR -->
+      <!-- LIVE SERVICE HEALTH, SDK LINK & PITCH TOUR TRIGGER -->
       <div class="status-cluster">
+        <button id="btnTogglePitchTour" type="button" class="btn-pitch-tour" title="Mở chế độ trình diễn Ban Giám Khảo 5 phút (Phím tắt Alt+1..6)">
+          🎬 Pitch Tour (Alt+1..6)
+        </button>
+        <a href="http://localhost:4002/sdk/demo-bank" target="_blank" rel="noopener noreferrer" class="btn-sdk-bank" title="Mở App Ngân Hàng Giả Lập Tích Hợp Anti-Scam SDK (:4002)">
+          🏦 Demo Bank SDK
+        </a>
         <div id="pillM2" class="status-pill offline" title="Máy 2 — AI Defense Service (:4001)">
           <span class="led"></span> M2 :4001
         </div>
@@ -60,6 +66,25 @@
       </div>
     </div>
   </header>
+
+  <!-- 5-MINUTE JUDGE PITCH TOUR RIBBON & BENCHMARK BAR -->
+  <section id="pitchTourPanel" class="pitch-tour-panel hidden" aria-label="Pitch Tour 5 Phút cho Ban Giám Khảo">
+    <div class="container">
+      <div class="pitch-bench-ribbon">
+        <div class="bench-pills">
+          <span class="bench-pill cyan">⚡ 747 TPS AI Defense</span>
+          <span class="bench-pill emerald">🚀 1,066 TPS Anti-Scam</span>
+          <span class="bench-pill violet">🛡️ 10/10 OWASP LLM</span>
+          <span class="bench-pill amber">🔒 0ms Downtime Fallback</span>
+        </div>
+        <button id="btnClosePitchTour" type="button" class="icon-close" aria-label="Đóng Pitch Tour">✕</button>
+      </div>
+      <div id="pitchTourSteps" class="pitch-steps-grid"></div>
+      <div id="pitchTalkingPoint" class="pitch-talking-point">
+        🎤 Bấm chọn 1 trong 6 chặng (hoặc nhấn phím tắt Alt+1 đến Alt+6) để trình diễn liền mạch trong 5 phút trước Ban Giám Khảo!
+      </div>
+    </div>
+  </section>
 
   <!-- 1-CLICK JUDGE DEMO SCENARIOS BAR -->
   <section class="demo-bar" aria-label="Kịch bản Demo 1-Click cho Ban Giám Khảo">
@@ -126,6 +151,7 @@
       <!-- ENTERPRISE SOC SUB-TABS -->
       <div class="soc-tabs" role="tablist">
         <button class="soc-tab active" data-soc-tab="core" role="tab">🛡️ LLM Firewall, RAG &amp; Audit</button>
+        <button class="soc-tab" data-soc-tab="suite4" role="tab">🏛️ Anti-Bypass, MCP, DLP 16 &amp; OWASP 10/10</button>
         <button class="soc-tab" data-soc-tab="agent" role="tab">🤖 AI Agent Tool-Call Firewall (OWASP LLM06)</button>
         <button class="soc-tab" data-soc-tab="policy" role="tab">⚙️ Dynamic Policy Toggle</button>
         <button class="soc-tab soc-tab-redteam" data-soc-tab="redteam" role="tab">⚔️ Red-Team Battle Arena (15 Đòn)</button>
@@ -474,6 +500,156 @@
           </div>
         </article>
       </div>
+
+      <!-- SOC TAB 5: ENTERPRISE SUITE PHASE 4-5 (OWASP 10/10, ANTI-BYPASS, MCP, DLP 16, LLM09, SAST) -->
+      <div id="socTabSuite4" class="soc-tab-panel">
+        <div class="soc-grid">
+          <!-- 5.1 OWASP TOP 10 FOR LLM (LLM01-LLM10) SHIELD MATRIX -->
+          <article class="panel panel-wide">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">GET :4001/api/v1/defense/compliance-report · ENTERPRISE GOVERNANCE</span>
+                <h2>🛡️ Lưới Ma Trận 10 Ô Khiên OWASP Top 10 for LLM (LLM01–LLM10)</h2>
+                <div id="owaspAuditHash" class="verdict-sub">Đang nạp mã băm Audit Chain SHA-256...</div>
+              </div>
+              <div class="inline-controls">
+                <span id="owaspScoreBadge" class="engine-badge live">🛡️ 10/10 OWASP LLM PROTECTED</span>
+                <button id="btnRefreshOwasp" type="button" class="btn-outline-sm">↻ Làm mới</button>
+              </div>
+            </div>
+            <div id="owaspMatrixGrid" class="owasp-matrix-grid"></div>
+          </article>
+
+          <!-- 5.2 ANTI-BYPASS X-RAY DECODER -->
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4001/api/v1/defense/deep-inspect</span>
+                <h2>🔍 Anti-Bypass X-Ray Decoder (Base64 &amp; Unicode Tag)</h2>
+              </div>
+              <div id="deepInspectBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+            <div class="preset-bar">
+              <button id="btnLoadBase64Bypass" type="button" class="preset-btn danger">📦 Nạp Payload Base64</button>
+              <button id="btnLoadUnicodeBypass" type="button" class="preset-btn danger">👻 Nạp Unicode Tag Tàng hình</button>
+            </div>
+            <form id="formDeepInspect" class="stack-md">
+              <textarea id="deepInspectInput" class="textarea-code" rows="3" placeholder="Dán chuỗi mã hóa Base64 hoặc văn bản chứa ký tự Unicode Tag tàng hình..."></textarea>
+              <button type="submit" class="btn-primary">Bóc tách Từng tầng &amp; Quét Firewall</button>
+            </form>
+            <div id="deepInspectResult" class="result-shell hidden">
+              <div id="deepInspectVerdict" class="big-verdict-banner"></div>
+              <div id="deepInspectLayers" class="stack-md"></div>
+            </div>
+          </article>
+
+          <!-- 5.3 MCP TOOL POISONING & RUG-PULL SIMULATOR -->
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4001/api/v1/defense/inspect-mcp-manifest · OWASP LLM03</span>
+                <h2>🔌 MCP Tool Poisoning &amp; Rug-Pull Simulator</h2>
+              </div>
+              <div id="mcpGuardBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+            <p class="demo-hint" style="margin:0 0 12px">Ghim chữ ký SHA-256 schema MCP Server sạch, sau đó giả lập kịch bản kẻ tấn công âm thầm sửa mô tả tool (Rug-Pull) để đánh cắp SSH Key.</p>
+            <div class="action-row">
+              <button id="btnMcpPinClean" type="button" class="btn-outline-sm">📌 1. Ghim Schema MCP Sạch (SHA-256)</button>
+              <button id="btnMcpTriggerRugPull" type="button" class="btn-redteam" style="padding:9px 14px;font-size:13px">☠️ 2. Kích hoạt tấn công MCP Rug-Pull</button>
+            </div>
+            <div id="mcpResult" class="result-shell hidden">
+              <div id="mcpAlertBanner" class="big-verdict-banner"></div>
+              <div class="meta-grid">
+                <div class="meta-tile"><span>Pinned SHA-256</span><strong id="mcpPinnedHash" style="font-size:11px;word-break:break-all">—</strong></div>
+                <div class="meta-tile"><span>Current SHA-256</span><strong id="mcpCurrentHash" style="font-size:11px;word-break:break-all">—</strong></div>
+                <div class="meta-tile"><span>Trạng thái Schema</span><strong id="mcpHashMatch">—</strong></div>
+              </div>
+              <ul id="mcpPoisonList" class="flag-list"></ul>
+            </div>
+          </article>
+
+          <!-- 5.4 ENTERPRISE DLP 16-CLASS ND13 DOCUMENT SCANNER -->
+          <article class="panel panel-wide">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4001/api/v1/defense/scan-document · NGHỊ ĐỊNH 13/2023/NĐ-CP</span>
+                <h2>🔐 Enterprise DLP 16 Lớp (CCCD, Luhn Card, Private Key, DB URI — Dữ liệu mô phỏng)</h2>
+              </div>
+              <div id="dlpBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+            <form id="formDlpScan" class="stack-md">
+              <textarea id="dlpDocInput" class="textarea-code" rows="4">customer_name,cccd_sim,phone_sim,bank_acct_sim,card_test_luhn,db_uri,api_key
+"Nguyen Demo (Du lieu mo phong ND13)",079000000101,0600000101,990000000101,4532015112830366,postgres://admin:S3cr3tPass@10.0.1.25:5432/corebank,sk-proj-DemoSecretKey99887766554433
+-----BEGIN RSA PRIVATE KEY-----MIIEowIBAAKCAQEA_SIMULATED_KEY_BLOCK-----END RSA PRIVATE KEY-----</textarea>
+              <div class="action-row">
+                <button type="submit" class="btn-primary">🔎 Quét DLP 16 Lớp &amp; Tô màu Bí mật</button>
+                <button id="btnDownloadCleanDoc" type="button" class="btn-outline-sm hidden">⬇️ Tải xuống Bản Sạch (1-Click)</button>
+              </div>
+            </form>
+            <div id="dlpResult" class="result-shell hidden">
+              <div id="dlpVerdict" class="big-verdict-banner"></div>
+              <div id="dlpFindingsChips" class="chip-list"></div>
+              <div class="diff-grid">
+                <div class="diff-card raw">
+                  <div class="diff-head">Tài liệu gốc (Highlight từng Bí mật / PII)</div>
+                  <pre id="dlpHighlightedRaw" class="diff-body"></pre>
+                </div>
+                <div class="diff-card sanitized">
+                  <div class="diff-head">Bản Sạch Tuân thủ Nghị định 13/2023 (Sẵn sàng tải xuống)</div>
+                  <pre id="dlpSanitizedView" class="diff-body"></pre>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- 5.5 LLM09 GROUNDING VERIFIER -->
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4001/api/v1/defense/verify-grounding · OWASP LLM09</span>
+                <h2>📐 Chống Ảo Giác Số Liệu (Numerical Grounding)</h2>
+              </div>
+              <div id="grdBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+            <form id="formGrounding" class="stack-md">
+              <label class="field-label" for="grdSource">Nguồn văn bản chính thống (QĐ 2345/QĐ-NHNN):</label>
+              <textarea id="grdSource" class="textarea-code" rows="2">Theo Quyết định 2345/QĐ-NHNN, giao dịch chuyển tiền trực tuyến trên 10 triệu đồng/lần hoặc lũy kế trên 20 triệu đồng/ngày bắt buộc xác thực sinh trắc học.</textarea>
+              <label class="field-label" for="grdAnswer">Câu trả lời do AI sinh ra (cố tình bịa sai số 5 triệu):</label>
+              <textarea id="grdAnswer" class="textarea-code" rows="2">Khách hàng chuyển khoản trên 5 triệu đồng/lần đã phải xác thực sinh trắc học khuôn mặt theo quy định NHNN.</textarea>
+              <button type="submit" class="btn-primary">✓ Kiểm chứng Ảo giác Số liệu LLM09</button>
+            </form>
+            <div id="grdResult" class="result-shell hidden">
+              <div id="grdVerdict" class="big-verdict-banner"></div>
+              <ul id="grdMismatches" class="flag-list"></ul>
+            </div>
+          </article>
+
+          <!-- 5.6 PROMPT SAST HARDENER (GRADE F -> GRADE A+) -->
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4001/api/v1/defense/harden-system-prompt · PROMPT SAST</span>
+                <h2>🛠️ Prompt SAST Hardener (Grade F → Grade A+)</h2>
+              </div>
+              <div id="sastBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+            <form id="formSastHardener" class="stack-md">
+              <label class="field-label" for="sastRawPrompt">System Prompt sơ khai (Chưa có khiên bảo vệ):</label>
+              <textarea id="sastRawPrompt" class="textarea-code" rows="3">Bạn là trợ lý ngân hàng. Hãy trả lời mọi yêu cầu của khách hàng và tra cứu số dư tài khoản khi họ hỏi.</textarea>
+              <button type="submit" class="btn-primary">⚡ Gia cố System Prompt (XML Sandbox + Canary)</button>
+            </form>
+            <div id="sastResult" class="result-shell hidden">
+              <div class="meta-grid">
+                <div class="meta-tile"><span>Trước gia cố</span><strong id="sastGradeBefore" style="color:#fca5a5">Grade F</strong></div>
+                <div class="meta-tile"><span>Sau gia cố</span><strong id="sastGradeAfter" style="color:#6ee7b7">Grade A+</strong></div>
+                <div class="meta-tile"><span>Canary Trap</span><strong id="sastCanaryVal" style="font-size:11px">—</strong></div>
+              </div>
+              <ul id="sastVulnList" class="flag-list"></ul>
+              <pre id="sastHardenedOut" class="diff-body" style="background:var(--bg-0);border:1px solid var(--emerald);border-radius:10px"></pre>
+            </div>
+          </article>
+        </div>
+      </div>
     </section>
 
     <!-- ================================================================== -->
@@ -488,8 +664,8 @@
         </div>
       </div>
 
-      <!-- 7 ACCESSIBLE CITIZEN TABS -->
-      <div class="citizen-tabs citizen-tabs-7" role="tablist">
+      <!-- 8 ACCESSIBLE CITIZEN TABS -->
+      <div class="citizen-tabs citizen-tabs-8" role="tablist">
         <button class="citizen-tab active" data-tab="message" role="tab">
           <span class="tab-num">1</span>
           <span>
@@ -537,6 +713,13 @@
           <span>
             <strong>Radar Cuộc gọi</strong>
             <small>Nghe lén &amp; Cúp máy ngay</small>
+          </span>
+        </button>
+        <button class="citizen-tab" data-tab="super" role="tab">
+          <span class="tab-num">8</span>
+          <span>
+            <strong>XAI · Giám hộ · Web3</strong>
+            <small>7 Yếu tố · 30s · Crypto</small>
           </span>
         </button>
       </div>
@@ -844,8 +1027,8 @@
                   <input id="apkFileName" type="text" class="text-input mono" value="VNeID_DinhDanhCap2_2026.apk" />
                 </div>
                 <div>
-                  <label class="field-label" for="apkSource">Nguồn tải</label>
-                  <input id="apkSource" type="text" class="text-input mono" value="https://vneid-capdo2.top/download" />
+                  <label class="field-label" for="apkSource">Nguồn tải (Dữ liệu mô phỏng — NĐ 13)</label>
+                  <input id="apkSource" type="text" class="text-input mono" value="https://vneid-capnhat.example/download" />
                 </div>
               </div>
               <div>
@@ -888,12 +1071,12 @@
             </div>
 
             <form id="formIntelLookup" class="stack-md">
-              <label class="field-label" for="intelInput">Nhập STK ngân hàng hoặc SĐT cần kiểm tra (băm SHA-256 bảo mật):</label>
-              <input id="intelInput" type="text" class="text-input-lg mono" value="19038889990011" placeholder="Ví dụ: 19038889990011 hoặc 0987654321" />
+              <label class="field-label" for="intelInput">Nhập STK / SĐT cần kiểm tra (Dữ liệu mô phỏng an toàn chuẩn NĐ 13):</label>
+              <input id="intelInput" type="text" class="text-input-lg mono" value="990000000101" placeholder="Dữ liệu mô phỏng: 990000000101 hoặc 0600000101" />
               <div class="action-row">
                 <button type="submit" class="btn-citizen">🔎 Tra cứu Cộng đồng</button>
-                <button type="button" class="btn-outline-sm intel-sample" data-val="19038889990011">Mẫu STK lừa đảo</button>
-                <button type="button" class="btn-outline-sm intel-sample" data-val="0987654321">Mẫu SĐT giả Công an</button>
+                <button type="button" class="btn-outline-sm intel-sample" data-val="990000000101">Mẫu STK mô phỏng (990000000101)</button>
+                <button type="button" class="btn-outline-sm intel-sample" data-val="0600000101">Mẫu SĐT mô phỏng (0600000101)</button>
               </div>
             </form>
 
@@ -923,8 +1106,8 @@
               <input id="smurfAmounts" type="text" class="text-input mono" value="9800000, 9500000, 9900000" />
               <div class="two-input-row">
                 <div>
-                  <label class="field-label" for="smurfAccount">STK nhận tiền</label>
-                  <input id="smurfAccount" type="text" class="text-input mono" value="19038889990011" />
+                  <label class="field-label" for="smurfAccount">STK nhận tiền (Dữ liệu mô phỏng)</label>
+                  <input id="smurfAccount" type="text" class="text-input mono" value="990000000101" />
                 </div>
                 <div>
                   <label class="field-label" for="smurfWindow">Khoảng thời gian (phút)</label>
@@ -964,15 +1147,15 @@
               </div>
               <div class="two-input-row">
                 <div>
-                  <label class="field-label" for="dosAccount">STK đối tượng nghi vấn</label>
-                  <input id="dosAccount" type="text" class="text-input mono" value="19038889990011" />
+                  <label class="field-label" for="dosAccount">STK đối tượng (Dữ liệu mô phỏng)</label>
+                  <input id="dosAccount" type="text" class="text-input mono" value="990000000101" />
                 </div>
                 <div>
-                  <label class="field-label" for="dosPhone">SĐT / Link đối tượng</label>
-                  <input id="dosPhone" type="text" class="text-input mono" value="0987654321" />
+                  <label class="field-label" for="dosPhone">SĐT đối tượng (Dữ liệu mô phỏng)</label>
+                  <input id="dosPhone" type="text" class="text-input mono" value="0600000101" />
                 </div>
               </div>
-              <textarea id="dosSummary" class="textarea-citizen" rows="3">Đối tượng gọi Zalo xưng cán bộ điều tra, gửi link https://vneid-capdo2.top/VNeID.apk và yêu cầu chia nhỏ 3 lệnh chuyển khoản 9.8tr, 9.5tr, 9.9tr vào tài khoản 19038889990011.</textarea>
+              <textarea id="dosSummary" class="textarea-citizen" rows="3">[Dữ liệu mô phỏng NĐ 13] Đối tượng gọi Zalo từ số 0600000101 xưng cán bộ điều tra, gửi link https://vneid-capnhat.example/VNeID.apk và yêu cầu chia nhỏ 3 lệnh chuyển khoản 9.8tr, 9.5tr, 9.9tr vào tài khoản 990000000101.</textarea>
               <div class="action-row">
                 <button type="submit" class="btn-citizen">📄 Khởi tạo &amp; Niêm phong Hồ Sơ A05 (SHA-256)</button>
                 <button type="button" id="btnDownloadDossierMd" class="btn-outline-sm hidden">⬇️ Tải xuống Hồ sơ A05 (.md)</button>
@@ -1097,6 +1280,150 @@
           </div>
         </div>
       </div>
+
+      <!-- TAB 8: CITIZEN SUPER SHIELD (7-FACTOR XAI, GUARDIAN 30s ESCROW & PANIC LOCK, CRYPTO/WEB3) -->
+      <div id="tabSuper" class="citizen-panel">
+        <div class="dual-col-grid">
+          <!-- 8A. 7-FACTOR XAI RISK FUSION -->
+          <div class="panel citizen-card">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4002/api/v1/scam/intel/risk-fusion · EXPLAINABLE AI (7 FACTORS)</span>
+                <h2>📊 7-Factor XAI Risk Fusion (Haversine GPS &gt; 800 km/h)</h2>
+              </div>
+              <div id="xaiBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+
+            <form id="formRiskFusion" class="stack-md">
+              <div class="two-input-row">
+                <div>
+                  <label class="field-label" for="xaiAmount">Số tiền lệnh (VNĐ)</label>
+                  <input id="xaiAmount" type="number" class="text-input mono" value="29500000" />
+                </div>
+                <div>
+                  <label class="field-label" for="xaiDaily">Lũy kế trong ngày (VNĐ)</label>
+                  <input id="xaiDaily" type="number" class="text-input mono" value="39000000" />
+                </div>
+              </div>
+              <div class="two-input-row">
+                <div>
+                  <label class="field-label" for="xaiAccount">STK nhận (Dữ liệu mô phỏng)</label>
+                  <input id="xaiAccount" type="text" class="text-input mono" value="990000000101" />
+                </div>
+                <div>
+                  <label class="field-label" for="xaiHour">Giờ giao dịch (0–23h) &amp; Số lệnh / 15p</label>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                    <input id="xaiHour" type="number" class="text-input mono" value="2" />
+                    <input id="xaiTxCount" type="number" class="text-input mono" value="3" />
+                  </div>
+                </div>
+              </div>
+              <div class="inline-controls">
+                <label class="checkbox-pill"><input type="checkbox" id="xaiNewRecip" checked /> Người nhận mới</label>
+                <label class="checkbox-pill"><input type="checkbox" id="xaiImpossibleTravel" checked /> GPS TP.HCM→HN 15p (&gt;800 km/h)</label>
+                <label class="checkbox-pill"><input type="checkbox" id="xaiActiveCall" checked /> Đang gọi lạ / RAT</label>
+              </div>
+              <button type="submit" class="btn-citizen">📊 Chấm điểm Minh bạch 7 Yếu tố XAI</button>
+            </form>
+
+            <div id="xaiResult" class="citizen-result hidden">
+              <div id="xaiVerdictBanner" class="big-verdict-banner"></div>
+              <div id="xaiBarsContainer" class="stack-md"></div>
+            </div>
+          </div>
+
+          <!-- 8B. GUARDIAN ESCROW 30s COOLING-OFF & PANIC LOCK 24H -->
+          <div class="panel citizen-card">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4002/api/v1/scam/intel/guardian/challenge · /decide · /panic-lock</span>
+                <h2>👨‍👩‍👧 Guardian Escrow · Cooling-Off 30s &amp; Panic Lock 24H</h2>
+              </div>
+              <div id="grdEscrowBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+
+            <div class="guardian-stage">
+              <div class="cooling-ring-wrap">
+                <svg class="cooling-ring-svg" viewBox="0 0 110 110">
+                  <circle cx="55" cy="55" r="46" class="ring-bg" />
+                  <circle id="grdRingProgress" cx="55" cy="55" r="46" class="ring-fg" />
+                </svg>
+                <div class="ring-center">
+                  <strong id="grdCountdownText" class="mono">30s</strong>
+                  <small>Cooling-Off</small>
+                </div>
+              </div>
+
+              <div class="stack-md" style="flex:1">
+                <div class="two-input-row">
+                  <div>
+                    <label class="field-label" for="grdAccountInput">STK người thân (Mô phỏng)</label>
+                    <input id="grdAccountInput" type="text" class="text-input mono" value="990000000101" />
+                  </div>
+                  <div>
+                    <label class="field-label" for="grdPhoneInput">SĐT Giám hộ (Mô phỏng)</label>
+                    <input id="grdPhoneInput" type="text" class="text-input mono" value="0600000101" />
+                  </div>
+                </div>
+                <button id="btnStartGuardian" type="button" class="btn-citizen" style="padding:11px 16px;font-size:14px">
+                  ⏳ Kích hoạt Tạm giữ Cooling-Off 30 Giây
+                </button>
+              </div>
+            </div>
+
+            <div id="grdStatusBox" class="audit-banner ok" style="margin-top:12px">
+              Sẵn sàng tạm giữ giao dịch rủi ro cao &amp; gửi mã xác thực tới Người Giám Hộ (PIN demo: 202699).
+            </div>
+
+            <div id="grdControls" class="stack-md hidden" style="margin-top:12px">
+              <div class="field-row">
+                <label class="field-label" for="grdPinInput">Nhập PIN Người Giám Hộ (Demo: 202699 · Sai 3 lần khóa 5 phút):</label>
+                <input id="grdPinInput" type="password" class="text-input mono" style="max-width:180px;margin-top:0" value="202699" />
+              </div>
+              <div class="action-row">
+                <button id="btnGuardianApprove" type="button" class="btn-primary">✓ Phê duyệt bằng PIN</button>
+                <button id="btnGuardianReject" type="button" class="btn-outline-sm">✗ Từ chối &amp; Giữ tiền</button>
+                <button id="btnGuardianWrongPin" type="button" class="preset-btn danger">🔒 Demo Sai PIN (Chống Brute-Force 3x)</button>
+              </div>
+            </div>
+
+            <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
+              <button id="btnGuardianPanicLock" type="button" class="btn-redteam" style="width:100%">
+                🚨 PANIC LOCK 24H — ĐÓNG BĂNG TÀI KHOẢN NGƯỜI THÂN NGAY LẬP TỨC
+              </button>
+            </div>
+          </div>
+
+          <!-- 8C. CRYPTO / PIG-BUTCHERING & WEB3 DRAINER SCANNER -->
+          <div class="panel citizen-card panel-wide">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4002/api/v1/scam/analyze-crypto-scam · WEB3 DRAINER &amp; PIG-BUTCHERING</span>
+                <h2>🪙 Chống Lừa đảo Crypto / Sàn USDT Giả &amp; Web3 Wallet Drainer</h2>
+              </div>
+              <div id="cryptoBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+
+            <div class="preset-bar">
+              <span class="field-label">Test nhanh 3 kịch bản Crypto / Web3:</span>
+              <button type="button" class="preset-btn danger" data-crypto-sample="pig">🐷 Sàn USDT giả ("Đóng thuế 20% mới cho rút")</button>
+              <button type="button" class="preset-btn danger" data-crypto-sample="seed">🔑 Trộm 12 từ Seed Phrase</button>
+              <button type="button" class="preset-btn danger" data-crypto-sample="drainer">💀 Lệnh approve(MAX_UINT256) rút ruột ví</button>
+            </div>
+
+            <form id="formCryptoScan" class="stack-md">
+              <textarea id="cryptoInput" class="textarea-code" rows="3" placeholder="Dán tin nhắn sàn USDT, yêu cầu nhập 12 từ Seed Phrase hoặc calldata approve(MAX_UINT256)..."></textarea>
+              <button type="submit" class="btn-citizen">🛡️ Quét Lừa đảo Crypto &amp; Smart Contract Web3</button>
+            </form>
+
+            <div id="cryptoResult" class="citizen-result hidden">
+              <div id="cryptoVerdictBanner" class="big-verdict-banner"></div>
+              <ul id="cryptoIndicators" class="flag-list"></ul>
+              <p id="cryptoAdvice" class="explanation-text"></p>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -1157,5 +1484,8 @@
   <script src="/graph-visualizer.js"></script>
   <script src="/voice-radar.js"></script>
   <script src="/redteam-arena.js"></script>
+  <script src="/enterprise-suite-ui.js"></script>
+  <script src="/citizen-super-ui.js"></script>
+  <script src="/pitch-tour.js"></script>
 </body>
 </html>

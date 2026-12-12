@@ -44,6 +44,7 @@
       btn.classList.toggle("active", btn.dataset.socTab === tab);
     });
     $("socTabCore").classList.toggle("active", tab === "core");
+    $("socTabSuite4")?.classList.toggle("active", tab === "suite4");
     $("socTabAgent").classList.toggle("active", tab === "agent");
     $("socTabPolicy").classList.toggle("active", tab === "policy");
     $("socTabRedteam")?.classList.toggle("active", tab === "redteam");
@@ -62,6 +63,7 @@
     $("tabIntel").classList.toggle("active", tab === "intel");
     $("tabGraph")?.classList.toggle("active", tab === "graph");
     $("tabVoice")?.classList.toggle("active", tab === "voice");
+    $("tabSuper")?.classList.toggle("active", tab === "super");
   }
 
   function updateEngineBadge(elId, meta) {

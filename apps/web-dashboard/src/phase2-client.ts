@@ -714,9 +714,25 @@ const COMMUNITY_SCAM_INTEL: readonly {
   lastReportedAt: string;
 }[] = [
   {
+    rawMatch: "990000000101",
+    masked: "99*******101",
+    bankName: "STK Mô phỏng An toàn (Dữ liệu mô phỏng · NĐ 13)",
+    reports: 58,
+    tags: ["Dữ liệu mô phỏng", "Giả Công an C06", "vneid-capnhat.example"],
+    lastReportedAt: "2026-12-12T03:00:00Z",
+  },
+  {
+    rawMatch: "0600000101",
+    masked: "060***0101",
+    bankName: "SĐT Mô phỏng An toàn (Dữ liệu mô phỏng · NĐ 13)",
+    reports: 71,
+    tags: ["Dữ liệu mô phỏng", "Cuộc gọi giả Công an", "Thao túng tâm lý"],
+    lastReportedAt: "2026-12-12T03:10:00Z",
+  },
+  {
     rawMatch: "19038889990011",
     masked: "19*********011",
-    bankName: "Techcombank (Tài khoản nghi vấn thuê/mua)",
+    bankName: "Techcombank (Dữ liệu mô phỏng)",
     reports: 47,
     tags: ["Mạo danh Công an", "VNeID.apk", "Tài khoản tạm giữ giả"],
     lastReportedAt: "2026-12-11T14:22:00Z",

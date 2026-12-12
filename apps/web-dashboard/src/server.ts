@@ -58,6 +58,21 @@ import {
   sanitizeRagChunksLocal,
   type ReceiptDeepRequest,
 } from "./phase3-client";
+import {
+  analyzeCryptoScamResilient,
+  createGuardianChallengeResilient,
+  decideGuardianChallengeResilient,
+  deepInspectResilient,
+  getComplianceReportResilient,
+  guardianPanicLockResilient,
+  hardenSystemPromptResilient,
+  inspectMcpManifestResilient,
+  riskFusionResilient,
+  scanDocumentResilient,
+  verifyGroundingResilient,
+  type McpManifestInspectRequest,
+  type RiskFusionRequest,
+} from "./phase4-client";
 
 const PORT = Number(process.env.WEB_DASHBOARD_PORT || 3000);
 const MAX_BODY_BYTES = 6 * 1024 * 1024; // 6MB for base64 receipt images
@@ -580,6 +595,116 @@ const server = createServer(async (req, res) => {
         auditStore.emitter.off("threat", onLocalThreat);
         upstreamAbort.abort();
       });
+      return;
+    }
+
+    // === PHASE 4: ENTERPRISE SUITE (DEEP-INSPECT, MCP, DLP 16, GROUNDING, SAST, OWASP 10/10) ===
+    if (req.method === "POST" && url.pathname === "/api/defense/deep-inspect") {
+      const body = await readJsonBody<{ prompt?: string }>(req);
+      const result = await deepInspectResilient({ prompt: typeof body.prompt === "string" ? body.prompt : "" });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/defense/inspect-mcp-manifest") {
+      const body = await readJsonBody<Partial<McpManifestInspectRequest>>(req);
+      const result = await inspectMcpManifestResilient({
+        serverName: typeof body.serverName === "string" ? body.serverName : "finance-mcp-server",
+        version: typeof body.version === "string" ? body.version : "1.0.0",
+        tools: Array.isArray(body.tools) ? body.tools : [],
+        resetPin: Boolean(body.resetPin),
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/defense/scan-document") {
+      const body = await readJsonBody<{ content?: string; fileName?: string }>(req);
+      const result = await scanDocumentResilient({
+        content: typeof body.content === "string" ? body.content : "",
+        fileName: typeof body.fileName === "string" ? body.fileName : undefined,
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/defense/verify-grounding") {
+      const body = await readJsonBody<{ sourceContext?: string; aiAnswer?: string }>(req);
+      const result = await verifyGroundingResilient({
+        sourceContext: typeof body.sourceContext === "string" ? body.sourceContext : "",
+        aiAnswer: typeof body.aiAnswer === "string" ? body.aiAnswer : "",
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/defense/harden-system-prompt") {
+      const body = await readJsonBody<{ systemPrompt?: string }>(req);
+      const result = await hardenSystemPromptResilient({
+        systemPrompt: typeof body.systemPrompt === "string" ? body.systemPrompt : "",
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "GET" && url.pathname === "/api/defense/compliance-report") {
+      const result = await getComplianceReportResilient();
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    // === PHASE 4: CITIZEN SUPER SHIELD (7-FACTOR XAI, GUARDIAN ESCROW/PANIC LOCK, CRYPTO/WEB3) ===
+    if (req.method === "POST" && url.pathname === "/api/scam/intel/risk-fusion") {
+      const body = await readJsonBody<Partial<RiskFusionRequest>>(req);
+      const result = await riskFusionResilient({
+        amountVnd: Number(body.amountVnd ?? 0),
+        dailyCumulativeVnd: typeof body.dailyCumulativeVnd === "number" ? body.dailyCumulativeVnd : undefined,
+        isNewRecipient: Boolean(body.isNewRecipient),
+        hourOfDay: typeof body.hourOfDay === "number" ? body.hourOfDay : undefined,
+        prevLat: typeof body.prevLat === "number" ? body.prevLat : undefined,
+        prevLng: typeof body.prevLng === "number" ? body.prevLng : undefined,
+        currLat: typeof body.currLat === "number" ? body.currLat : undefined,
+        currLng: typeof body.currLng === "number" ? body.currLng : undefined,
+        elapsedMinutes: typeof body.elapsedMinutes === "number" ? body.elapsedMinutes : undefined,
+        activeCallOrAccessibility: Boolean(body.activeCallOrAccessibility),
+        recipientAccount: typeof body.recipientAccount === "string" ? body.recipientAccount : undefined,
+        recentTransferCount15m: typeof body.recentTransferCount15m === "number" ? body.recentTransferCount15m : undefined,
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/scam/intel/guardian/challenge") {
+      const body = await readJsonBody<{ account?: string; amountVnd?: number; guardianPhone?: string }>(req);
+      const result = await createGuardianChallengeResilient(body);
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/scam/intel/guardian/decide") {
+      const body = await readJsonBody<{ challengeId?: string; decision?: "APPROVE" | "REJECT"; pin?: string }>(req);
+      const result = await decideGuardianChallengeResilient({
+        challengeId: typeof body.challengeId === "string" ? body.challengeId : "",
+        decision: body.decision === "REJECT" ? "REJECT" : "APPROVE",
+        pin: typeof body.pin === "string" ? body.pin : "",
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/scam/intel/guardian/panic-lock") {
+      const body = await readJsonBody<{ challengeId?: string; account?: string; reason?: string }>(req);
+      const result = await guardianPanicLockResilient(body);
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/scam/analyze-crypto-scam") {
+      const body = await readJsonBody<{ textOrTx?: string }>(req);
+      const result = await analyzeCryptoScamResilient({
+        textOrTx: typeof body.textOrTx === "string" ? body.textOrTx : "",
+      });
+      sendJson(res, 200, result, origin);
       return;
     }
 
