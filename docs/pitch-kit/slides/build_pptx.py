@@ -166,14 +166,14 @@ def build_deck(output_path: Path):
     add_text(s1, 0.7, 1.55, 11.9, 1.0, "TrustShield.ai 2026", size=54, bold=True, color=DARK_INK, font=FONT_SERIF)
     add_text(
         s1, 0.7, 2.65, 11.4, 1.1,
-        "Lá chắn kép bảo vệ Doanh nghiệp dùng AI & Công dân Việt Nam — Hợp thể 11 sản phẩm chạy thật trên 1 tên miền duy nhất, 0 dependency runtime ngoài, tuân thủ pháp luật VN 2026.",
-        size=21, color=RGBColor(0xCB, 0xD5, 0xE1),
+        "Lá chắn kép bảo vệ Doanh nghiệp dùng AI & Công dân Việt Nam — Hợp thể 14 mô-đun (:3000 + :4001..:4013), Mobile PWA, Khiên PII ALLOW/DENY, TrustPay AI nguyên bản & tuân thủ Luật 91/2025/QH15.",
+        size=20.5, color=RGBColor(0xCB, 0xD5, 0xE1),
     )
     add_stat_row(s1, 4.35, [
-        ("11-in-1", "Sản phẩm hợp thể trên 1 URL", DARK_ACCENT),
+        ("14-in-1", "Hợp thể 1 URL + Mobile PWA", DARK_ACCENT),
         ("575/575", "Chứng nhận PLATINUM (0% FPR)", DARK_SAFE),
         ("3,651 TPS", "Hiệu năng đỉnh · 0.00% 5xx", DARK_ACCENT),
-        ("0 CVE", "SBOM CycloneDX 1.5 · 0 Secrets", DARK_SAFE),
+        ("Luật 91/2025", "Thay NĐ 13 · 0 CVE SBOM", DARK_SAFE),
     ], dark=True)
     add_footer(s1, "TrustShield.ai · Hệ sinh thái AI Defense & Cyber-Forensics 2026", 1, dark=True)
     add_notes(s1, "Chào Ban Giám khảo! Em trình bày TrustShield.ai — Hệ sinh thái Hợp thể 11 sản phẩm chạy thật trên 1 URL duy nhất, đạt 575/575 PLATINUM và 0 CVE.")
@@ -458,29 +458,29 @@ def build_deck(output_path: Path):
         "Khẳng định năng lực mở rộng lên cấp hạ tầng quốc gia và trung tâm SOC ngân hàng.",
     )
 
-    # SLIDE 12: UX/UI & LIVE SANDBOX (:3000 & :4005)
+    # SLIDE 12: UX/UI & LIVE SANDBOX (:3000 & :4005 & :4011-4013)
     make_pillar_slide(
-        12, "Trải nghiệm Người dùng & Mô phỏng · :3000 & :4005 /sandbox/", "Thiết Kế Vị Nhân Sinh (DESIGN.md) & Live Sandbox",
-        "Giao diện hai lớp tối ưu cảm xúc",
+        12, "Trải nghiệm Người dùng, PWA & Sandbox · :3000, :4005 & :4011–:4013", "Sidebar 4 Nhóm, Khiên PII ALLOW/DENY, Mobile PWA & TrustPay AI",
+        "Giao diện tối ưu mọi đối tượng (DESIGN.md)",
         [
-            ("Trang /landing Vesper điện ảnh", "Mở màn ấn tượng trên màn chiếu lớn, dẫn 1 click vào Dashboard / hoặc Hub 11 dịch vụ /hub."),
-            ("Bảng Điều Khiển / dịu mắt", "Bàn kiểm tra hai nửa: bên trái nhập, bên phải câu trả lời lớn 'Dừng lại / Cẩn thận'."),
-            ("Hỗ trợ đa chế độ hoàn chỉnh", "Chế độ Sáng Ấm mặc định, Tối Dịu, song ngữ VI/EN & 0 nút chết HTML-ID (79/79 PASS)."),
+            ("Sidebar 4 nhóm + Hướng dẫn người mới", "Phân 4 nhóm rõ cho Người dân & Doanh nghiệp, kèm nút Tải App Mobile PWA (Android/iOS)."),
+            ("Khiên PII ALLOW/DENY & Live Guardian (:4012)", "Chặn dán PII nhạy cảm, xác nhận ALLOW/DENY minh bạch, Quét khuôn mặt Mobile & Mã PIN."),
+            ("TrustPay AI nguyên bản & Trợ lý AI (:4013)", "Nút mở nhanh kiểm tra chuyển khoản TrustPay AI và Trợ lý AI hỏi đáp cấp cứu 1 chạm."),
         ],
-        "Enterprise Live Sandbox (:4005)",
+        "Enterprise Sandbox (:4005) & Voice/Job AI (:4011)",
         [
-            ("App Ngân hàng VietSafe mô phỏng", "Chạy trực tiếp 7 yếu tố QĐ 2345, Haversine GPS & phân tích nhịp gõ phím thật."),
-            ("Copilot X-Quang đường truyền", "Hiển thị trực quan gói tin bị chặn Prompt Injection & che PII từng bước."),
-            ("Control Tower 10 Cổng", "Giám sát sức khỏe thời gian thực toàn hệ sinh thái trong 1 màn hình."),
+            ("App VietSafe & Bản đồ Vệ tinh ESA 10m", "7 yếu tố QĐ 2345, Haversine GPS, nhịp gõ RAT & bản đồ Copernicus Sentinel-1/2 (277/277 PASS)."),
+            ("Ghi âm cuộc gọi 2 chế độ & Job Scam (:4011)", "Thu âm Micro loa ngoài / Audio máy + DSP Deepfake & bắt 12 chiêu việc nhẹ lương cao."),
+            ("Copilot X-Quang & Control Tower 10 Cổng", "Hiển thị trực quan đường truyền LLM bị chặn Injection & sức khỏe hệ sinh thái."),
         ],
         [
-            ("79/79", "Web Dashboard Self-Test PASS", LIGHT_SAFE_INK),
-            ("30/30", "M5 Live Gateway Pentest PASS", LIGHT_SAFE_INK),
-            ("10/10", "Chaos Failover 0ms Downtime", LIGHT_ACCENT),
-            ("0 Dead", "100% DOM ID HTML <-> JS khớp", LIGHT_ACCENT),
+            ("277/277", "Sandbox + ESA Map (4,300 TPS)", LIGHT_SAFE_INK),
+            ("255/255", "Bot Gateway + SMS BTS Guard", LIGHT_SAFE_INK),
+            ("ALLOW/DENY", "Khiên PII & Mobile PWA sẵn sàng", LIGHT_ACCENT),
+            ("TrustPay AI", "Tích hợp nguyên bản 1 chạm", LIGHT_ACCENT),
         ],
-        "apps/web-dashboard & apps/enterprise-sandbox · DESIGN.md",
-        "Nhấn mạnh tính thực tế: người đang hoảng loạn vì bị dọa vẫn đọc hiểu và hành động đúng ngay lập tức.",
+        "apps/web-dashboard, apps/enterprise-sandbox, apps/screen-guardian, services/live-voice-job-guard",
+        "Nhấn mạnh trải nghiệm thực tế mới nhất: Sidebar 4 nhóm + Hướng dẫn người mới, Khiên PII ALLOW/DENY, Mobile PWA và TrustPay AI nguyên bản.",
     )
 
     # SLIDE 13: VERIFIED BENCHMARKS TABLE (DARK)
@@ -493,7 +493,7 @@ def build_deck(output_path: Path):
         ["20-Point Pre-Deploy + SAST/ReDoS + CycloneDX 1.5", "20/20 · 747 RegEx", "38 components", "CIS 91.18%", "0 CVE · 0 Secrets"],
         ["VN Legal Compliance Engine (:4010)", "278 / 278 (100%)", "3,651.7 TPS (2.5k)", "21.67 ms", "0% FPR · 0.00% 5xx"],
         ["TrustShield Security Academy (:4009)", "256 / 256 (100%)", "3,145.0 TPS (2.5k)", "44.27 ms", "60/60 Kịch bản · 0 5xx"],
-        ["National OASIS TAXII 2.1 Exchange (:4007)", "306 / 306 (100%)", "2,487.4 TPS (1k)", "34.65 ms", "0% Poison · 0% 5xx"],
+        ["National OASIS TAXII 2.1 Exchange (:4007)", "312 / 312 (100%)", "2,552.3 TPS (1k)", "36.43 ms", "0% Poison · 0% 5xx"],
         ["Anti-Scam V2/V3 (:4002) & VietShield POS (:4008)", "261 + 257 PASS", "2,095 / 1,721 TPS", "27.8 / 37.9 ms", "0% FPR · 0.00% 5xx"],
         ["MCP Security Gateway (:4006)", "181 / 181 (100%)", "533.4 TPS (1.5k)", "132.40 ms", "786 Audit · 0% 5xx"],
     ]
@@ -622,13 +622,13 @@ def build_deck(output_path: Path):
     add_box(s17, 0.6, 1.65, 6.0, 4.9, LIGHT_CARD, LIGHT_LINE)
     add_bullets(s17, 0.85, 1.90, 5.5, 4.4, [
         ("Bước 1 (0:00–0:35) · /landing → / Doanh nghiệp", "Bấm mẫu Prompt Injection + CCCD → AI Defense chặn < 5ms & che PII; mở /mcp-ui/ xem chặn MCP Rug-Pull."),
-        ("Bước 2 (0:35–1:10) · / Người dân", "Quét tin nhắn giả Công an dụ cài VNeID.apk & ảnh bill giả → bật thẻ 'Dừng lại' kèm 3 bước xử lý."),
+        ("Bước 2 (0:35–1:10) · / Người dân (Sidebar 4 nhóm)", "Bật Khiên PII ALLOW/DENY, mở TrustPay AI nguyên bản / Mobile PWA & quét tin giả Công an VNeID.apk."),
         ("Bước 3 (1:10–1:50) · /pos/ VietShield POS", "Tạo VietQR động, test bắt dán đè mica & giả lập IPN SePay nghe Loa báo tiền thật!"),
     ], size=16.5, color=LIGHT_INK, space_after=16)
     add_box(s17, 6.83, 1.65, 5.9, 4.9, LIGHT_CARD, LIGHT_LINE)
     add_bullets(s17, 7.08, 1.90, 5.4, 3.1, [
         ("Bước 4 (1:50–2:25) · /academy/ Học viện", "Bật Chế độ Người Cao Tuổi nghe giọng đọc vi-VN & xác minh Chứng chỉ Ed25519."),
-        ("Bước 5 (2:25–3:00) · /legal/ & /hub", "Săn lỗi AI dẫn NĐ 13/2023 + sai QĐ 2345 (5tr) → in Đơn Tố Giác A05 Quốc hiệu & mở Hub 11 dịch vụ!"),
+        ("Bước 5 (2:25–3:00) · /legal/ & /hub", "Săn lỗi AI dẫn NĐ 13/2023 cũ (thay bằng Luật 91/2025/QH15) + sai QĐ 2345 → in Đơn A05 ký Ed25519!"),
     ], size=16.5, color=LIGHT_INK, space_after=16)
     add_box(s17, 7.08, 5.15, 5.4, 1.1, LIGHT_ACCENT_SOFT, LIGHT_ACCENT)
     add_text(s17, 7.28, 5.30, 5.0, 0.35, "MÃ PIN DEMO & LỆNH KHỞI CHẠY NHANH", size=12, bold=True, color=LIGHT_ACCENT)

@@ -37,6 +37,7 @@ export interface TelcoSmsGuardResult {
   riskScore: number;
   riskLevel: RiskLevel;
   spoofDetected: boolean;
+  officialBrandWhitelisted: boolean;
   matchedProtectedBrand: string | null;
   reasons: string[];
   recommendedCarrierBanner: string;
@@ -61,13 +62,112 @@ const PROTECTED_BRANDS = [
   "evn",
   "tongcucthue",
   "bocongan",
+  "congan",
+  "canhsat",
+  "vienkiemsat",
+  "toaan",
+  "momo",
+  "zalopay",
+  "vnpay",
+  "viettel",
+  "vnpt",
+  "mobifone",
 ];
+
+const OFFICIAL_TELCO_BRANDNAME_WHITELIST = new Set([
+  "vietcombank",
+  "vcb",
+  "vcbdigibank",
+  "mbbank",
+  "mb",
+  "techcombank",
+  "tcb",
+  "bidv",
+  "vietinbank",
+  "ctg",
+  "agribank",
+  "vpbank",
+  "acb",
+  "tpbank",
+  "sacombank",
+  "vib",
+  "shb",
+  "hdbank",
+  "ocb",
+  "msb",
+  "seabank",
+  "eximbank",
+  "lpbank",
+  "namabank",
+  "ncb",
+  "abbank",
+  "bacabank",
+  "pvcombank",
+  "cake",
+  "timo",
+  "vneid",
+  "bhxh",
+  "bhxhvn",
+  "evn",
+  "evnhcm",
+  "evnhanoi",
+  "evnnpc",
+  "evnspc",
+  "evncpc",
+  "tongcucthue",
+  "gdt",
+  "bocongan",
+  "dichvucong",
+  "c06",
+  "viettel",
+  "vietteltelecom",
+  "vinaphone",
+  "vnpt",
+  "mobifone",
+  "vietnamobile",
+  "momo",
+  "zalopay",
+  "vnpay",
+  "shopeepay",
+  "viettelmoney",
+  "shopee",
+  "lazada",
+  "tiki",
+  "sendo",
+  "ghtk",
+  "ghn",
+  "viettelpost",
+  "vnpost",
+  "jtexpress",
+  "spx",
+  "grab",
+  "be",
+  "xanhsm",
+]);
 
 function stripDiacriticsAscii(s: string): string {
   return normalizeForRules(s)
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/g, "d");
+    .replace(/[đĐ]/g, "d")
+    .toLowerCase();
+}
+
+function detectImpersonatedBrand(brandNorm: string): string | null {
+  if (!brandNorm) return null;
+  for (const pb of PROTECTED_BRANDS) {
+    if (brandNorm === pb) return pb;
+    if (pb.length >= 3 && brandNorm.includes(pb)) return pb;
+  }
+  if (brandNorm.length >= 4) {
+    for (const pb of PROTECTED_BRANDS) {
+      if (pb.length >= 5) {
+        const dist = levenshteinDistance(brandNorm, pb);
+        if (dist > 0 && dist <= 2) return pb;
+      }
+    }
+  }
+  return null;
 }
 
 const LURE_PATTERNS: { re: RegExp; weight: number; label: string }[] = [
@@ -77,9 +177,9 @@ const LURE_PATTERNS: { re: RegExp; weight: number; label: string }[] = [
     label: "Lure ép cập nhật sinh trắc học / định danh qua SMS",
   },
   {
-    re: /(tai khoan.*(bi khoa|tam khoa|dinh chi)|huy phi thuong nien|diem thuong.*het han|doi qua)/i,
-    weight: 32,
-    label: "Đe dọa khóa tài khoản hoặc bẫy điểm thưởng gấp",
+    re: /(tai khoan.*(bi khoa|tam khoa|dinh chi|phong toa|khoa vinh vien|tam ngung)|khoa the vinh vien|huy phi thuong nien|diem thuong.*het han|doi qua)/i,
+    weight: 34,
+    label: "Đe dọa khóa/phong tỏa tài khoản hoặc bẫy điểm thưởng gấp",
   },
   {
     re: /(\.apk\b|tai ung dung|cai dat phien ban moi|tai file)/i,
@@ -87,9 +187,14 @@ const LURE_PATTERNS: { re: RegExp; weight: number; label: string }[] = [
     label: "Dụ tải tệp .APK / ứng dụng ngoài kho chính thức",
   },
   {
-    re: /(phat nguoi|no thue|cat dien|lenh bat|vien kiem sat|bao hiem bi dinh chi)/i,
+    re: /(phat nguoi|no thue|cat dien|lenh bat|vien kiem sat|bao hiem bi dinh chi|cong an.*(yeu cau|dieu tra|trieu tap|tam giam))/i,
     weight: 36,
     label: "Mạo danh cơ quan nhà nước đe dọa phạt nguội / nợ thuế / đình chỉ",
+  },
+  {
+    re: /(xac minh ngay|xac thuc ngay|giu bi mat|chuyen tien xac minh|tai khoan tam giu|bam link|truy cap ngay)/i,
+    weight: 28,
+    label: "Hối thúc xác minh khẩn cấp hoặc ép giữ bí mật chuyển tiền",
   },
   {
     re: /\b(dua|doc|gui|nhap|cung cap|chup)\s+(?:em|anh|chi|minh|a|e|toi|nhanh|gap)?\s*(?:ma\s*)?(?:otp|smart\s*otp|cvv)\b/i,
@@ -119,11 +224,26 @@ export function handleTelcoSmsGuard(input: TelcoSmsGuardInput): TelcoSmsGuardRes
   const hasObfuscatedPolice =
     /(?:c[._\-*|/\s]+(?:o|0)[._\-*|/\s]+n[._\-*|/\s]+g[\s._\-*|/]+(?:a|4)[._\-*|/\s]+n)/i.test(body);
 
-  const matchedProtectedBrand =
-    PROTECTED_BRANDS.find((b) => brandNorm.includes(b)) ?? null;
+  const isOfficialWhitelisted = OFFICIAL_TELCO_BRANDNAME_WHITELIST.has(brandNorm);
+  const matchedProtectedBrand = detectImpersonatedBrand(brandNorm);
 
   const reasons: string[] = [];
   let score = 0;
+
+  // 0. Brandname official whitelist & impersonation/lookalike check (works even without Fake BTS checkboxes!)
+  if (!isOfficialWhitelisted) {
+    if (matchedProtectedBrand) {
+      score += 46;
+      reasons.push(
+        `Brandname '${brand}' có dấu hiệu giả mạo / biến thể trái phép của '${matchedProtectedBrand.toUpperCase()}' (không nằm trong danh sách Brandname chính thức của nhà mạng).`,
+      );
+    } else {
+      score += 32;
+      reasons.push(
+        `Brandname '${brand}' KHÔNG nằm trong Whitelist Brandname chính thức đã đăng ký (ngân hàng / cơ quan nhà nước / nhà mạng VN).`,
+      );
+    }
+  }
 
   // 1. Fake 2G BTS / IMSI Catcher telemetry signals
   if (input.btsCellMismatch) {
@@ -134,7 +254,10 @@ export function handleTelcoSmsGuard(input: TelcoSmsGuardInput): TelcoSmsGuardRes
     score += 32;
     reasons.push("Tin nhắn Brandname không đi qua cổng SMS Gateway đã đăng ký của nhà mạng.");
   }
-  if (input.networkTech === "2G_GSM" && matchedProtectedBrand) {
+  if (input.networkTech === "2G_GSM" && !isOfficialWhitelisted) {
+    score += 24;
+    reasons.push(`Phát Brandname ngoài Whitelist '${brand}' trên sóng 2G GSM (nguy cơ trạm BTS giả IMSI Catcher).`);
+  } else if (input.networkTech === "2G_GSM" && matchedProtectedBrand) {
     score += 18;
     reasons.push("Hạ sóng ép xuống 2G GSM khi phát Brandname ngân hàng/cơ quan nhà nước.");
   }
@@ -256,6 +379,7 @@ export function handleTelcoSmsGuard(input: TelcoSmsGuardInput): TelcoSmsGuardRes
     riskScore,
     riskLevel,
     spoofDetected,
+    officialBrandWhitelisted: isOfficialWhitelisted,
     matchedProtectedBrand,
     reasons:
       reasons.length > 0

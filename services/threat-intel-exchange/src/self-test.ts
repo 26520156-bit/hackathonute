@@ -762,6 +762,24 @@ async function main() {
       assert(j.error === "LAW91_ND13_RAW_PII_BLOCKED", `STIX PII Scrubber returns code LAW91_ND13_RAW_PII_BLOCKED (${attempt.label})`);
     }
 
+    // Input validation hardening: empty, fake phone 0123456789, raw bank account 990000000101, XSS & SQLi -> 400 (0 HTTP 500)
+    const invalidInputs = [
+      { label: "Empty value", value: "", code: "INVALID_INDICATOR_VALUE" },
+      { label: "Fake phone 0123456789", value: "0123456789", code: "RAW_NUMERIC_NEEDS_HASH" },
+      { label: "Raw scam account 990000000101", value: "990000000101", code: "RAW_NUMERIC_NEEDS_HASH" },
+      { label: "XSS <script> payload", value: "<script>alert(1)</script>", code: "INVALID_INDICATOR_XSS" },
+      { label: "SQLi OR 1=1 payload", value: "' OR '1'='1'; DROP TABLE indicators;--", code: "INVALID_INDICATOR_SQLI" },
+    ];
+    for (const bad of invalidInputs) {
+      const r = await fetch(`${baseUrl}/api/exchange/quorum/vote`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orgId: "vcb", demoMode: true, collectionId: "vn-banking-phishing", value: bad.value }),
+      });
+      const j = (await r.json()) as { error?: string };
+      assert(r.status === 400 && j.error === bad.code, `Validation rejects ${bad.label} with 400 ${bad.code} (got ${r.status} ${String(j.error)})`);
+    }
+
     // Also block raw CCCD & raw phone on TAXII POST /objects/ endpoint
     const taxiiRawPiiBundle = JSON.stringify({
       type: "bundle",

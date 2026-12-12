@@ -129,7 +129,7 @@ export function createThreatExchangeServer(options: ThreatExchangeServerOptions 
   const port = options.port ?? (Number(process.env.THREAT_EXCHANGE_PORT ?? process.env.PORT ?? 4007) || 4007);
   const store = options.store ?? new ThreatExchangeStore();
   const fanout = options.fanout ?? new FeedFanoutManager();
-  const rateLimitMax = options.rateLimitMax ?? 240;
+  const rateLimitMax = options.rateLimitMax ?? (Number(process.env.THREAT_EXCHANGE_RATE_LIMIT || 240) || 240);
   const rateLimitWindowMs = options.rateLimitWindowMs ?? 60_000;
   const rateScope = `taxii-exchange-${port}-${Math.random().toString(36).slice(2, 8)}`;
 

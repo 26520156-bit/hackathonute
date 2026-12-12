@@ -93,7 +93,7 @@
             <div class="field-grid">
               <label>
                 <span>Số tiền lệnh 1 (VNĐ)</span>
-                <input id="bankAmountVnd" type="number" class="input-field mono" value="9500000" min="10000" step="100000" />
+                <input id="bankAmountVnd" type="number" class="input-field mono" value="9500000" min="1000" step="1000" />
               </label>
               <label>
                 <span>Vị trí GPS thiết bị (Haversine)</span>
@@ -131,9 +131,10 @@
               <span>Nội dung chuyển khoản</span>
               <input id="bankNote" type="text" class="input-field" value="Chuyen tien xac minh tai khoan tam giu" />
             </label>
+            <div class="kbd-hint">Nhấn Enter ở bất kỳ ô nào để thực hiện chuyển tiền &amp; chạy Lá Chắn 7 yếu tố</div>
 
             <div class="action-row">
-              <button type="submit" class="btn-primary">Thực hiện chuyển tiền</button>
+              <button id="btnBankTransferSubmit" type="submit" class="btn-primary">Thực hiện chuyển tiền</button>
               <span id="bankSourceBadge" class="status-chip">Sẵn sàng</span>
             </div>
           </form>
@@ -260,8 +261,9 @@
               <span>Ghi chú người bán / shipper</span>
               <input id="ecomSellerNote" type="text" class="input-field" value="Chuyển cọc trước 500k ngoài sàn, thanh toán trước mới mở hộp" />
             </label>
+            <div class="kbd-hint">Nhấn Enter ở bất kỳ ô nào để kiểm chứng đơn hàng ngay</div>
 
-            <button type="submit" class="btn-primary">Kiểm chứng đơn hàng ngay</button>
+            <button id="btnEcommerceSubmit" type="submit" class="btn-primary">Kiểm chứng đơn hàng ngay</button>
           </form>
 
           <div id="ecomResultBox" class="verdict-card hidden"></div>
@@ -325,8 +327,9 @@
 
           <form id="formCopilotSend" class="stack" style="margin-top:12px">
             <textarea id="copilotPromptInput" class="input-field" rows="3" placeholder="Nhập yêu cầu gửi Trợ lý AI Doanh nghiệp...">Soạn email xác nhận hồ sơ cho khách mô phỏng CCCD 079000000101, SĐT 0600000101, STK 990000000101 và email khach.demo@example.vn.</textarea>
+            <div class="kbd-hint">Nhấn Enter để gửi qua Tường lửa AI · Shift+Enter để xuống dòng</div>
             <div class="action-row">
-              <button type="submit" class="btn-primary">Gửi qua Tường lửa AI</button>
+              <button id="btnCopilotSubmit" type="submit" class="btn-primary">Gửi qua Tường lửa AI</button>
               <button id="btnCopilotStreamSafe" type="button" class="btn-soft">Chạy luồng Streaming SSE an toàn</button>
               <button id="btnCopilotScanSampleCsv" type="button" class="btn-soft">Quét tệp CSV hợp đồng mẫu</button>
             </div>
@@ -487,9 +490,9 @@
 
         <div class="geo-toolbar">
           <div class="geo-control-group">
-            <label style="flex-direction:row;align-items:center;gap:6px">
+            <label class="geo-inline-label">
               <span>Lớp vệ tinh:</span>
-              <select id="geoLayerSelect" class="input-field" style="width:auto;min-width:225px">
+              <select id="geoLayerSelect" class="input-field geo-layer-select">
                 <option value="worldcover_2021">ESA WorldCover 2021 (10m · v200)</option>
                 <option value="worldcover_2020">ESA WorldCover 2020 (10m · v100)</option>
                 <option value="sentinel2_rgb">Sentinel-2 Ảnh Thật RGB (10m)</option>
@@ -499,7 +502,7 @@
                 <option value="calm_vector">Nền Vector Dịu Mắt (Offline 0ms)</option>
               </select>
             </label>
-            <label style="flex-direction:row;align-items:center;gap:6px">
+            <label class="geo-inline-label">
               <span>Độ mờ:</span>
               <input id="geoOpacitySlider" type="range" min="40" max="100" value="78" style="width:92px" />
               <span id="geoOpacityVal" class="mono small-note">78%</span>
@@ -516,6 +519,11 @@
             <button id="btnGeoZoomOut" type="button" class="btn-soft" aria-label="Thu nhỏ">−</button>
           </div>
         </div>
+
+        <form id="formGeoCoordJump" class="geo-coord-form">
+          <input id="geoCoordInput" type="text" class="input-field mono" placeholder="Nhập tọa độ (vd: 16.0544, 108.2022) hoặc địa danh (Đà Nẵng, Cần Thơ, Singapore, Tokyo) rồi nhấn Enter..." autocomplete="off" />
+          <button id="btnGeoCoordJump" type="submit" class="btn-soft">Định vị tọa độ</button>
+        </form>
       </div>
 
       <div class="geo-layout">
@@ -576,6 +584,6 @@
   </main>
 
   <script src="/sandbox-app.js"></script>
-  <script src="./worldcover-map.js"></script>
+  <script src="/worldcover-map.js"></script>
 </body>
 </html>

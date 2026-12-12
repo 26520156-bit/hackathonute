@@ -90,8 +90,8 @@
           </div>
 
           <form id="formElderSend" class="phone-input-bar">
-            <input id="elderMessageInput" type="text" placeholder="Nhập tin nhắn hoặc lệnh /check, /url, /lookup, /guard..." autocomplete="off" />
-            <button type="submit" class="btn-send">Gửi</button>
+            <input id="elderMessageInput" type="text" placeholder="Nhập tin nhắn hoặc lệnh /check, /url, /lookup, /guard... (Enter để gửi)" autocomplete="off" />
+            <button id="btnElderSend" type="submit" class="btn-send">Gửi</button>
           </form>
         </article>
 
@@ -155,8 +155,9 @@
 
         <form id="formEnterpriseScan" class="stack">
           <textarea id="enterpriseChatInput" class="code-area" rows="5" placeholder="Dán tin nhắn Slack/Discord hoặc đoạn code cần kiểm duyệt AI-DLP...">Nhờ team kiểm tra hồ sơ khách CCCD 079000000101, SĐT 0600000101 bằng key sk-proj-DemoSecretKey99887766554433 và AKIAIOSFODNN7EXAMPLE nhé!</textarea>
+          <div class="kbd-hint">Nhấn Enter để kiểm tra · Shift+Enter để xuống dòng</div>
           <div class="action-row">
-            <button type="submit" class="btn-primary">🛡️ Quét AI-DLP &amp; Code SAST qua Webhook</button>
+            <button id="btnEnterpriseSubmit" type="submit" class="btn-primary">🛡️ Quét AI-DLP &amp; Code SAST qua Webhook</button>
             <span id="entSourceBadge" class="status-chip">Sẵn sàng</span>
           </div>
         </form>
@@ -229,8 +230,9 @@ npm.cmd --workspace=@hackathon/bot-gateway run dev</pre>
               <span>Chữ ký cần kiểm chứng (để trống để tự sinh chữ ký chuẩn)</span>
               <input id="hmacCandidate" type="text" class="input-field mono" placeholder="Dán chữ ký muốn test hợp lệ / giả mạo..." />
             </label>
+            <div class="kbd-hint">Nhấn Enter ở bất kỳ ô nào để sinh &amp; kiểm định chữ ký · Shift+Enter để xuống dòng</div>
             <div class="action-row">
-              <button type="submit" class="btn-primary">🔐 Sinh &amp; Kiểm Định Chữ Ký</button>
+              <button id="btnHmacSubmit" type="submit" class="btn-primary">🔐 Sinh &amp; Kiểm Định Chữ Ký</button>
               <button id="btnHmacTamper" type="button" class="quick-btn danger">☠️ Thử chữ ký giả mạo (phải FAIL)</button>
             </div>
           </form>
@@ -258,6 +260,7 @@ npm.cmd --workspace=@hackathon/bot-gateway run dev</pre>
           <div class="preset-row">
             <button id="btnTelcoPresetVcb" type="button" class="quick-btn danger">📡 Fake BTS giả Vietcombank + link sinh trắc học</button>
             <button id="btnTelcoPresetVneid" type="button" class="quick-btn danger">📡 Fake BTS giả VNeID dụ tải .apk</button>
+            <button id="btnTelcoPresetUnknown" type="button" class="quick-btn warn">⚠️ Brandname lạ VCB-Verify + chữ HOA khóa TK</button>
             <button id="btnTelcoPresetClean" type="button" class="quick-btn">✅ SMS OTP Vietcombank chính chủ</button>
           </div>
 
@@ -302,8 +305,9 @@ npm.cmd --workspace=@hackathon/bot-gateway run dev</pre>
               <span>Nội dung tin nhắn SMS</span>
               <textarea id="telcoSmsBody" class="code-area" rows="3">[Vietcombank] Tai khoan cua quy khach se bi khoa do chua cap nhat sinh trac hoc. Truy cap ngay https://vietcombamk-verify.top de xac thuc!</textarea>
             </label>
+            <div class="kbd-hint">Nhấn Enter để kiểm tra ngay · Shift+Enter để xuống dòng</div>
 
-            <button type="submit" class="btn-primary">🛡️ Quét SMS tại tầng Nhà mạng (/webhooks/sms-telco)</button>
+            <button id="btnTelcoSubmit" type="submit" class="btn-primary">🛡️ Quét SMS tại tầng Nhà mạng (/webhooks/sms-telco)</button>
           </form>
 
           <div id="telcoResultBox" class="info-banner hidden" style="margin-top:14px"></div>
@@ -330,7 +334,8 @@ npm.cmd --workspace=@hackathon/bot-gateway run dev</pre>
               <span>Nội dung tin nhắn gửi tới Page Lá Chắn AI (Messenger)</span>
               <textarea id="messengerTextInput" class="code-area" rows="4">Chao ban, nhan vien MBBank bao tai khoan sap bi khoa, bam https://mbbamk-login.top va doc ma OTP de huy phi thuong nien nhe!</textarea>
             </label>
-            <button type="submit" class="btn-primary">💬 Gửi qua Meta Messenger Webhook</button>
+            <div class="kbd-hint">Nhấn Enter để kiểm tra ngay · Shift+Enter để xuống dòng</div>
+            <button id="btnMessengerSubmit" type="submit" class="btn-primary">💬 Gửi qua Meta Messenger Webhook</button>
           </form>
 
           <pre id="messengerOutputBox" class="code-output hidden" style="margin-top:14px"></pre>
