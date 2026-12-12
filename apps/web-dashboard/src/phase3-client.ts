@@ -16,10 +16,13 @@ import {
 } from "@hackathon/security-core";
 import { auditStore } from "./audit-store";
 import { AI_DEFENSE_BASE_URL, ANTI_SCAM_BASE_URL } from "./phase2-client";
+import { adaptRequest, adaptResponse } from "./live-adapters";
 
 const TIMEOUT_MS = Number(process.env.UPSTREAM_TIMEOUT_MS ?? 3000);
 const m2Phase3Breaker = new CircuitBreaker("ai-defense-phase3-4001", 3, 10_000);
 const m3Phase3Breaker = new CircuitBreaker("anti-scam-phase3-4002", 3, 10_000);
+// M3 chưa trả tọa độ nút nên đồ thị luôn dùng dữ liệu mẫu tại chỗ; cầu dao riêng để không ngắt luôn phần soi biên lai.
+const m3GraphBreaker = new CircuitBreaker("anti-scam-graph-4002", 3, 10_000);
 
 // ============================================================================
 // 12 VIETNAM BANK TEMPLATE FINGERPRINTS (RECEIPT DEEP FORENSICS)
@@ -246,11 +249,11 @@ async function fetchJson<T>(url: string, method: "GET" | "POST", body?: unknown)
     const res = await fetch(url, {
       method,
       headers: body !== undefined ? { "content-type": "application/json" } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body !== undefined ? JSON.stringify(adaptRequest(url, body)) : undefined,
       signal: controller.signal,
     });
     if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
-    return (await res.json()) as T;
+    return adaptResponse(url, await res.json(), body) as T;
   } finally {
     clearTimeout(timer);
   }
@@ -441,7 +444,7 @@ export async function getGraphCampaignsResilient(): Promise<
   ApiEnvelope<{ campaigns: ScamGraphCampaign[]; quarantinedIds: string[] }>
 > {
   const started = Date.now();
-  return m3Phase3Breaker.execute<
+  return m3GraphBreaker.execute<
     ApiEnvelope<{ campaigns: ScamGraphCampaign[]; quarantinedIds: string[] }>
   >(
     async () => {
@@ -449,7 +452,7 @@ export async function getGraphCampaignsResilient(): Promise<
         `${ANTI_SCAM_BASE_URL}/api/v1/scam/graph/campaigns`,
         "GET",
       );
-      if (remote.success && remote.data && Array.isArray(remote.data.campaigns) && remote.data.campaigns.length > 0) {
+      if (remote.success && remote.data && remote.data.campaigns?.[0]?.nodes) {
         return {
           ...remote,
           data: {
@@ -482,7 +485,7 @@ export async function investigateGraphResilient(payload: {
   maxHops?: number;
 }): Promise<ApiEnvelope<Record<string, unknown>>> {
   const started = Date.now();
-  return m3Phase3Breaker.execute(
+  return m3GraphBreaker.execute(
     async () => {
       // Khớp contract M3 /api/v1/scam/graph/investigate (nhận field `query`, trả verdict + nodes + edges)
       const upstreamPayload = {
@@ -494,7 +497,8 @@ export async function investigateGraphResilient(payload: {
         "POST",
         upstreamPayload,
       );
-      if (remote.success && remote.data) {
+      // Đồ thị trên dashboard vẽ theo `campaign` (có tọa độ nút); M3 chỉ trả nodes rời nên chưa vẽ được.
+      if (remote.success && remote.data?.campaign) {
         auditStore.record("MULE_GRAPH_INVESTIGATE", {
           service: "anti-scam",
           campaignId: payload.campaignId ?? payload.seedNode ?? "custom",

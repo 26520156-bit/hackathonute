@@ -11,6 +11,7 @@ import {
 } from "@hackathon/security-core";
 import { auditStore } from "./audit-store";
 import { AI_DEFENSE_BASE_URL, ANTI_SCAM_BASE_URL } from "./phase2-client";
+import { adaptRequest, adaptResponse } from "./live-adapters";
 
 const TIMEOUT_MS = Number(process.env.UPSTREAM_TIMEOUT_MS ?? 3000);
 const m2P6Breaker = new CircuitBreaker("ai-defense-phase6-4001", 3, 10_000);
@@ -28,11 +29,11 @@ async function fetchUpstream<T>(url: string, body: unknown): Promise<T> {
     const res = await fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify(adaptRequest(url, body)),
       signal: controller.signal,
     });
     if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
-    return (await res.json()) as T;
+    return adaptResponse(url, await res.json(), body) as T;
   } finally {
     clearTimeout(timer);
   }

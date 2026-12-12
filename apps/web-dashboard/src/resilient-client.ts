@@ -389,6 +389,45 @@ export async function analyzeMessageResilient(
   );
 }
 
+/** M3 chỉ so nguyên tên miền nên bỏ lọt "vietcombamk-verify"; bước này chạy cho cả kết quả của M3 lẫn luật tại chỗ. */
+function flagTyposquatToken(base: PhishingUrlAnalyzeResponse): PhishingUrlAnalyzeResponse {
+  let data = base;
+
+  // Bổ sung phát hiện typosquatting trên từng token phân tách bằng dấu '-' (vd: vietcombamk-verify.top)
+  if (base.domain && !base.impersonatedBrand && base.verdict !== "OFFICIAL_SAFE") {
+    const hostBase = base.domain.split(".")[0] ?? base.domain;
+    const tokens = hostBase.split(/[-_]/).filter((t) => t.length >= 5);
+    for (const token of tokens) {
+      let hit = false;
+      for (const entry of OFFICIAL_VN_DOMAINS) {
+        for (const official of entry.domains) {
+          const officialBase = official.split(".")[0] ?? official;
+          const dist = officialBase.length >= 5 ? levenshteinDistance(token, officialBase) : 99;
+          if (dist > 0 && dist <= 2) {
+            const boostedScore = Math.min(100, base.riskScore + 65);
+            data = {
+              ...base,
+              riskScore: boostedScore,
+              riskLevel: boostedScore >= 85 ? "CRITICAL" : boostedScore >= 60 ? "HIGH" : "MEDIUM",
+              verdict: boostedScore >= 60 ? "DANGEROUS_PHISHING" : "SUSPICIOUS",
+              impersonatedBrand: entry.brand,
+              flags: [
+                ...base.flags,
+                `Typosquatting ${entry.brand}: cụm '${token}' trong '${base.domain}' chỉ sai khác ${dist} ký tự so với '${official}'.`,
+              ],
+            };
+            hit = true;
+            break;
+          }
+        }
+        if (hit) break;
+      }
+      if (hit) break;
+    }
+  }
+  return data;
+}
+
 export async function analyzeUrlResilient(
   payload: PhishingUrlAnalyzeRequest,
 ): Promise<ApiEnvelope<PhishingUrlAnalyzeResponse>> {
@@ -403,47 +442,14 @@ export async function analyzeUrlResilient(
       if (!remote.success || !remote.data) {
         throw new Error("Invalid upstream analyze-url payload");
       }
-      return finalizeEnvelope(remote, "PHISHING_URL_SCAN", remote.data.verdict, false, {
-        riskScore: remote.data.riskScore,
-        domain: remote.data.domain ?? "none",
+      const data = flagTyposquatToken(remote.data);
+      return finalizeEnvelope({ ...remote, data }, "PHISHING_URL_SCAN", data.verdict, false, {
+        riskScore: data.riskScore,
+        domain: data.domain ?? "none",
       });
     },
     () => {
-      const base = inspectPhishingUrl(payload.urlOrText);
-      let data = base;
-
-      // Bổ sung phát hiện typosquatting trên từng token phân tách bằng dấu '-' (vd: vietcombamk-verify.top)
-      if (base.domain && !base.impersonatedBrand && base.verdict !== "OFFICIAL_SAFE") {
-        const hostBase = base.domain.split(".")[0] ?? base.domain;
-        const tokens = hostBase.split(/[-_]/).filter((t) => t.length >= 5);
-        for (const token of tokens) {
-          let hit = false;
-          for (const entry of OFFICIAL_VN_DOMAINS) {
-            for (const official of entry.domains) {
-              const officialBase = official.split(".")[0] ?? official;
-              const dist = officialBase.length >= 5 ? levenshteinDistance(token, officialBase) : 99;
-              if (dist > 0 && dist <= 2) {
-                const boostedScore = Math.min(100, base.riskScore + 65);
-                data = {
-                  ...base,
-                  riskScore: boostedScore,
-                  riskLevel: boostedScore >= 85 ? "CRITICAL" : boostedScore >= 60 ? "HIGH" : "MEDIUM",
-                  verdict: boostedScore >= 60 ? "DANGEROUS_PHISHING" : "SUSPICIOUS",
-                  impersonatedBrand: entry.brand,
-                  flags: [
-                    ...base.flags,
-                    `Typosquatting ${entry.brand}: cụm '${token}' trong '${base.domain}' chỉ sai khác ${dist} ký tự so với '${official}'.`,
-                  ],
-                };
-                hit = true;
-                break;
-              }
-            }
-            if (hit) break;
-          }
-          if (hit) break;
-        }
-      }
+      const data = flagTyposquatToken(inspectPhishingUrl(payload.urlOrText));
 
       const envelope: ApiEnvelope<PhishingUrlAnalyzeResponse> = {
         success: true,
