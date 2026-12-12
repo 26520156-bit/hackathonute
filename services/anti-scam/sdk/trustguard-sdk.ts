@@ -2,7 +2,7 @@
  * MÁY 3 (QUÂN) — TRUSTGUARD EMBEDDABLE BANKING & E-WALLET SDK (B2B2C)
  * Tích hợp chỉ với 3 dòng code vào MoMo / Vietcombank / MBBank / App Fintech:
  *
- *   const guard = TrustGuardSDK.init({ apiBase: "http://localhost:4002", appId: "viettrust-digibank" });
+ *   const guard = TrustGuardSDK.init({ apiBase: window.location.origin, appId: "viettrust-digibank" });
  *   const decision = await guard.preTransferGuard({ amountVnd: 9800000, recipientAccount: "220***9900", note: "..." });
  *   if (decision.verdict !== "ALLOW") showCoolingOffShield(decision);
  */
@@ -129,6 +129,14 @@ function toRiskLevel(score: number): GuardRiskLevel {
   return "LOW";
 }
 
+function resolveDefaultSdkApiBase(): string {
+  const loc = (globalThis as { location?: { protocol?: string; origin?: string } }).location;
+  if (loc && typeof loc.protocol === "string" && loc.protocol.startsWith("http") && loc.origin && loc.origin !== "null") {
+    return loc.origin;
+  }
+  return "http://localhost:4002";
+}
+
 export class TrustGuardSDK {
   private readonly apiBase: string;
   private readonly appId: string;
@@ -137,7 +145,8 @@ export class TrustGuardSDK {
   private readonly timeoutMs: number;
 
   private constructor(opts: TrustGuardInitOptions = {}) {
-    this.apiBase = (opts.apiBase ?? "http://localhost:4002").replace(/\/$/, "");
+    const base = opts.apiBase && opts.apiBase.trim() ? opts.apiBase.trim() : resolveDefaultSdkApiBase();
+    this.apiBase = base.replace(/\/$/, "");
     this.appId = opts.appId ?? "vn-banking-host";
     this.signingKey = opts.signingKey ?? "TRUSTGUARD_VN_2026_DEMO_KEY";
     this.coolingOffSeconds = opts.coolingOffSeconds ?? 15;
@@ -220,6 +229,7 @@ export class TrustGuardSDK {
   }
 
   async preTransferGuard(ctx: PreTransferContext): Promise<PreTransferGuardResult> {
+    const safeAmount = Number.isFinite(Number(ctx.amountVnd)) ? Math.max(0, Number(ctx.amountVnd)) : 0;
     const combinedText = [
       ctx.recipientName ? `Người nhận: ${ctx.recipientName}` : "",
       ctx.transferNote ?? "",
@@ -270,10 +280,10 @@ export class TrustGuardSDK {
     }
 
     // Dấu hiệu chia nhỏ giao dịch né sinh trắc học Quyết định 2345 (9.000.000 - 9.999.999đ)
-    if (ctx.amountVnd >= 9_000_000 && ctx.amountVnd < 10_000_000 && score >= 40) {
+    if (safeAmount >= 9_000_000 && safeAmount < 10_000_000 && score >= 40) {
       score = Math.min(100, score + 12);
       reasons.push(
-        `Số tiền ${ctx.amountVnd.toLocaleString("vi-VN")}đ nằm sát ngưỡng 10 triệu (dấu hiệu né xác thực sinh trắc học QĐ 2345/QĐ-NHNN).`,
+        `Số tiền ${safeAmount.toLocaleString("vi-VN")}đ nằm sát ngưỡng 10 triệu (dấu hiệu né xác thực sinh trắc học QĐ 2345/QĐ-NHNN).`,
       );
     }
 
@@ -299,8 +309,8 @@ export class TrustGuardSDK {
 
     const subjectDigest = sha256HexPortable(
       canonicalizeJson({
-        amountVnd: ctx.amountVnd,
-        recipientAccount: ctx.recipientAccount,
+        amountVnd: safeAmount,
+        recipientAccount: String(ctx.recipientAccount ?? ""),
         noteHash: sha256HexPortable(ctx.transferNote ?? ""),
       }),
     );

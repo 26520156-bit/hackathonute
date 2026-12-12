@@ -43,7 +43,7 @@
       steps: ["Chờ ứng dụng TrustPay AI tải xong trong khung.", "Nhập giao dịch bạn sắp thực hiện.", "Đọc mức cảnh báo rồi mới chuyển."],
     },
     "pos-shield": {
-      find: "bill giả cửa hàng quán thu ngân loa báo tiền qr dán đè mica hộ kinh doanh sepay casso",
+      find: "pos bill giả cửa hàng quán thu ngân loa báo tiền qr dán đè mica hộ kinh doanh sepay casso",
       when: "Bạn bán hàng và khách đưa ảnh chuyển khoản, hoặc sợ mã QR ở quầy bị dán đè.",
       steps: ["Nhập số tiền rồi tạo đơn để có mã QR riêng.", "Chờ báo tiền về, hoặc mở thẻ 2 để soi ảnh bill.", "Đầu ca, mở thẻ 3 để kiểm tra mã QR trên quầy."],
     },
@@ -238,9 +238,24 @@
     if (!query) openBeforeSearch = null;
     $("navSearchEmpty").hidden = total > 0;
   }
+  function closeMobileSidebar() {
+    document.body.dataset.nav = "closed";
+    const btnOpenNav = $("btnOpenNav");
+    if (btnOpenNav) btnOpenNav.setAttribute("aria-expanded", "false");
+    const btnMobAll = $("btnMobileNavAll");
+    if (btnMobAll) btnMobAll.setAttribute("aria-expanded", "false");
+  }
+
   navSearch.addEventListener("input", filterNav);
   navSearch.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") document.querySelector(".nav-fold:not([hidden]) .nav-item:not([hidden])")?.click();
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      const firstMatch = document.querySelector(".nav-fold:not([hidden]) .nav-item:not([hidden])");
+      if (firstMatch) {
+        closeMobileSidebar();
+        firstMatch.click();
+      }
+    }
     if (e.key === "Escape" && navSearch.value) {
       e.stopPropagation();
       navSearch.value = "";
@@ -273,10 +288,73 @@
     page.querySelector(".page-head").after(hint);
   }
 
-  // ------------------------------------------------------------------ Hộp thoại hướng dẫn
+  // ------------------------------------------------------------------ Hộp thoại hướng dẫn & iOS Mobile Fix
   const guide = $("userGuide");
   const tabs = [...guide.querySelectorAll('[role="tab"]')];
   let showOther = false;
+
+  function injectMobileGuideStyles() {
+    if (document.head.querySelector("style[data-user-guide-fix]")) return;
+    const style = document.createElement("style");
+    style.setAttribute("data-user-guide-fix", "1");
+    style.textContent = [
+      "@media (max-width: 900px) {",
+      "  dialog#userGuide.guide {",
+      "    position: fixed !important;",
+      "    inset: auto 0 0 0 !important;",
+      "    left: 0 !important;",
+      "    right: 0 !important;",
+      "    bottom: var(--guide-vv-bottom, 0px) !important;",
+      "    top: auto !important;",
+      "    width: 100vw !important;",
+      "    max-width: 100vw !important;",
+      "    height: var(--guide-vv-h, calc(100dvh - var(--safe-top, 54px) - 16px)) !important;",
+      "    max-height: var(--guide-vv-h, calc(100dvh - var(--safe-top, 54px) - 16px)) !important;",
+      "    margin: 0 !important;",
+      "    overflow: hidden !important;",
+      "    border-radius: 16px 16px 0 0 !important;",
+      "    box-sizing: border-box !important;",
+      "  }",
+      "  dialog#userGuide.guide:not([open]) { display: none !important; }",
+      "  dialog#userGuide.guide[open] { display: flex !important; flex-direction: column !important; }",
+      "  dialog#userGuide.guide .guide-head,",
+      "  dialog#userGuide.guide .guide-tabs { flex: 0 0 auto !important; }",
+      "  dialog#userGuide.guide .guide-body {",
+      "    flex: 1 1 auto !important;",
+      "    min-height: 0 !important;",
+      "    overflow-y: auto !important;",
+      "    -webkit-overflow-scrolling: touch !important;",
+      "    overscroll-behavior: contain !important;",
+      "    padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)) !important;",
+      "  }",
+      "  dialog#userGuide.guide input { font-size: 16px !important; min-height: 44px !important; }",
+      "}",
+    ].join("\n");
+    document.head.appendChild(style);
+  }
+
+  function syncGuideViewport() {
+    if (!guide) return;
+    if (window.innerWidth > 900) {
+      guide.style.removeProperty("--guide-vv-h");
+      guide.style.removeProperty("--guide-vv-bottom");
+      return;
+    }
+    const vv = window.visualViewport;
+    const vh = vv ? vv.height : window.innerHeight;
+    const offsetBottom = vv ? Math.max(0, Math.round(window.innerHeight - (vv.height + vv.offsetTop))) : 0;
+    const cap = Math.max(260, Math.floor(vh - 20));
+    guide.style.setProperty("--guide-vv-h", `${cap}px`);
+    guide.style.setProperty("--guide-vv-bottom", `${offsetBottom}px`);
+  }
+
+  injectMobileGuideStyles();
+  window.addEventListener("resize", syncGuideViewport, { passive: true });
+  window.addEventListener("orientationchange", syncGuideViewport, { passive: true });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", syncGuideViewport, { passive: true });
+    window.visualViewport.addEventListener("scroll", syncGuideViewport, { passive: true });
+  }
 
   function selectTab(tab) {
     for (const t of tabs) {
@@ -326,6 +404,21 @@
     );
   }
   $("guideSearch").addEventListener("input", renderFeatures);
+  $("guideSearch").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      const firstOpenBtn = $("guideFeatureList")?.querySelector("button[data-open-page]");
+      if (firstOpenBtn) {
+        firstOpenBtn.click();
+        if (guide.open) guide.close();
+      }
+    } else if (e.key === "Escape" && $("guideSearch").value) {
+      e.stopPropagation();
+      e.preventDefault();
+      $("guideSearch").value = "";
+      renderFeatures();
+    }
+  });
 
   function openGuide() {
     showOther = false;
@@ -333,8 +426,10 @@
     renderSituations();
     renderFeatures();
     selectTab(tabs[0]);
-    document.body.dataset.nav = "closed";
-    guide.showModal();
+    closeMobileSidebar();
+    syncGuideViewport();
+    if (!guide.open) guide.showModal();
+    syncGuideViewport();
   }
   $("btnCloseUserGuide").addEventListener("click", () => guide.close());
   $("btnGuideToSituation").addEventListener("click", () => selectTab(tabs[0]));

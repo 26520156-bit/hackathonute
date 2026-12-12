@@ -597,7 +597,14 @@ function resolveRouteTarget(pathname: string): {
   ) {
     return { port: 4002, rewrittenPath: pathname, mountPrefix: null };
   }
-  if (pathname.startsWith("/api/v1/bot") || pathname.startsWith("/api/bot/") || pathname.startsWith("/webhook/")) {
+  if (
+    pathname.startsWith("/api/v1/bot") ||
+    pathname.startsWith("/api/bot/") ||
+    pathname === "/webhook" ||
+    pathname.startsWith("/webhook/") ||
+    pathname === "/webhooks" ||
+    pathname.startsWith("/webhooks/")
+  ) {
     return { port: 4003, rewrittenPath: pathname, mountPrefix: null };
   }
   if (pathname.startsWith("/api/v1/soc") || pathname.startsWith("/api/soc/")) {
@@ -694,8 +701,9 @@ function rewriteHtmlForUnifiedHost(
 
   // Chỉ hiện nút quay về trang chính nếu mở lẻ 1 app con (KHÔNG hiện trên /, /landing hoặc ?embed=1)
   if (!isEmbed && originalPath !== "/" && originalPath !== "/landing" && out.includes("</body>")) {
+    const bottomOffset = originalPath === "/mobile" || originalPath === "/mobile/" ? "78px" : "16px";
     const switcher = `
-<a href="/" title="Quay về TrustShield.ai — Ứng Dụng Hợp Nhất 11-trong-1" style="position:fixed;right:16px;bottom:16px;z-index:9999;display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border-radius:999px;background:#111827;color:#f9fafb;border:1px solid rgba(255,255,255,.16);font:500 13px/1 Inter,system-ui,sans-serif;text-decoration:none;box-shadow:0 8px 24px rgba(0,0,0,.18)">
+<a href="/" title="Quay về TrustShield.ai — Ứng Dụng Hợp Nhất" style="position:fixed;right:12px;bottom:${bottomOffset};z-index:9999;display:inline-flex;align-items:center;gap:8px;padding:8px 13px;border-radius:999px;background:#111827;color:#f9fafb;border:1px solid rgba(255,255,255,.16);font:500 12.5px/1 Inter,system-ui,sans-serif;text-decoration:none;box-shadow:0 8px 24px rgba(0,0,0,.18)">
   <span style="width:7px;height:7px;border-radius:999px;background:#10b981;display:inline-block"></span>
   <span>Về Ứng Dụng Tổng</span>
 </a>`;
@@ -796,32 +804,118 @@ async function readIncomingBody(req: IncomingMessage): Promise<Buffer | undefine
   return chunks.length > 0 ? Buffer.concat(chunks) : undefined;
 }
 
+const EMBED_PERMISSIONS_POLICY =
+  "camera=(self), microphone=(self), display-capture=(self), geolocation=(self), payment=(), usb=()";
+
+const DEFAULT_EMBED_CSP =
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; media-src 'self' blob: data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; frame-ancestors 'self'; base-uri 'self'; object-src 'none'";
+
+function normalizeHeaders(
+  raw: Record<string, string | string[] | undefined>,
+): Record<string, string | string[]> {
+  const out: Record<string, string | string[]> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (value === undefined) continue;
+    const lk = key.trim().toLowerCase();
+    if (!lk || lk === "content-length" || lk === "transfer-encoding") continue;
+    out[lk] = Array.isArray(value) ? [...value] : value;
+  }
+  return out;
+}
+
+function ensureCspFrameAncestors(
+  existingCsp: string | string[] | undefined,
+  policy: "'self'" | "'none'",
+): string {
+  const raw = Array.isArray(existingCsp) ? existingCsp.join("; ") : String(existingCsp ?? "").trim();
+  if (!raw) {
+    return policy === "'self'"
+      ? DEFAULT_EMBED_CSP
+      : DEFAULT_EMBED_CSP.replace("frame-ancestors 'self'", "frame-ancestors 'none'");
+  }
+  if (/\bframe-ancestors\b/i.test(raw)) {
+    return raw.replace(/\bframe-ancestors\s+[^;]+/gi, `frame-ancestors ${policy}`);
+  }
+  return `${raw.replace(/;?\s*$/, "")}; frame-ancestors ${policy}`;
+}
+
+function escapeHtmlText(input: string): string {
+  return input
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function sendEmbedErrorPage(
+  res: ServerResponse,
+  statusCode: number,
+  pathname: string,
+  detail: string,
+): void {
+  const safePath = escapeHtmlText(pathname);
+  const safeDetail = escapeHtmlText(detail);
+  const html = `<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>TrustShield.ai — Mô-đun đang khởi động lại (${statusCode})</title>
+  <style>
+    :root{--bg:#f8fafc;--card:#ffffff;--ink:#0f172a;--muted:#475569;--line:#e2e8f0;--accent:#059669}
+    @media (prefers-color-scheme: dark){:root{--bg:#0b1120;--card:#111827;--ink:#f8fafc;--muted:#94a3b8;--line:#1e293b;--accent:#10b981}}
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,sans-serif}
+    .card{max-width:460px;width:100%;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:0 12px 32px rgba(15,23,42,.08);text-align:center}
+    .code{display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;color:#b45309;background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.35);margin-bottom:12px}
+    h1{font-size:18px;line-height:1.35;margin-bottom:8px}
+    p{font-size:13.5px;color:var(--muted);line-height:1.55;margin-bottom:16px;word-break:break-word}
+    .path{font-family:ui-monospace,SFMono-Regular,monospace;font-size:12px;opacity:.85}
+    .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 18px;border-radius:10px;background:var(--accent);color:#fff;font-weight:700;font-size:13.5px;text-decoration:none}
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="code">HTTP ${statusCode}</div>
+    <h1>Mô-đun tạm thời chưa phản hồi</h1>
+    <p>${safeDetail}<br /><span class="path">${safePath}</span></p>
+    <a class="btn" href="">Thử tải lại</a>
+  </main>
+</body>
+</html>`;
+
+  res.writeHead(statusCode, {
+    "content-type": "text/html; charset=utf-8",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "SAMEORIGIN",
+    "content-security-policy":
+      "default-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'; base-uri 'self'; object-src 'none'",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "permissions-policy": EMBED_PERMISSIONS_POLICY,
+    "cache-control": "no-store",
+  });
+  res.end(html);
+}
+
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  // Khởi tạo trước khi gắn khóa AI, để bộ hẹn giờ nền của các dịch vụ không giữ khóa của người gọi đầu tiên.
+  // Khởi tạo lỗi thì handleRequest gọi lại và tự trả trang lỗi.
+  await ensureInitialized().catch(() => undefined);
+  await withSessionAiKey(req.headers, () => handleRequest(req, res));
+}
+
+async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const secFetchDest = String(req.headers["sec-fetch-dest"] ?? "").trim().toLowerCase();
+  const isIframeDest = secFetchDest === "iframe";
+
   try {
     ensureHostAllowedInCors(req);
     const registry = await ensureInitialized();
-    // Đặt sau bước khởi tạo, để bộ hẹn giờ nền của các dịch vụ không giữ khóa của người gọi đầu tiên.
-    await withSessionAiKey(req.headers, () => routeRequest(req, res, registry));
-  } catch (err) {
-    if (!res.writableEnded) {
-      const isTooLarge = err instanceof Error && err.message === "PAYLOAD_TOO_LARGE";
-      res.writeHead(isTooLarge ? 413 : 500, { "content-type": "application/json; charset=utf-8" });
-      res.end(
-        JSON.stringify({
-          success: false,
-          error: isTooLarge ? "PAYLOAD_TOO_LARGE" : "UNIFIED_GATEWAY_ERROR",
-          message: isTooLarge
-            ? "Request payload exceeds gateway limit."
-            : "Internal gateway error.",
-        }),
-      );
-    }
-  }
-}
-
-async function routeRequest(req: IncomingMessage, res: ServerResponse, registry: Map<PortKey, Server>): Promise<void> {
     const parsedUrl = new URL(req.url ?? "/", `http://${req.headers.host || "localhost"}`);
     const pathname = parsedUrl.pathname;
+    const isEmbed = parsedUrl.searchParams.get("embed") === "1";
+    const isRootPage = pathname === "/" || pathname === "/index.html";
 
     // 1. Unified Hub, Embed static helpers & Health endpoints
     if (req.method === "GET" && pathname === "/__embed-style.css") {
@@ -851,6 +945,7 @@ async function routeRequest(req: IncomingMessage, res: ServerResponse, registry:
         "content-type": "text/html; charset=utf-8",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
+        "content-security-policy": ensureCspFrameAncestors(undefined, "'none'"),
         "referrer-policy": "strict-origin-when-cross-origin",
       });
       res.end(renderUnifiedHubHtml());
@@ -870,13 +965,13 @@ async function routeRequest(req: IncomingMessage, res: ServerResponse, registry:
               statusCode: r.statusCode,
               latencyMs: Math.round(performance.now() - started),
             };
-          } catch (err) {
+          } catch {
             return {
               port,
               ok: false,
               statusCode: 500,
               latencyMs: Math.round(performance.now() - started),
-              error: err instanceof Error ? err.message : "unknown",
+              error: "SERVICE_HEALTH_CHECK_FAILED",
             };
           }
         }),
@@ -897,7 +992,11 @@ async function routeRequest(req: IncomingMessage, res: ServerResponse, registry:
     // 2. Redirect bare sub-app mounts (/pos -> /pos/) so relative links work cleanly
     for (const mount of UI_MOUNTS) {
       if (pathname === mount.prefix && req.method === "GET") {
-        res.writeHead(302, { Location: `${mount.prefix}/${parsedUrl.search}` });
+        res.writeHead(302, {
+          location: `${mount.prefix}/${parsedUrl.search}`,
+          "x-content-type-options": "nosniff",
+          "x-frame-options": "SAMEORIGIN",
+        });
         res.end();
         return;
       }
@@ -906,7 +1005,15 @@ async function routeRequest(req: IncomingMessage, res: ServerResponse, registry:
     const { port, rewrittenPath, mountPrefix } = resolveRouteTarget(pathname);
     const targetServer = registry.get(port);
     if (!targetServer) {
-      res.writeHead(502, { "content-type": "application/json; charset=utf-8" });
+      if (isEmbed || isIframeDest) {
+        sendEmbedErrorPage(res, 502, pathname, "Dịch vụ đích hiện không sẵn sàng. Vui lòng thử tải lại.");
+        return;
+      }
+      res.writeHead(502, {
+        "content-type": "application/json; charset=utf-8",
+        "x-content-type-options": "nosniff",
+        "cache-control": "no-store",
+      });
       res.end(JSON.stringify({ success: false, error: "TARGET_SERVICE_UNAVAILABLE" }));
       return;
     }
@@ -927,27 +1034,45 @@ async function routeRequest(req: IncomingMessage, res: ServerResponse, registry:
       bodyBuf,
     );
 
-    const outHeaders: Record<string, string | string[]> = { ...captured.headers };
-    delete outHeaders["content-length"];
-    delete outHeaders["transfer-encoding"];
+    const isServerError =
+      captured.statusCode === 500 || captured.statusCode === 502 || captured.statusCode === 503;
+    if (isServerError && (isEmbed || isIframeDest) && !pathname.startsWith("/api/")) {
+      sendEmbedErrorPage(
+        res,
+        captured.statusCode,
+        pathname,
+        "Mô-đun vừa trả về lỗi máy chủ tạm thời. Bấm nút bên dưới để tải lại.",
+      );
+      return;
+    }
+
+    // Chuẩn hóa toàn bộ khóa header về chữ thường (deduplicate case-insensitive) tránh trùng X-Frame-Options
+    const outHeaders = normalizeHeaders(captured.headers);
 
     const ct = String(outHeaders["content-type"] ?? "").toLowerCase();
-    const isEmbed = parsedUrl.searchParams.get("embed") === "1";
+    const isSubApp = port !== 3000;
+    const isOfflineFallback = pathname === "/offline.html";
+    const allowSameOriginEmbed = !isRootPage && (isSubApp || isOfflineFallback || isEmbed || isIframeDest);
+
     let finalBody = captured.body;
     if (ct.includes("text/html")) {
-      // Cho phép nhúng SAMEORIGIN an toàn + bật quyền Micro/Camera/Screen Capture chỉ cho cùng nguồn ('self') sau khi người dùng ALLOW
-      if (port !== 3000 || isEmbed) {
-        for (const k of Object.keys(outHeaders)) {
-          const lk = k.toLowerCase();
-          if (lk === "x-frame-options") {
-            outHeaders[k] = "SAMEORIGIN";
-          } else if (lk === "content-security-policy" && typeof outHeaders[k] === "string") {
-            outHeaders[k] = (outHeaders[k] as string).replace(/frame-ancestors\s+'none'/gi, "frame-ancestors 'self'");
-          } else if (lk === "permissions-policy") {
-            outHeaders[k] = "camera=(self), microphone=(self), display-capture=(self), geolocation=(self), payment=(), usb=()";
-          }
-        }
+      if (allowSameOriginEmbed) {
+        // Cho phép nhúng cùng nguồn an toàn (SAMEORIGIN + frame-ancestors 'self') & cấp quyền thiết bị cho 'self'
+        outHeaders["x-frame-options"] = "SAMEORIGIN";
+        outHeaders["content-security-policy"] = ensureCspFrameAncestors(
+          outHeaders["content-security-policy"],
+          "'self'",
+        );
+        outHeaders["permissions-policy"] = EMBED_PERMISSIONS_POLICY;
+      } else if (isRootPage) {
+        // Giữ chặt chống Clickjacking trên trang gốc /
+        outHeaders["x-frame-options"] = "DENY";
+        outHeaders["content-security-policy"] = ensureCspFrameAncestors(
+          outHeaders["content-security-policy"],
+          "'none'",
+        );
       }
+
       const rewrittenHtml = rewriteHtmlForUnifiedHost(
         captured.body.toString("utf8"),
         mountPrefix,
@@ -959,6 +1084,36 @@ async function routeRequest(req: IncomingMessage, res: ServerResponse, registry:
 
     res.writeHead(captured.statusCode, outHeaders);
     res.end(finalBody);
+  } catch (err) {
+    if (!res.writableEnded) {
+      const isTooLarge = err instanceof Error && err.message === "PAYLOAD_TOO_LARGE";
+      const reqUrl = req.url ?? "/";
+      const reqIsEmbed = /[?&]embed=1(?:&|$)/.test(reqUrl) || isIframeDest;
+      if (!isTooLarge && reqIsEmbed) {
+        sendEmbedErrorPage(
+          res,
+          500,
+          reqUrl.split("?")[0] || "/",
+          "Cổng hợp thể vừa gặp sự cố tạm thời khi tải mô-đun này.",
+        );
+        return;
+      }
+      res.writeHead(isTooLarge ? 413 : 500, {
+        "content-type": "application/json; charset=utf-8",
+        "x-content-type-options": "nosniff",
+        "cache-control": "no-store",
+      });
+      res.end(
+        JSON.stringify({
+          success: false,
+          error: isTooLarge ? "PAYLOAD_TOO_LARGE" : "UNIFIED_GATEWAY_ERROR",
+          message: isTooLarge
+            ? "Request payload exceeds gateway limit."
+            : "Internal gateway error.",
+        }),
+      );
+    }
+  }
 }
 
 // Chế độ chạy local hợp thể 1 cổng duy nhất: npx.cmd tsx api/index.ts

@@ -18,8 +18,8 @@
       </div>
       <div class="top-actions">
         <span class="mono" id="kbStatusBadge" style="font-size:12.5px;color:var(--ink-2)">Đang tải kho luật...</span>
-        <a class="btn btn-sm" href="/docs" target="_blank" rel="noopener">OpenAPI /docs</a>
-        <a class="btn btn-sm" href="/metrics" target="_blank" rel="noopener">/metrics</a>
+        <a class="btn btn-sm" href="docs" target="_blank" rel="noopener">OpenAPI /docs</a>
+        <a class="btn btn-sm" href="metrics" target="_blank" rel="noopener">/metrics</a>
         <button class="btn btn-sm" id="btnToggleTheme" type="button">Giao diện tối dịu</button>
       </div>
     </div>
@@ -93,7 +93,7 @@
           <h2 class="pane-title">Khởi tạo đơn tố giác tội phạm &amp; Đơn tra soát ngân hàng</h2>
           <p class="pane-sub">Định tội danh tự động theo 4 khung BLHS Điều 174 / 290 / 291, lập bảng kê chứng cứ điện tử Điều 99 BLTTHS và ký mật mã Ed25519.</p>
 
-          <form id="denunciationForm">
+          <form id="denunciationForm" novalidate>
             <div class="grid-2">
               <div class="field">
                 <label for="denReporterName">Người trình báo (mô phỏng)</label>
@@ -105,10 +105,15 @@
               </div>
             </div>
 
+            <div class="field">
+              <label for="denReporterPhone">Số điện thoại liên hệ người trình báo (kiểm định đầu số VN, tự che mờ)</label>
+              <input class="input mono" id="denReporterPhone" type="tel" value="0912345678" placeholder="VD: 0912345678 (nhập 0123456789 sẽ bị cảnh báo)" />
+            </div>
+
             <div class="grid-2">
               <div class="field">
                 <label for="denLossAmount">Tổng thiệt hại (VNĐ)</label>
-                <input class="input mono" id="denLossAmount" type="number" min="0" step="100000" value="250000000" required />
+                <input class="input mono" id="denLossAmount" type="number" min="0" step="1000" value="250000000" required />
               </div>
               <div class="field">
                 <label for="denScamMethod">Thủ đoạn lừa đảo</label>
@@ -156,6 +161,8 @@
 
           <div class="row" style="margin-bottom:12px;">
             <button class="btn btn-sm" id="btnVerifyCurrentDossier" type="button" disabled>Xác minh chữ ký Ed25519</button>
+            <button class="btn btn-sm" id="btnCopyCurrentDossier" type="button" disabled>Sao chép đơn A05</button>
+            <button class="btn btn-sm" id="btnDownloadCurrentDossier" type="button" disabled>Tải hồ sơ (.json)</button>
             <a class="btn btn-sm" id="linkPrintCurrentDossier" href="#" target="_blank" rel="noopener" style="pointer-events:none;opacity:0.5;">Mở bản in Quốc hiệu – Tiêu ngữ</a>
           </div>
 

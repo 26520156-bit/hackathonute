@@ -1,7 +1,7 @@
 # National OASIS TAXII 2.1 Threat Exchange (:4007) — Marathon Benchmark Report
 
-- **Generated:** 2026-12-12T08:04:16.064Z
-- **Assertions:** 306 PASSED / 0 FAILED
+- **Generated:** 2026-12-12T17:52:22.676Z
+- **Assertions:** 312 PASSED / 0 FAILED
 - **Protocol:** OASIS TAXII 2.1 (`application/taxii+json;version=2.1`) + STIX 2.1
 - **Seed Corpus:** 124 Vietnam 2026 indicators across 4 collections (Decree 13 hashed/simulated)
 
@@ -12,12 +12,12 @@
 | Total Requests | 1000 |
 | Concurrency | 50 |
 | HTTP 200 OK | 1000 / 1000 (100.00%) |
-| Total Duration | 402 ms |
-| Sustained Throughput | **2487.4 TPS** |
-| Avg Latency | 19.85 ms |
-| P50 Latency | 18.95 ms |
-| P95 Latency | 34.65 ms |
-| P99 Latency | 41.58 ms |
+| Total Duration | 1082.5 ms |
+| Sustained Throughput | **923.8 TPS** |
+| Avg Latency | 53.57 ms |
+| P50 Latency | 48.42 ms |
+| P95 Latency | 104.07 ms |
+| P99 Latency | 113.22 ms |
 
 ## Security & Consensus Guarantees Verified
 - **Byzantine Weighted Quorum:** Single compromised org cannot confirm; duplicate org votes cannot inflate weight.

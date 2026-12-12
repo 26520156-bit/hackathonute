@@ -7,6 +7,7 @@
     lastPaidTxRef: "",
     standee: null,
     pendingReceiptFile: null,
+    creatingOrder: false,
   };
 
   function esc(s) {
@@ -17,13 +18,35 @@
   }
 
   async function postJson(url, body) {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const json = await res.json().catch(() => ({}));
-    return { status: res.status, json };
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const json = await res.json().catch(() => ({}));
+      return { status: res.status, json };
+    } catch {
+      return { status: 0, json: { error: { message: "Không kết nối được máy chủ POS. Vui lòng thử lại." } } };
+    }
+  }
+
+  async function withButtonLock(btnOrId, fn) {
+    const btn = typeof btnOrId === "string" ? $(btnOrId) : btnOrId;
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
+    try {
+      return await fn();
+    } catch {
+      setSoundboxBanner("danger", "Có lỗi kết nối tạm thời", "Vui lòng thử lại sau giây lát.");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function safeVnd(val) {
+    const n = Number(val);
+    return Number.isFinite(n) ? Math.round(n).toLocaleString("vi-VN") : "0";
   }
 
   // Web Audio API chime (pleasant 2-tone for paid, low alarm for fraud) + Web Speech API vi-VN
@@ -99,29 +122,39 @@
   // TAB 1: CREATE ORDER & 5 REAL-WORLD POS SIMULATORS
   // ========================================================================
   async function createOrder(itemsSummary, amountVnd) {
-    const { status, json } = await postJson("/api/v1/pos/orders", { itemsSummary, amountVnd });
-    if (status !== 201 || !json.order) {
-      setSoundboxBanner("danger", "Không tạo được đơn", json.error?.message || "Kiểm tra lại số tiền.");
-      return null;
+    if (state.creatingOrder) return null;
+    state.creatingOrder = true;
+    try {
+      const parsedAmount = Number(amountVnd);
+      if (!Number.isFinite(parsedAmount) || parsedAmount < 1000 || parsedAmount > 500000000) {
+        setSoundboxBanner("danger", "Số tiền đơn hàng không hợp lệ", "Vui lòng nhập số tiền hợp lệ từ 1.000đ đến 500.000.000đ.");
+        return null;
+      }
+      const { status, json } = await postJson("/api/v1/pos/orders", { itemsSummary, amountVnd: parsedAmount });
+      if (status !== 201 || !json.order) {
+        setSoundboxBanner("danger", "Không tạo được đơn", json.error?.message || "Kiểm tra lại số tiền.");
+        return null;
+      }
+
+      const o = json.order;
+      state.activeOrder = o;
+      $("activeOrderBadge").className = "chip";
+      $("activeOrderBadge").textContent = o.orderCode;
+      $("qrSvgMount").innerHTML = json.qrSvg;
+      $("qrOrderCode").textContent = o.orderCode;
+      $("qrBankName").textContent = o.bankName;
+      $("qrAccountMasked").textContent = o.accountMasked;
+      $("qrOrderStatus").textContent = o.status;
+      $("qrExpiresAt").textContent = new Date(o.expiresAt).toLocaleTimeString("vi-VN");
+      $("qrRawPayload").textContent = `${o.vietQrPayload}\n\nAudit SHA-256: ${json.auditHash}`;
+      $("rcpOrderCodeInput").value = o.orderCode;
+      $("refundProcedureBox").classList.add("hidden");
+      setSoundboxBanner("warn", `Đang chờ khách chuyển khoản đơn ${o.orderCode}`, `Số tiền khóa cố định: ${o.amountVnd.toLocaleString("vi-VN")} đ · Nội dung: ${o.orderCode}`, o.amountVnd);
+      refreshOrders();
+      return o;
+    } finally {
+      state.creatingOrder = false;
     }
-
-    const o = json.order;
-    state.activeOrder = o;
-    $("activeOrderBadge").className = "chip";
-    $("activeOrderBadge").textContent = o.orderCode;
-    $("qrSvgMount").innerHTML = json.qrSvg;
-    $("qrOrderCode").textContent = o.orderCode;
-    $("qrBankName").textContent = o.bankName;
-    $("qrAccountMasked").textContent = o.accountMasked;
-    $("qrOrderStatus").textContent = o.status;
-    $("qrExpiresAt").textContent = new Date(o.expiresAt).toLocaleTimeString("vi-VN");
-    $("qrRawPayload").textContent = `${o.vietQrPayload}\n\nAudit SHA-256: ${json.auditHash}`;
-    $("rcpOrderCodeInput").value = o.orderCode;
-    $("refundProcedureBox").classList.add("hidden");
-
-    setSoundboxBanner("warn", `Đang chờ khách chuyển khoản đơn ${o.orderCode}`, `Số tiền khóa cố định: ${o.amountVnd.toLocaleString("vi-VN")} đ · Nội dung: ${o.orderCode}`, o.amountVnd);
-    refreshOrders();
-    return o;
   }
 
   async function ensureActiveOrder(defaultAmount) {
@@ -130,99 +163,115 @@
   }
 
   async function simExactPay() {
-    const o = await ensureActiveOrder();
-    if (!o) return;
-    const txId = `SEPAY-${Date.now().toString(36).toUpperCase()}`;
-    const { json } = await postJson("/api/v1/pos/demo/simulate-ipn", {
-      provider: "SEPAY",
-      transactionId: txId,
-      orderCode: o.orderCode,
-      amountVnd: o.amountVnd,
-      description: `Thanh toan ${o.orderCode}`,
+    return withButtonLock("btnSimExactPay", async () => {
+      const o = await ensureActiveOrder();
+      if (!o) return;
+      const txId = `SEPAY-${Date.now().toString(36).toUpperCase()}`;
+      const { json } = await postJson("/api/v1/pos/demo/simulate-ipn", {
+        provider: "SEPAY",
+        transactionId: txId,
+        orderCode: o.orderCode,
+        amountVnd: o.amountVnd,
+        description: `Thanh toan ${o.orderCode}`,
+      });
+      if (json.success) {
+        state.lastPaidTxRef = txId;
+        state.activeOrder.status = json.orderStatus || "VERIFIED_PAID";
+        $("qrOrderStatus").textContent = state.activeOrder.status;
+        $("activeOrderBadge").className = "chip online";
+        setSoundboxBanner("safe", `Đã nhận đủ ${safeVnd(o.amountVnd)} đ`, json.message || "Xác nhận tiền vào tài khoản thành công.", o.amountVnd);
+        await refreshOrders();
+      } else {
+        setSoundboxBanner("danger", "Không đối soát được IPN", json.error?.message || json.message || "Vui lòng thử lại.");
+      }
     });
-    if (json.success) {
-      state.lastPaidTxRef = txId;
-      state.activeOrder.status = json.orderStatus;
-      $("qrOrderStatus").textContent = json.orderStatus;
-      $("activeOrderBadge").className = "chip online";
-      setSoundboxBanner("safe", `Đã nhận đủ ${o.amountVnd.toLocaleString("vi-VN")} đ`, json.message, o.amountVnd);
-      refreshOrders();
-    }
   }
 
   async function simShortPay() {
-    const o = await createOrder("Hộp cà phê đặc sản (Mô phỏng thiếu 1 số 0)", 500000);
-    if (!o) return;
-    const shortAmount = Math.round(o.amountVnd * 0.1);
-    const { json } = await postJson("/api/v1/pos/demo/simulate-ipn", {
-      provider: "CASSO",
-      transactionId: `CASSO-SHORT-${Date.now().toString(36).toUpperCase()}`,
-      orderCode: o.orderCode,
-      amountVnd: shortAmount,
-      description: `Thanh toan ${o.orderCode}`,
+    return withButtonLock("btnSimShortPay", async () => {
+      const o = await createOrder("Hộp cà phê đặc sản (Mô phỏng thiếu 1 số 0)", 500000);
+      if (!o) return;
+      const shortAmount = Math.round(o.amountVnd * 0.1);
+      const { json } = await postJson("/api/v1/pos/demo/simulate-ipn", {
+        provider: "CASSO",
+        transactionId: `CASSO-SHORT-${Date.now().toString(36).toUpperCase()}`,
+        orderCode: o.orderCode,
+        amountVnd: shortAmount,
+        description: `Thanh toan ${o.orderCode}`,
+      });
+      const st = json.orderStatus || "PARTIAL_PAID_MISMATCH";
+      state.activeOrder.status = st;
+      $("qrOrderStatus").textContent = st;
+      $("activeOrderBadge").className = "chip danger";
+      setSoundboxBanner("warn", `Cẩn thận — Khách chuyển thiếu ${safeVnd(o.amountVnd - shortAmount)} đ`, json.message || "Số tiền nhận thực tế nhỏ hơn đơn hàng.", shortAmount);
+      await refreshOrders();
     });
-    state.activeOrder.status = json.orderStatus;
-    $("qrOrderStatus").textContent = json.orderStatus;
-    $("activeOrderBadge").className = "chip danger";
-    setSoundboxBanner("warn", `Cẩn thận — Khách chuyển thiếu ${(o.amountVnd - shortAmount).toLocaleString("vi-VN")} đ`, json.message, shortAmount);
-    refreshOrders();
   }
 
   async function simFakeBill() {
-    const o = await createOrder("Combo 4 ly (Mô phỏng Bill giả chưa vào tiền)", 220000);
-    if (!o) return;
-    const { json } = await postJson("/api/v1/pos/verify-receipt", {
-      orderCode: o.orderCode,
-      fileName: "vcb_bill_photoshop.jpg",
-      mimeType: "image/jpeg",
-      imageBase64: buildPhotoshopJpegBase64(),
-      claimedAmountVnd: o.amountVnd,
+    return withButtonLock("btnSimFakeBill", async () => {
+      const o = await createOrder("Combo 4 ly (Mô phỏng Bill giả chưa vào tiền)", 220000);
+      if (!o) return;
+      const { json } = await postJson("/api/v1/pos/verify-receipt", {
+        orderCode: o.orderCode,
+        fileName: "vcb_bill_photoshop.jpg",
+        mimeType: "image/jpeg",
+        imageBase64: buildPhotoshopJpegBase64(),
+        claimedAmountVnd: o.amountVnd,
+      });
+      const verdict = json.verdict || "FAKE_BILL_BLOCKED";
+      state.activeOrder.status = verdict;
+      $("qrOrderStatus").textContent = verdict;
+      $("activeOrderBadge").className = "chip danger";
+      setSoundboxBanner("danger", json.headline || "Dừng lại — Bill giả", json.advice || "Chưa nhận tiền IPN.", 0);
+      await refreshOrders();
     });
-    state.activeOrder.status = json.verdict;
-    $("qrOrderStatus").textContent = json.verdict;
-    $("activeOrderBadge").className = "chip danger";
-    setSoundboxBanner("danger", json.headline || "Dừng lại — Bill giả", json.advice || "Chưa nhận tiền IPN.", 0);
-    refreshOrders();
   }
 
   async function simReplayBill() {
-    if (!state.lastPaidTxRef) {
-      await simExactPay();
-    }
-    const o = await createOrder("Đơn mới (Mô phỏng khách chìa lại Bill cũ)", 185000);
-    if (!o) return;
-    const { json } = await postJson("/api/v1/pos/verify-receipt", {
-      orderCode: o.orderCode,
-      bankTxRef: state.lastPaidTxRef,
+    return withButtonLock("btnSimReplayBill", async () => {
+      if (!state.lastPaidTxRef) {
+        await simExactPay();
+      }
+      const o = await createOrder("Đơn mới (Mô phỏng khách chìa lại Bill cũ)", 185000);
+      if (!o) return;
+      const { json } = await postJson("/api/v1/pos/verify-receipt", {
+        orderCode: o.orderCode,
+        bankTxRef: state.lastPaidTxRef,
+      });
+      const verdict = json.verdict || "REPLAYED_RECEIPT";
+      state.activeOrder.status = verdict;
+      $("qrOrderStatus").textContent = verdict;
+      $("activeOrderBadge").className = "chip danger";
+      setSoundboxBanner("danger", json.headline || "Dừng lại — Dùng lại bill cũ", json.advice || "Mã giao dịch đã dùng cho đơn trước.", 0);
+      await refreshOrders();
     });
-    state.activeOrder.status = json.verdict;
-    $("qrOrderStatus").textContent = json.verdict;
-    $("activeOrderBadge").className = "chip danger";
-    setSoundboxBanner("danger", json.headline || "Dừng lại — Dùng lại bill cũ", json.advice || "", 0);
-    refreshOrders();
   }
 
   async function simRefundTrap() {
-    const o = await createOrder("Ly cà phê 50k (Mô phỏng bẫy chuyển nhầm 20tr)", 50000);
-    if (!o) return;
-    const { json } = await postJson("/api/v1/pos/demo/simulate-ipn", {
-      provider: "GENERIC",
-      transactionId: `TRAP-${Date.now().toString(36).toUpperCase()}`,
-      orderCode: o.orderCode,
-      amountVnd: 20050000,
-      description: `Chuyen nham ${o.orderCode}`,
-      isMuleSuspect: true,
+    return withButtonLock("btnSimRefundTrap", async () => {
+      const o = await createOrder("Ly cà phê 50k (Mô phỏng bẫy chuyển nhầm 20tr)", 50000);
+      if (!o) return;
+      const { json } = await postJson("/api/v1/pos/demo/simulate-ipn", {
+        provider: "GENERIC",
+        transactionId: `TRAP-${Date.now().toString(36).toUpperCase()}`,
+        orderCode: o.orderCode,
+        amountVnd: 20050000,
+        description: `Chuyen nham ${o.orderCode}`,
+        isMuleSuspect: true,
+      });
+      const st = json.orderStatus || "REFUND_TRAP_HOLD";
+      state.activeOrder.status = st;
+      $("qrOrderStatus").textContent = st;
+      $("activeOrderBadge").className = "chip danger";
+      setSoundboxBanner("danger", "Dừng lại — Khóa hoàn tiền mặt chống bẫy chuyển nhầm", json.message || "Tuyệt đối không hoàn tiền mặt tại quầy.", 20050000);
+      if (Array.isArray(json.refundProcedure)) {
+        const box = $("refundProcedureBox");
+        box.classList.remove("hidden");
+        box.innerHTML = `<strong>Quy trình xử lý chuẩn Cục A05:</strong><br/>${json.refundProcedure.map(esc).join("<br/>")}`;
+      }
+      await refreshOrders();
     });
-    state.activeOrder.status = json.orderStatus;
-    $("qrOrderStatus").textContent = json.orderStatus;
-    $("activeOrderBadge").className = "chip danger";
-    setSoundboxBanner("danger", "Dừng lại — Khóa hoàn tiền mặt chống bẫy chuyển nhầm", json.message, 20050000);
-    if (Array.isArray(json.refundProcedure)) {
-      const box = $("refundProcedureBox");
-      box.classList.remove("hidden");
-      box.innerHTML = `<strong>Quy trình xử lý chuẩn Cục A05:</strong><br/>${json.refundProcedure.map(esc).join("<br/>")}`;
-    }
-    refreshOrders();
   }
 
   // ========================================================================
@@ -253,28 +302,33 @@
   }
 
   async function submitVerifyReceipt(overridePayload) {
-    const orderCode = (overridePayload?.orderCode || $("rcpOrderCodeInput").value.trim() || state.activeOrder?.orderCode || "").trim();
-    if (!orderCode) {
-      await createOrder("Đơn kiểm định biên lai", 185000);
-    }
-    const payload = overridePayload || {
-      orderCode: $("rcpOrderCodeInput").value.trim() || state.activeOrder?.orderCode,
-      bankTxRef: $("rcpBankRefInput").value.trim() || undefined,
-      ...(state.pendingReceiptFile || {}),
-    };
-    const { status, json } = await postJson("/api/v1/pos/verify-receipt", payload);
-    const box = $("rcpVerdictCard");
-    box.classList.remove("hidden");
-    if (status !== 200) {
-      box.className = "result-panel danger";
-      box.innerHTML = `<strong>Bị chặn (HTTP ${status})</strong><div>${esc(json.error?.message || "Tệp không hợp lệ.")}</div>`;
-      return;
-    }
-    const tone = json.verdict === "VERIFIED_PAID" ? "safe" : json.verdict === "PARTIAL_PAID_MISMATCH" ? "warn" : "danger";
-    box.className = `result-panel ${tone}`;
-    const sigs = json.forensics?.forensicSignals ? `<div class="small-note" style="margin-top:6px">Forensics: ${esc(json.forensics.forensicSignals.join(" · "))}</div>` : "";
-    box.innerHTML = `<strong>${esc(json.headline)}</strong><div>${esc(json.advice)}</div>${sigs}<div class="mono small-note" style="margin-top:6px">Audit SHA-256: ${esc(json.auditHash || "—")}</div>`;
-    refreshOrders();
+    const submitBtn = $("formVerifyReceipt")?.querySelector('button[type="submit"]');
+    return withButtonLock(submitBtn, async () => {
+      const orderCode = (overridePayload?.orderCode || $("rcpOrderCodeInput").value.trim() || state.activeOrder?.orderCode || "").trim();
+      if (!orderCode) {
+        await createOrder("Đơn kiểm định biên lai", 185000);
+      }
+      const payload = overridePayload || {
+        orderCode: $("rcpOrderCodeInput").value.trim() || state.activeOrder?.orderCode,
+        bankTxRef: $("rcpBankRefInput").value.trim() || undefined,
+        ...(state.pendingReceiptFile || {}),
+      };
+      const { status, json } = await postJson("/api/v1/pos/verify-receipt", payload);
+      const box = $("rcpVerdictCard");
+      box.classList.remove("hidden");
+      if (status !== 200) {
+        box.className = "result-panel danger";
+        box.innerHTML = `<strong>Bị chặn (HTTP ${status})</strong><div>${esc(json.error?.message || "Tệp không hợp lệ.")}</div>`;
+        return;
+      }
+      const tone = json.verdict === "VERIFIED_PAID" ? "safe" : json.verdict === "PARTIAL_PAID_MISMATCH" ? "warn" : "danger";
+      box.className = `result-panel ${tone}`;
+      const sigs = Array.isArray(json.forensics?.forensicSignals)
+        ? `<div class="small-note" style="margin-top:6px">Forensics: ${esc(json.forensics.forensicSignals.join(" · "))}</div>`
+        : "";
+      box.innerHTML = `<strong>${esc(json.headline || "Đã kiểm định biên lai")}</strong><div>${esc(json.advice || "")}</div>${sigs}<div class="mono small-note" style="margin-top:6px">Audit SHA-256: ${esc(json.auditHash || "—")}</div>`;
+      await refreshOrders();
+    });
   }
 
   // ========================================================================
@@ -297,36 +351,42 @@
   }
 
   async function submitRegisterStandee(overridePin) {
-    const { status, json } = await postJson("/api/v1/pos/standee/register", {
-      merchantId: "vietshield-coffee-hcm",
-      merchantName: $("stMerchantName").value.trim(),
-      bankBin: $("stBankBin").value,
-      accountNumber: $("stAccountNumber").value.trim(),
-      accountName: $("stAccountName").value.trim(),
-      ownerPin: overridePin !== undefined ? overridePin : $("stOwnerPin").value.trim(),
+    const submitBtn = $("formRegisterStandee")?.querySelector('button[type="submit"]');
+    return withButtonLock(submitBtn, async () => {
+      const { status, json } = await postJson("/api/v1/pos/standee/register", {
+        merchantId: "vietshield-coffee-hcm",
+        merchantName: $("stMerchantName").value.trim(),
+        bankBin: $("stBankBin").value,
+        accountNumber: $("stAccountNumber").value.trim(),
+        accountName: $("stAccountName").value.trim(),
+        ownerPin: overridePin !== undefined ? overridePin : $("stOwnerPin").value.trim(),
+      });
+      const box = $("stRegisterResult");
+      box.classList.remove("hidden");
+      box.className = `result-panel ${status === 200 ? "safe" : "danger"}`;
+      box.textContent = `[${json.code || status}] ${json.message || ""}`;
+      if (status === 200 && json.standee) {
+        state.standee = json.standee;
+        $("stScanPayload").value = json.standee.qrPayload;
+      }
     });
-    const box = $("stRegisterResult");
-    box.classList.remove("hidden");
-    box.className = `result-panel ${status === 200 ? "safe" : "danger"}`;
-    box.textContent = `[${json.code || status}] ${json.message || ""}`;
-    if (status === 200 && json.standee) {
-      state.standee = json.standee;
-      $("stScanPayload").value = json.standee.qrPayload;
-    }
   }
 
   async function submitVerifyStandee(overrideQr) {
-    const qrPayload = overrideQr !== undefined ? overrideQr : $("stScanPayload").value.trim();
-    if (overrideQr !== undefined) $("stScanPayload").value = overrideQr;
-    const { json } = await postJson("/api/v1/pos/standee/verify", {
-      merchantId: "vietshield-coffee-hcm",
-      qrPayload,
+    const submitBtn = $("formVerifyStandee")?.querySelector('button[type="submit"]');
+    return withButtonLock(submitBtn, async () => {
+      const qrPayload = overrideQr !== undefined ? overrideQr : $("stScanPayload").value.trim();
+      if (overrideQr !== undefined) $("stScanPayload").value = overrideQr;
+      const { json } = await postJson("/api/v1/pos/standee/verify", {
+        merchantId: "vietshield-coffee-hcm",
+        qrPayload,
+      });
+      const d = json.data || {};
+      const box = $("stVerifyResult");
+      box.classList.remove("hidden");
+      box.className = `result-panel ${d.hijackDetected ? "danger" : "safe"}`;
+      box.innerHTML = `<strong>${esc(d.status || "CHECKED")}</strong><div>${esc(d.message || "")}</div><div class="mono small-note" style="margin-top:6px">Audit SHA-256: ${esc(d.auditHash || "—")}</div>`;
     });
-    const d = json.data || {};
-    const box = $("stVerifyResult");
-    box.classList.remove("hidden");
-    box.className = `result-panel ${d.hijackDetected ? "danger" : "safe"}`;
-    box.innerHTML = `<strong>${esc(d.status || "CHECKED")}</strong><div>${esc(d.message || "")}</div><div class="mono small-note" style="margin-top:6px">Audit SHA-256: ${esc(d.auditHash || "—")}</div>`;
   }
 
   // ========================================================================
@@ -397,11 +457,27 @@
   function init() {
     document.querySelectorAll(".tab-btn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
 
+    const applyTheme = (theme) => {
+      const next = theme === "dark" ? "dark" : "light";
+      document.body.dataset.theme = next;
+      $("btnToggleTheme").textContent = next === "dark" ? "Chế độ sáng ấm" : "Chế độ tối dịu";
+    };
+
     $("btnToggleTheme").addEventListener("click", () => {
-      const dark = document.body.dataset.theme === "dark";
-      document.body.dataset.theme = dark ? "light" : "dark";
-      $("btnToggleTheme").textContent = dark ? "Chế độ tối dịu" : "Chế độ sáng ấm";
+      applyTheme(document.body.dataset.theme === "dark" ? "light" : "dark");
     });
+
+    window.addEventListener("message", (event) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data && event.data.type === "trustshield-theme") {
+        applyTheme(event.data.theme);
+      }
+    });
+
+    const widgetCodeEl = $("widgetEmbedCode");
+    if (widgetCodeEl) {
+      widgetCodeEl.textContent = `<script src="${window.location.origin}/widget/vietshield-widget.js" data-merchant="vietshield-coffee-hcm"></script>`;
+    }
 
     $("btnToggleSound").addEventListener("click", () => {
       state.soundEnabled = !state.soundEnabled;
@@ -421,6 +497,31 @@
     $("formCreateOrder").addEventListener("submit", (e) => {
       e.preventDefault();
       createOrder($("orderItemsInput").value.trim(), Number($("orderAmountInput").value || 0));
+    });
+
+    // Hỗ trợ nhấn phím Enter trên mọi ô nhập và textarea QR Standee
+    [
+      ["orderItemsInput", "formCreateOrder"],
+      ["orderAmountInput", "formCreateOrder"],
+      ["rcpOrderCodeInput", "formVerifyReceipt"],
+      ["rcpBankRefInput", "formVerifyReceipt"],
+      ["stMerchantName", "formRegisterStandee"],
+      ["stAccountNumber", "formRegisterStandee"],
+      ["stAccountName", "formRegisterStandee"],
+      ["stOwnerPin", "formRegisterStandee"],
+    ].forEach(([inputId, formId]) => {
+      $(inputId)?.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.isComposing) {
+          e.preventDefault();
+          $(formId)?.requestSubmit();
+        }
+      });
+    });
+    $("stScanPayload")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        $("formVerifyStandee")?.requestSubmit();
+      }
     });
 
     $("btnSimExactPay").addEventListener("click", simExactPay);

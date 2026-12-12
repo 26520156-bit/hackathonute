@@ -1,10 +1,17 @@
 # SỔ TAY HƯỚNG DẪN SỬ DỤNG THỰC CHIẾN — TRUSTSHIELD.AI (TIẾNG VIỆT)
 
-> **Hệ sinh thái Hợp thể 11-trong-1:** Bảo vệ AI Doanh nghiệp & Chống lừa đảo đa kênh cho Công dân, Hộ kinh doanh SME và Cơ quan Pháp chế / Ngân hàng Việt Nam — chạy toàn bộ trên **1 URL duy nhất** (`api/index.ts`, Zero-Socket In-Process Bridge).
+> **Hệ sinh thái Hợp thể 14-trong-1 (`:3000` + `:4001..:4013`):** Bảo vệ AI Doanh nghiệp, Khiên PII ALLOW/DENY, TrustPay AI nguyên bản & Chống lừa đảo đa kênh cho Công dân, Hộ kinh doanh SME và Cơ quan Pháp chế / Ngân hàng Việt Nam — chạy toàn bộ trên **1 URL duy nhất** (`api/index.ts`, Zero-Socket In-Process Bridge), tuân thủ **Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15** (thay thế Nghị định 13/2023/NĐ-CP từ 01/01/2026).
 
 ---
 
-## 1. Khởi Chạy Nhanh & Danh Bạ 11 Cổng Chức Năng
+## 1. Khởi Chạy Nhanh, Sidebar 4 Nhóm & Danh Bạ Cổng Chức Năng
+
+### Điểm mới nổi bật trên bản `main` hiện tại
+- **Sidebar 4 nhóm gọn gàng + Hướng dẫn người mới:** Ngay trên `/` có banner chào người mới & nút **Hướng dẫn sử dụng**, phân 4 nhóm rõ ràng cho cả *Người dân* (*Kiểm tra nhanh · Bảo vệ trực tiếp & giao dịch · Kiểm tra chuyên sâu · Báo cáo & kênh khác*) lẫn *Doanh nghiệp* (*Phòng thủ AI & agent · Dữ liệu, mã nguồn & chính sách · Giám sát SOC & diễn tập · Tình báo, honeypot & API*).
+- **Khiên PII ALLOW/DENY:** Bật 1 chạm trên Sidebar (**Khiên nhập liệu**) và mở rộng đầy đủ trên **Live Screen Guardian (`:4012` / `/guardian/`)** yêu cầu xác nhận rõ ràng **ALLOW / DENY** trước khi chia sẻ màn hình, kèm Quét khuôn mặt Mobile & Mã PIN dự phòng.
+- **Mobile PWA (`Tải App` trên Android/iOS):** Cài trực tiếp lên màn hình chính điện thoại với `manifest.webmanifest`, vùng an toàn iPhone Notch/Dynamic Island & Siêu ứng dụng `/mobile`.
+- **TrustPay AI nguyên bản:** Nút mở nhanh **TrustPay AI** trên thanh topbar và trong nhóm *Bảo vệ trực tiếp và giao dịch* giúp rà soát giao dịch chuyển khoản an toàn trước khi bấm gửi tiền.
+- **Chuẩn hóa Luật 91/2025/QH15 thay Nghị định 13/2023/NĐ-CP:** Toàn bộ kiểm định PII, mẫu 08/09, TAXII PII Scrubber và Đơn tố giác A05 tuân thủ chính xác văn bản hiện hành 2026.
 
 ### Cách mở nhanh cục bộ (Windows PowerShell 5.1)
 ```powershell
@@ -25,8 +32,11 @@ Mở trình duyệt tại **`http://localhost:3000/hub`** (hoặc truy cập tr�
 | `/bot/` | Bot Đa Kênh & Vòng Tay Gia Đình (`:4003`) | Gia đình bảo vệ ông bà/cha mẹ qua Telegram, Zalo OA, Messenger |
 | `/taxii-ui/` | Sàn Tình Báo OASIS TAXII 2.1 (`:4007`) | Ngân hàng, Nhà mạng, Trung tâm phòng chống gian lận |
 | `/soc/` | Defensive SOC Ops & SIEM/KMS (`:4004`) | Đội SOC, CISO, kiểm toán tuân thủ & vận hành 8 Playbook SOAR |
-| `/sandbox/` | Enterprise Live Sandbox (`:4005`) | Demo App Ngân hàng VietSafe, Copilot X-Quang & Control Tower |
-| `/sdk/demo-bank` | Demo SDK Nhúng App Ngân hàng (`:4002`) | Mô phỏng lá chắn Cooling-off 15s & Decision Token SHA-256 |
+| `/sandbox/` | Enterprise Live Sandbox (`:4005`) | Demo App Ngân hàng VietSafe, Copilot X-Quang & Bản đồ Vệ tinh ESA WorldCover 10m |
+| `/voice-job/` | Ghi âm Cuộc gọi AI & Job Scam (`:4011`) | Thu âm trực tiếp 2 chế độ (Micro loa ngoài / Audio máy) & Bắt 12 chiêu việc nhẹ lương cao |
+| `/guardian/` | Live Screen Guardian & Khiên PII (`:4012`) | Bảo vệ màn hình ALLOW/DENY, Quét khuôn mặt Mobile & Mã PIN + Khôi phục PC |
+| `/assistant/` | Trợ Lý AI An Ninh & Chống Lừa Đảo (`:4013`) | Hỏi đáp tự nhiên kết hợp BYOK AI Key thật & Nút cấp cứu A05 1 chạm |
+| `/sdk/demo-bank` | Demo SDK Nhúng App Ngân hàng (`:4002`) | Mô phỏng lá chắn Cooling-off 15s & Decision Token SHA-256 (cùng **TrustPay AI nguyên bản**) |
 
 ### Mã PIN Demo Mặc Định (Chỉ dùng cho môi trường Trình diễn / Sandbox)
 - **Guardian Escrow PIN (Vòng tay Gia đình / Khóa khẩn cấp 24h):** `202699`

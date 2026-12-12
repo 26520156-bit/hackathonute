@@ -8,11 +8,14 @@
     "cap:android": "npx cap open android",
     "cap:ios": "npx cap open ios",
     "twa:init": "npx @bubblewrap/cli init --manifest=https://hackathonute.vercel.app/manifest.webmanifest",
+    "twa:update": "npx @bubblewrap/cli update",
     "twa:build": "npx @bubblewrap/cli build"
   },
   "dependencies": {
     "@capacitor/core": "^6.1.0",
     "@capacitor/app": "^6.0.1",
+    "@capacitor/keyboard": "^6.0.2",
+    "@capacitor/local-notifications": "^6.1.0",
     "@capacitor/status-bar": "^6.0.1",
     "@capacitor/splash-screen": "^6.0.2"
   },

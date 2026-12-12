@@ -14,8 +14,10 @@ const config = {
     allowNavigation: [
       "hackathonute.vercel.app",
       "trustpay-ai-tau.vercel.app",
+      "services.terrascope.be",
       "titiler.terrascope.be",
       "wmts.terrascope.be",
+      "esa-worldcover.s3.eu-central-1.amazonaws.com",
     ],
   },
   android: {
@@ -28,6 +30,8 @@ const config = {
       "android.permission.CAMERA",
       "android.permission.RECORD_AUDIO",
       "android.permission.MODIFY_AUDIO_SETTINGS",
+      "android.permission.POST_NOTIFICATIONS",
+      "android.permission.VIBRATE",
       "android.permission.FOREGROUND_SERVICE",
       "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION",
     ],
@@ -45,6 +49,7 @@ const config = {
   },
   ios: {
     contentInset: "automatic",
+    preferredContentMode: "mobile",
     allowsLinkPreview: false,
     scrollEnabled: true,
     backgroundColor: "#FAFAF8",
@@ -55,6 +60,8 @@ const config = {
         "TrustShield AI cần quyền Micro để cảnh báo cuộc gọi giả danh lừa đảo theo thời gian thực khi bạn chủ động bật ghi âm.",
       NSPhotoLibraryUsageDescription:
         "TrustShield AI cần quyền chọn ảnh biên lai chuyển khoản để kiểm tra dấu hiệu cắt ghép Photoshop/ELA.",
+      UIRequiresFullScreen: false,
+      UIStatusBarStyle: "UIStatusBarStyleDefault",
     },
     associatedDomains: ["applinks:hackathonute.vercel.app"],
   },
@@ -69,6 +76,14 @@ const config = {
       style: "DARK",
       backgroundColor: "#0F172A",
       overlaysWebView: false,
+    },
+    Keyboard: {
+      resize: "body",
+      resizeOnFullScreen: true,
+    },
+    LocalNotifications: {
+      smallIcon: "ic_stat_trustshield",
+      iconColor: "#1E4F8F",
     },
   },
 };

@@ -90,8 +90,52 @@
     initialized: false,
   };
 
-  function esc(s) {
+  const NAMED_COORDS = [
+    { keys: ["ha noi", "hanoi", "hn"], name: "Hà Nội", lat: 21.0285, lon: 105.8542, z: 11 },
+    { keys: ["tp hcm", "tphcm", "hcm", "ho chi minh", "sai gon", "saigon"], name: "TP. Hồ Chí Minh", lat: 10.7769, lon: 106.7009, z: 12 },
+    { keys: ["da nang", "danang"], name: "Đà Nẵng", lat: 16.0544, lon: 108.2022, z: 11 },
+    { keys: ["can tho", "cantho"], name: "Cần Thơ", lat: 10.0342, lon: 105.7876, z: 11 },
+    { keys: ["hai phong", "haiphong"], name: "Hải Phòng", lat: 20.8449, lon: 106.6881, z: 11 },
+    { keys: ["hue"], name: "Huế", lat: 16.4637, lon: 107.5909, z: 11 },
+    { keys: ["nha trang", "nhatrang"], name: "Nha Trang", lat: 12.2388, lon: 109.1967, z: 11 },
+    { keys: ["phu quoc", "phuquoc"], name: "Phú Quốc", lat: 10.2899, lon: 103.984, z: 10 },
+    { keys: ["hoang sa", "hoangsa"], name: "Quần đảo Hoàng Sa (VN)", lat: 16.5, lon: 112.0, z: 8 },
+    { keys: ["truong sa", "truongsa"], name: "Quần đảo Trường Sa (VN)", lat: 10.0, lon: 114.2, z: 8 },
+    { keys: ["viet nam", "vietnam", "vn"], name: "Việt Nam", lat: 15.8, lon: 106.8, z: 6 },
+    { keys: ["singapore", "sg"], name: "Singapore", lat: 1.3521, lon: 103.8198, z: 11 },
+    { keys: ["tokyo", "japan", "nhat ban"], name: "Tokyo (Nhật Bản)", lat: 35.6762, lon: 139.6503, z: 10 },
+    { keys: ["seoul", "korea", "han quoc"], name: "Seoul (Hàn Quốc)", lat: 37.5665, lon: 126.978, z: 10 },
+    { keys: ["bangkok", "thailand", "thai lan"], name: "Bangkok (Thái Lan)", lat: 13.7563, lon: 100.5018, z: 10 },
+    { keys: ["frankfurt", "eu", "germany"], name: "Frankfurt (EU)", lat: 50.1109, lon: 8.6821, z: 9 },
+    { keys: ["london", "uk"], name: "London (UK)", lat: 51.5072, lon: -0.1276, z: 10 },
+    { keys: ["new york", "nyc", "us", "usa"], name: "New York (US)", lat: 40.7128, lon: -74.006, z: 10 },
+  ];
+
+  function safeStr(v, fallback = "—") {
+    if (v === null || v === undefined) return fallback;
+    const s = String(v).trim();
+    if (!s || s === "undefined" || s === "NaN" || s === "[object Object]") return fallback;
+    return s;
+  }
+
+  function safeNum(v, fallback = 0) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  function normSearchText(s) {
     return String(s ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[đĐ]/g, "d")
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function esc(s) {
+    return safeStr(s, "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;");
@@ -593,18 +637,53 @@
 
   async function escalateSelectedToSoc() {
     if (!state.selectedItem) return;
-    const title = $("geoDetailTitle").textContent || "Cảnh báo Địa Lý ESA";
-    const summary = $("geoDetailSummary").textContent || "";
-    const res = await fetch("/api/v1/sandbox/geo/escalate-soc", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title, summary, severity: "CRITICAL" }),
-    });
-    const json = await res.json();
+    const btn = $("btnGeoEscalateSoc");
     const out = $("geoSocResult");
-    out.classList.remove("hidden");
-    out.className = "info-banner";
-    out.textContent = `${json.message || "Đã đẩy cảnh báo sang SOC :4004."} · SHA-256: ${String(json.auditHash || "").slice(0, 18)}…`;
+    if (btn && btn.dataset.busy === "1") return;
+    const origText = btn ? btn.textContent : "";
+    if (btn) {
+      btn.dataset.busy = "1";
+      btn.disabled = true;
+      btn.classList.add("is-loading");
+      btn.textContent = "Đang đẩy SOC...";
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    try {
+      const title = safeStr($("geoDetailTitle")?.textContent, "Cảnh báo Địa Lý ESA");
+      const summary = safeStr($("geoDetailSummary")?.textContent, "");
+      const res = await fetch("/api/v1/sandbox/geo/escalate-soc", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title, summary, severity: "CRITICAL" }),
+        signal: controller.signal,
+      });
+      const json = await res.json().catch(() => null);
+      if (out) {
+        out.classList.remove("hidden");
+        if (!res.ok || !json) {
+          out.className = "info-banner danger";
+          out.textContent = `⚠️ Không thể đẩy cảnh báo sang SOC (HTTP ${res.status}).`;
+        } else {
+          out.className = "info-banner";
+          out.textContent = `${safeStr(json.message, "Đã đẩy cảnh báo sang SOC :4004.")} · SHA-256: ${safeStr(json.auditHash, "—").slice(0, 18)}…`;
+        }
+      }
+    } catch {
+      if (out) {
+        out.classList.remove("hidden");
+        out.className = "info-banner danger";
+        out.textContent = "⚠️ Lỗi kết nối khi đẩy cảnh báo sang SOC :4004.";
+      }
+    } finally {
+      clearTimeout(timer);
+      if (btn) {
+        btn.textContent = origText;
+        btn.classList.remove("is-loading");
+        delete btn.dataset.busy;
+        btn.disabled = false;
+      }
+    }
   }
 
   // ========================================================================
@@ -704,50 +783,64 @@
       }
       const pA = state.pendingPointA;
       state.pendingPointA = null;
-      const res = await fetch("/api/v1/sandbox/geo/analyze-travel", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          lat1: pA.lat,
-          lon1: pA.lon,
-          label1: `Ghim A (${pA.lat}°, ${pA.lon}°)`,
-          lat2: Number(coord.lat.toFixed(4)),
-          lon2: Number(coord.lon.toFixed(4)),
-          label2: `Ghim B (${coord.lat.toFixed(4)}°, ${coord.lon.toFixed(4)}°)`,
-          elapsedMinutes: 8,
-        }),
-      });
-      const json = await res.json();
-      if (json.success) {
-        state.mode = "impossible_travel";
-        state.customTravelResult = json;
-        $("geoClickToolHint").textContent = "Đã hoàn tất phân tích Impossible Travel 2 điểm vừa thả ghim.";
-        showSelectedDetail({ kind: "travel", item: json });
-        renderMap();
+      try {
+        const res = await fetch("/api/v1/sandbox/geo/analyze-travel", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            lat1: pA.lat,
+            lon1: pA.lon,
+            label1: `Ghim A (${pA.lat}°, ${pA.lon}°)`,
+            lat2: Number(coord.lat.toFixed(4)),
+            lon2: Number(coord.lon.toFixed(4)),
+            label2: `Ghim B (${coord.lat.toFixed(4)}°, ${coord.lon.toFixed(4)}°)`,
+            elapsedMinutes: 8,
+          }),
+        });
+        const json = await res.json().catch(() => null);
+        if (res.ok && json && json.success) {
+          state.mode = "impossible_travel";
+          state.customTravelResult = json;
+          if ($("geoClickToolHint")) $("geoClickToolHint").textContent = "Đã hoàn tất phân tích Impossible Travel 2 điểm vừa thả ghim.";
+          showSelectedDetail({ kind: "travel", item: json });
+          renderMap();
+        } else if ($("geoClickToolHint")) {
+          $("geoClickToolHint").textContent = "⚠️ Không thể tính Impossible Travel cho 2 điểm này. Vui lòng thử lại.";
+        }
+      } catch {
+        if ($("geoClickToolHint")) $("geoClickToolHint").textContent = "⚠️ Lỗi kết nối API phân tích Impossible Travel.";
       }
       return;
     }
 
     if (state.clickTool === "drop_geofence") {
-      const res = await fetch("/api/v1/sandbox/geo/verify-pos-geofence", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          merchantName: "Tiệm Cà Phê VietShield · Quận 1 (Mô phỏng)",
-          merchantLat: 10.7769,
-          merchantLon: 106.7009,
-          customerLat: Number(coord.lat.toFixed(4)),
-          customerLon: Number(coord.lon.toFixed(4)),
-          radiusMeters: 150,
-        }),
-      });
-      const json = await res.json();
-      if (json.success) {
-        state.mode = "pos_geofence";
-        state.customGeofenceResult = json;
-        $("geoClickToolHint").textContent = `Đã đối chiếu điểm quét QR (${coord.lat.toFixed(4)}°, ${coord.lon.toFixed(4)}°) so với Geo-Fence Quán Q.1!`;
-        showSelectedDetail({ kind: "geofence", item: json });
-        renderMap();
+      try {
+        const res = await fetch("/api/v1/sandbox/geo/verify-pos-geofence", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            merchantName: "Tiệm Cà Phê VietShield · Quận 1 (Mô phỏng)",
+            merchantLat: 10.7769,
+            merchantLon: 106.7009,
+            customerLat: Number(coord.lat.toFixed(4)),
+            customerLon: Number(coord.lon.toFixed(4)),
+            radiusMeters: 150,
+          }),
+        });
+        const json = await res.json().catch(() => null);
+        if (res.ok && json && json.success) {
+          state.mode = "pos_geofence";
+          state.customGeofenceResult = json;
+          if ($("geoClickToolHint")) {
+            $("geoClickToolHint").textContent = `Đã đối chiếu điểm quét QR (${coord.lat.toFixed(4)}°, ${coord.lon.toFixed(4)}°) so với Geo-Fence Quán Q.1!`;
+          }
+          showSelectedDetail({ kind: "geofence", item: json });
+          renderMap();
+        } else if ($("geoClickToolHint")) {
+          $("geoClickToolHint").textContent = "⚠️ Không thể kiểm tra POS Geo-Fence cho tọa độ này.";
+        }
+      } catch {
+        if ($("geoClickToolHint")) $("geoClickToolHint").textContent = "⚠️ Lỗi kết nối API kiểm tra POS Geo-Fence.";
       }
       return;
     }
@@ -856,6 +949,88 @@
       },
       { passive: false },
     );
+
+    // Touch pan & tap support for mobile screens
+    canvas.addEventListener(
+      "touchstart",
+      (e) => {
+        if (e.touches.length !== 1) return;
+        const t = e.touches[0];
+        setLegendOpen(false);
+        state.dragging = true;
+        state.dragMoved = false;
+        state.dragStartX = t.clientX;
+        state.dragStartY = t.clientY;
+        state.dragOriginWorldX = lonToWorldX(state.lon, state.z);
+        state.dragOriginWorldY = latToWorldY(state.lat, state.z);
+      },
+      { passive: true },
+    );
+
+    canvas.addEventListener(
+      "touchmove",
+      (e) => {
+        if (!state.dragging || e.touches.length !== 1) return;
+        const t = e.touches[0];
+        const dx = t.clientX - state.dragStartX;
+        const dy = t.clientY - state.dragStartY;
+        if (Math.hypot(dx, dy) > 4) state.dragMoved = true;
+        const nextWx = state.dragOriginWorldX - dx;
+        const nextWy = Math.max(0, Math.min(worldSize(state.z), state.dragOriginWorldY - dy));
+        state.lon = worldXToLon(nextWx, state.z);
+        state.lat = worldYToLat(nextWy, state.z);
+        renderMap();
+      },
+      { passive: true },
+    );
+
+    canvas.addEventListener("touchend", (e) => {
+      if (!state.dragging) return;
+      state.dragging = false;
+      if (!state.dragMoved && e.changedTouches.length > 0) {
+        const t = e.changedTouches[0];
+        const rect = canvas.getBoundingClientRect();
+        handleMapClick(t.clientX - rect.left, t.clientY - rect.top, rect.width, rect.height);
+      }
+    });
+  }
+
+  function jumpToCoordinateOrPlace(rawInput) {
+    const raw = String(rawInput ?? "").trim();
+    const hint = $("geoClickToolHint");
+    if (!raw) {
+      if (hint) hint.textContent = "⚠️ Nhập tọa độ 'lat, lon' (vd: 16.0544, 108.2022) hoặc tên thành phố (Hà Nội, Đà Nẵng, Singapore, Tokyo).";
+      return;
+    }
+
+    const coordMatch = raw.match(/^\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*$/);
+    if (coordMatch) {
+      const lat = Number(coordMatch[1]);
+      const lon = Number(coordMatch[2]);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -85 || lat > 85 || lon < -180 || lon > 180) {
+        if (hint) hint.textContent = "⚠️ Tọa độ ngoài phạm vi hợp lệ (Vĩ độ -85..85, Kinh độ -180..180).";
+        return;
+      }
+      state.lat = lat;
+      state.lon = lon;
+      state.z = Math.max(state.z, 10);
+      if (hint) hint.textContent = `Đã định vị tới tọa độ ${lat.toFixed(4)}°, ${lon.toFixed(4)}° (Zoom ${state.z}).`;
+      renderMap();
+      return;
+    }
+
+    const norm = normSearchText(raw);
+    const place = NAMED_COORDS.find((p) => p.keys.some((k) => norm.includes(k)));
+    if (place) {
+      state.lat = place.lat;
+      state.lon = place.lon;
+      state.z = place.z;
+      if (hint) hint.textContent = `Đã định vị tới ${place.name} (${place.lat.toFixed(4)}°, ${place.lon.toFixed(4)}°).`;
+      renderMap();
+      return;
+    }
+
+    if (hint) hint.textContent = `⚠️ Không nhận diện được '${raw}'. Hãy thử tọa độ '10.7769, 106.7009' hoặc 'Đà Nẵng', 'Hà Nội', 'Singapore', 'Tokyo'.`;
   }
 
   function initGeoMap() {
@@ -977,6 +1152,21 @@
       if (e.key === "Escape") setLegendOpen(false);
     });
     $("btnGeoEscalateSoc").addEventListener("click", escalateSelectedToSoc);
+
+    $("formGeoCoordJump")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      jumpToCoordinateOrPlace($("geoCoordInput")?.value || "");
+    });
+    $("geoCoordInput")?.addEventListener("keydown", (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        jumpToCoordinateOrPlace($("geoCoordInput")?.value || "");
+      }
+    });
+    $("btnGeoCoordJump")?.addEventListener("click", () => {
+      // handled via form submit; ensures explicit reference for static DOM integrity
+    });
 
     bindCanvasInteractions();
     window.addEventListener("resize", renderMap);

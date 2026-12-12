@@ -506,6 +506,23 @@ export class ThreatExchangeStore {
     if (!rawValue || rawValue.length < 3) {
       throw new ExchangeError(400, "INVALID_INDICATOR_VALUE", "Giá trị chỉ báo phải có ít nhất 3 ký tự.");
     }
+    if (rawValue.length > 512) {
+      throw new ExchangeError(400, "INDICATOR_TOO_LONG", "Giá trị chỉ báo vượt quá giới hạn tối đa 512 ký tự.");
+    }
+    if (/[<>]|\bjavascript\s*:|\bon(?:error|load|click|mouseover)\s*=/i.test(rawValue)) {
+      throw new ExchangeError(
+        400,
+        "INVALID_INDICATOR_XSS",
+        "Từ chối chỉ báo chứa thẻ HTML/JavaScript không hợp lệ (chống XSS).",
+      );
+    }
+    if (/(?:'|")\s*(?:or|and)\s+(?:'?\d+'?\s*=\s*'?\d+'?|true)|\b(?:union\s+select|drop\s+table|delete\s+from|insert\s+into)\b|;\s*--/i.test(rawValue)) {
+      throw new ExchangeError(
+        400,
+        "INVALID_INDICATOR_SQLI",
+        "Từ chối chỉ báo chứa chuỗi tiêm lệnh SQL không hợp lệ (chống SQLi).",
+      );
+    }
 
     // 1. Official Whitelist Immunity Guard (chống báo oan/đầu độc Vietcombank, VNeID, Bộ Công an...)
     const whitelisted =
@@ -541,6 +558,15 @@ export class ThreatExchangeStore {
         422,
         "LAW91_ND13_RAW_PII_BLOCKED",
         `CHẶN RÒ RỈ PII CÔNG DÂN (Luật 91/2025 & NĐ 356/2025 — kế thừa NĐ 13): Không được phát tán CCCD/SĐT/họ tên thật chưa băm ra STIX 2.1 (${piiScan.violations[0]}).`,
+      );
+    }
+
+    // 1c. Chặn dãy số SĐT giả/STK dạng rõ (ví dụ 0123456789 hoặc STK chưa băm) nộp nhầm vào bộ sưu tập tên miền/URL
+    if (/^\d{8,19}$/.test(rawValue)) {
+      throw new ExchangeError(
+        400,
+        "RAW_NUMERIC_NEEDS_HASH",
+        `Chỉ báo dạng dãy số thô '${rawValue.slice(0, 4)}***' không hợp lệ cho tên miền/URL. Theo Luật 91/2025/QH15, SĐT/STK nghi lừa đảo phải được băm SHA-256 (64 ký tự hex) trước khi chia sẻ trên STIX 2.1.`,
       );
     }
 

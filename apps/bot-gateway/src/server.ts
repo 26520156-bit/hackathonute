@@ -91,7 +91,12 @@ function readHeader(headers: Record<string, string | string[] | undefined>, name
 const pollingStarted = startTelegramPollingIfEnabled();
 
 const server = createServer(async (req, res) => {
-  const url = new URL(req.url ?? "/", `http://localhost:${PORT}`);
+  const rawUrl = new URL(req.url ?? "/", `http://localhost:${PORT}`);
+  // Alias singular `/webhook/*` (used by unified Vercel gateway) to `/webhooks/*`
+  if (rawUrl.pathname.startsWith("/webhook/")) {
+    rawUrl.pathname = "/webhooks/" + rawUrl.pathname.slice("/webhook/".length);
+  }
+  const url = rawUrl;
   const origin = req.headers.origin ?? null;
   const requestId = createRequestId();
 
@@ -384,11 +389,28 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/webhooks/sms-telco") {
       const rawBody = await readLimitedBody(req, MAX_JSON_BYTES);
       const body = parseJsonObjectBody<Record<string, unknown>>(rawBody);
+      const smsBody = String(body.smsBody ?? body.text ?? "").trim();
+      if (!smsBody) {
+        sendJson(
+          res,
+          400,
+          {
+            ok: false,
+            success: false,
+            error: {
+              code: "EMPTY_SMS_BODY",
+              message: "Vui lòng nhập nội dung tin nhắn SMS cần kiểm tra.",
+            },
+          },
+          origin,
+        );
+        return;
+      }
       const result = handleTelcoSmsGuard({
         carrier: typeof body.carrier === "string" ? body.carrier : "VIETTEL",
         senderBrandname: String(body.senderBrandname ?? body.brandname ?? ""),
         recipientMasked: typeof body.recipientMasked === "string" ? body.recipientMasked : undefined,
-        smsBody: String(body.smsBody ?? body.text ?? ""),
+        smsBody,
         btsCellMismatch: Boolean(body.btsCellMismatch),
         senderRouteUnverified: Boolean(body.senderRouteUnverified),
         networkTech:
@@ -396,6 +418,70 @@ const server = createServer(async (req, res) => {
             ? body.networkTech
             : undefined,
       });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    // 5e. BUILT-IN CONSOLE SIMULATOR ROUTES (/api/bot/simulate/*)
+    // Allows the web demo console to run real adapter logic even when production webhook HMAC secrets are enforced on /webhooks/*.
+    if (req.method === "POST" && url.pathname === "/api/bot/simulate/messenger") {
+      const rawBody = await readLimitedBody(req, MAX_MEDIA_BYTES);
+      const body = parseJsonObjectBody<Record<string, unknown>>(rawBody);
+      const explicitGroupId = typeof body.familyGroupId === "string" ? body.familyGroupId : undefined;
+      const result = await handleMessengerWebhook(body, explicitGroupId);
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/bot/simulate/telegram") {
+      const rawBody = await readLimitedBody(req, MAX_MEDIA_BYTES);
+      const body = parseJsonObjectBody<Record<string, unknown>>(rawBody);
+      const explicitGroupId = typeof body.familyGroupId === "string" ? body.familyGroupId : undefined;
+      const t0 = Date.now();
+      const result = await handleTelegramUpdate(body, explicitGroupId);
+      if (result.command !== "voice_wav_deepfake") {
+        botMetrics.record({
+          platform: "TELEGRAM",
+          verdict: String(result.verdict),
+          severity: result.riskLevel,
+          latencyMs: Math.max(1, Date.now() - t0),
+          familyCascade: Boolean(result.familyCascadeAlert),
+        });
+      }
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/bot/simulate/zalo") {
+      const rawBody = await readLimitedBody(req, MAX_MEDIA_BYTES);
+      const body = parseJsonObjectBody<Record<string, unknown>>(rawBody);
+      const explicitGroupId = typeof body.familyGroupId === "string" ? body.familyGroupId : undefined;
+      const t0 = Date.now();
+      const result = await handleZaloOaEvent(body, explicitGroupId);
+      botMetrics.record({
+        platform: "ZALO",
+        verdict: String(result.verdict),
+        severity: result.riskLevel,
+        latencyMs: Math.max(1, Date.now() - t0),
+        familyCascade: Boolean(result.familyCascadeAlert),
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/bot/simulate/slack") {
+      const rawBody = await readLimitedBody(req, MAX_JSON_BYTES);
+      const body = parseJsonObjectBody<Record<string, unknown>>(rawBody);
+      const t0 = Date.now();
+      const result = await handleSlackWebhook(body);
+      if (typeof result.verdict === "string") {
+        botMetrics.record({
+          platform: "SLACK",
+          verdict: result.verdict,
+          severity: result.riskLevel as "LOW" | "MEDIUM" | "HIGH" | "CRITICAL" | undefined,
+          latencyMs: Math.max(1, Date.now() - t0),
+        });
+      }
       sendJson(res, 200, result, origin);
       return;
     }

@@ -46,6 +46,13 @@
   box-sizing: border-box;
 }
 
+html,
+body {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
 body {
   margin: 0;
   font-family: var(--sans);
@@ -442,10 +449,73 @@ body {
   gap: 8px;
 }
 
+.custom-forms-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.mcp-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--canvas);
+  min-width: 0;
+}
+
+.form-heading {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.form-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.field span {
+  font-size: 12.5px;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13.5px;
+}
+
+.field textarea.mono {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
 .toast {
   position: fixed;
   right: 20px;
   bottom: 20px;
+  max-width: min(420px, calc(100vw - 24px));
   padding: 12px 16px;
   border-radius: 8px;
   border: 1px solid var(--line);
@@ -453,6 +523,7 @@ body {
   color: var(--ink);
   font-size: 14px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
+  z-index: 40;
 }
 
 .hidden {
@@ -465,8 +536,43 @@ body {
   }
   .workbench,
   .two-col,
-  .sim-grid {
-    grid-template-columns: 1fr;
+  .sim-grid,
+  .custom-forms-grid,
+  .form-row-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .panel,
+  .workbench > *,
+  .two-col > *,
+  .table-wrap {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .container,
+  .topbar {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .topbar {
+    padding-top: calc(12px + env(safe-area-inset-top, 0px));
+  }
+  .container {
+    padding-bottom: calc(36px + env(safe-area-inset-bottom, 0px));
+  }
+  .field input,
+  .field select,
+  .field textarea {
+    font-size: 16px;
+  }
+  .toast {
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+  .btn {
+    min-height: 44px;
+    max-width: 100%;
+    white-space: normal;
   }
   .workbench-left {
     border-right: none;

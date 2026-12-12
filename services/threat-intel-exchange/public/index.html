@@ -18,8 +18,8 @@
       </div>
       <div class="top-actions">
         <span class="sse-pill" id="sseStatusBadge"><span class="dot warn" id="sseDot"></span><span id="sseStatusText">Đang kết nối SSE...</span></span>
-        <a class="btn btn-sm" href="/docs" target="_blank" rel="noopener">OpenAPI /docs</a>
-        <a class="btn btn-sm" href="/metrics" target="_blank" rel="noopener">Prometheus /metrics</a>
+        <a class="btn btn-sm" href="docs" target="_blank" rel="noopener">OpenAPI /docs</a>
+        <a class="btn btn-sm" href="metrics" target="_blank" rel="noopener">Prometheus /metrics</a>
         <button class="btn btn-sm" id="btnToggleTheme" type="button">Giao diện tối dịu</button>
       </div>
     </div>
@@ -62,13 +62,15 @@
         </div>
 
         <div class="form-row">
-          <input class="input grow mono" id="simDomainInput" type="text" value="vcb-sinhtrac-demo2026.top" aria-label="Tên miền mô phỏng đồng thuận" />
+          <input class="input grow mono" id="simDomainInput" type="text" value="vcb-sinhtrac-demo2026.top" placeholder="Nhập tên miền, URL độc hoặc mã SHA-256 rồi nhấn Enter..." aria-label="Tên miền mô phỏng đồng thuận" />
           <select class="select" id="simCollectionSelect" aria-label="Bộ sưu tập mô phỏng">
             <option value="vn-banking-phishing">Phishing Ngân hàng</option>
+            <option value="vn-mule-accounts-hashed">Tài khoản Mule (SHA-256)</option>
             <option value="vn-vneid-malware-apks">Mã độc VNeID .APK</option>
             <option value="vn-bec-crypto-scams">BEC &amp; Sàn Crypto giả</option>
           </select>
         </div>
+        <div class="kbd-hint">Nhấn Enter trong ô chỉ báo để gửi phiếu nhanh với Vietcombank (+0.45)</div>
 
         <div class="form-row" style="margin-top: 10px;">
           <button class="btn btn-primary" id="btnVoteVcb" type="button">1. Vietcombank gửi chỉ báo (+0.45)</button>
@@ -119,7 +121,7 @@
           <button class="btn btn-sm" id="btnExportRpz" type="button">Xem DNS RPZ</button>
           <button class="btn btn-sm" id="btnExportCloudflare" type="button">Xem Cloudflare WAF</button>
           <button class="btn btn-sm" id="btnExportCsv" type="button">Xem CSV</button>
-          <a class="btn btn-primary btn-sm" id="btnDownloadCurrentExport" href="/api/exchange/export?format=stix&download=1">Tải tệp hiện tại</a>
+          <a class="btn btn-primary btn-sm" id="btnDownloadCurrentExport" href="/api/exchange/export?format=stix&download=1" download="vn-threat-exchange-stix21.json">Tải tệp hiện tại</a>
         </div>
       </div>
       <pre class="code-preview mono" id="exportPreviewBox">Chọn một định dạng phía trên (STIX 2.1, NGINX Deny, DNS RPZ, Cloudflare WAF hoặc CSV) để xem trước và tải xuống.</pre>
@@ -133,7 +135,7 @@
           <p class="panel-sub">Tìm kiếm, lọc mức độ đồng thuận, kiểm tra chu kỳ bán rã 30 ngày và soi chi tiết gói STIX 2.1</p>
         </div>
         <div class="form-row">
-          <input class="input" id="searchIndicatorInput" type="search" placeholder="Tìm tên miền, mã băm, nhãn..." aria-label="Tìm kiếm chỉ báo" />
+          <input class="input" id="searchIndicatorInput" type="search" placeholder="Tìm tên miền, mã băm, nhãn... (Enter)" aria-label="Tìm kiếm chỉ báo" />
           <select class="select" id="filterStatusSelect" aria-label="Lọc trạng thái đồng thuận">
             <option value="">Tất cả trạng thái</option>
             <option value="CONFIRMED_MALICIOUS">Đã xác nhận độc hại</option>
@@ -195,6 +197,7 @@
         <input class="input grow" id="disputeReasonInput" type="text" value="Khách hàng doanh nghiệp đã xác minh hồ sơ hợp pháp." placeholder="Lý do gỡ chặn" required />
         <button class="btn btn-primary" id="btnSubmitDispute" type="submit">Xác minh &amp; Gỡ chặn</button>
       </form>
+      <div class="kbd-hint">Nhấn Enter ở bất kỳ ô nào để gửi yêu cầu gỡ chặn &amp; ký chuỗi SHA-256</div>
 
       <div class="feedback-banner" id="disputeFeedback" style="margin-bottom: 12px;">
         Mọi quyết định gỡ chặn đều gắn chữ ký băm SHA-256 nối chuỗi (Tamper-Evident Audit Chain).

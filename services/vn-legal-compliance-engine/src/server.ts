@@ -450,10 +450,25 @@ export function createVnLegalServer(options: VnLegalServerOptions = {}): {
           sendJson(req, res, 400, { error: "MISSING_NARRATIVE", message: "Thiếu trường 'narrative' mô tả diễn biến sự việc lừa đảo." });
           return;
         }
+        const rawLoss = (body as unknown as Record<string, unknown>).lossAmountVnd;
+        if (rawLoss !== undefined && rawLoss !== null && rawLoss !== "") {
+          const parsedLoss = Number(rawLoss);
+          if (!Number.isFinite(parsedLoss) || parsedLoss < 0 || parsedLoss > 10_000_000_000_000) {
+            sendJson(req, res, 400, {
+              error: "INVALID_LOSS_AMOUNT",
+              message: "Số tiền thiệt hại (lossAmountVnd) phải là số không âm hợp lệ (>= 0 VNĐ).",
+            });
+            return;
+          }
+        }
         const record = dossierStore.generateDenunciation(body);
+        const phoneWarnings = Array.isArray(record.payload.phoneWarnings)
+          ? (record.payload.phoneWarnings as string[])
+          : [];
         metrics.dossiersSignedTotal += 1;
         sendJson(req, res, 201, {
           ok: true,
+          phoneWarnings,
           dossier: record,
           verifyUrl: `/api/v1/legal/dossiers/${record.dossierId}/verify`,
           printUrl: `/api/v1/legal/dossiers/${record.dossierId}/print`,

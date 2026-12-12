@@ -1,6 +1,6 @@
 /**
- * TrustGuard Embeddable Banking SDK v1.0 (Browser UMD Bundle)
- * Served directly at GET /sdk/trustguard.js on Port 4002.
+ * TrustGuard Embeddable Banking SDK v1.1 (Browser UMD Bundle)
+ * Served directly at GET /sdk/trustguard.js on Port 4002 / Unified HTTPS Gateway.
  */
 (function (globalScope) {
   "use strict";
@@ -71,9 +71,24 @@
     return "LOW";
   }
 
+  function resolveDefaultApiBase() {
+    if (
+      typeof location !== "undefined" &&
+      location &&
+      typeof location.protocol === "string" &&
+      location.protocol.startsWith("http") &&
+      location.origin &&
+      location.origin !== "null"
+    ) {
+      return location.origin;
+    }
+    return "http://localhost:4002";
+  }
+
   function TrustGuardClient(opts) {
     opts = opts || {};
-    this.apiBase = (opts.apiBase || (typeof location !== "undefined" ? location.origin : "http://localhost:4002")).replace(/\/$/, "");
+    var chosenBase = typeof opts.apiBase === "string" && opts.apiBase.trim() ? opts.apiBase.trim() : resolveDefaultApiBase();
+    this.apiBase = chosenBase.replace(/\/$/, "");
     this.appId = opts.appId || "viettrust-digibank";
     this.signingKey = opts.signingKey || "TRUSTGUARD_VN_2026_DEMO_KEY";
     this.coolingOffSeconds = opts.coolingOffSeconds || 15;
@@ -81,11 +96,15 @@
 
   TrustGuardClient.prototype.postJson = async function (path, body) {
     try {
-      var res = await fetch(this.apiBase + path, {
+      var opts = {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body)
-      });
+      };
+      if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+        opts.signal = AbortSignal.timeout(8000);
+      }
+      var res = await fetch(this.apiBase + path, opts);
       if (!res.ok) return null;
       var json = await res.json();
       return json && json.success ? json.data : null;
@@ -120,7 +139,15 @@
     });
   };
 
+  TrustGuardClient.prototype.verifyDecisionToken = function (token) {
+    if (!token || !token.canonicalPayload || !token.signatureSha256) return false;
+    var expected = sha256Hex(token.canonicalPayload + "|" + this.signingKey);
+    return expected === token.signatureSha256;
+  };
+
   TrustGuardClient.prototype.preTransferGuard = async function (ctx) {
+    ctx = ctx || {};
+    var safeAmount = Number.isFinite(Number(ctx.amountVnd)) ? Math.max(0, Number(ctx.amountVnd)) : 0;
     var combinedText = [ctx.recipientName ? "Người nhận: " + ctx.recipientName : "", ctx.transferNote || ""].filter(Boolean).join(". ");
     var results = await Promise.all([
       combinedText ? this.postJson("/api/v1/scam/analyze-message", { text: combinedText, channel: "WEB" }) : null,
@@ -146,9 +173,15 @@
       matchedCampaigns = matchedCampaigns.concat(graphData.campaignNames || []);
       reasons = reasons.concat((graphData.investigationNotes || []).slice(0, 2));
     }
-    if (ctx.amountVnd >= 9000000 && ctx.amountVnd < 10000000 && score >= 40) {
+    if (safeAmount >= 9000000 && safeAmount < 10000000 && score >= 40) {
       score = Math.min(100, score + 12);
-      reasons.push("Số tiền " + ctx.amountVnd.toLocaleString("vi-VN") + "đ sát ngưỡng 10 triệu — dấu hiệu chia nhỏ né sinh trắc học QĐ 2345/QĐ-NHNN.");
+      reasons.push("Số tiền " + safeAmount.toLocaleString("vi-VN") + "đ sát ngưỡng 10 triệu — dấu hiệu chia nhỏ né sinh trắc học QĐ 2345/QĐ-NHNN.");
+    }
+    if (!msgData && !graphData && !cryptoData && combinedText) {
+      if (/(công an|tài khoản tạm giữ|cán bộ điều tra|giữ bí mật|thuế 20%|sàn ảo|binance-vip|mở băng)/i.test(combinedText)) {
+        score = 92;
+        reasons.push("Cảnh báo cục bộ (Offline SDK Fallback): Nội dung chuyển khoản mang dấu hiệu kịch bản lừa đảo.");
+      }
     }
 
     var riskScore = Math.min(100, Math.max(0, Math.round(score)));
@@ -163,9 +196,9 @@
       riskLevel: riskLevel,
       coolingOffSec: coolingOffSec,
       subjectDigest: sha256Hex(canonicalizeJson({
-        amountVnd: ctx.amountVnd,
-        recipientAccount: ctx.recipientAccount,
-        noteHash: sha256Hex(ctx.transferNote || "")
+        amountVnd: safeAmount,
+        recipientAccount: String(ctx.recipientAccount || ""),
+        noteHash: sha256Hex(String(ctx.transferNote || ""))
       }))
     });
 
@@ -213,6 +246,9 @@
   TrustGuardClient.prototype.inspectVietQr = async function (qrPayload) {
     var analysis = await this.postJson("/api/v1/scam/inspect-vietqr", { qrPayload: qrPayload });
     var score = analysis && typeof analysis.riskScore === "number" ? analysis.riskScore : 0;
+    if (!analysis && /\.apk\b|login-verify|vneid/i.test(String(qrPayload || ""))) {
+      score = 95;
+    }
     return {
       analysis: analysis,
       decisionToken: this.createSignedDecisionToken({
