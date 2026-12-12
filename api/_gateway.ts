@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { withSessionAiKey } from "../shared/security-core/src/session-ai-key";
-import { sharedStateMode, syncSharedState } from "../shared/security-core/src/shared-state";
+import { sharedStateCookie, sharedStateMode, syncSharedState } from "../shared/security-core/src/shared-state";
 
 /**
  * TRUSTSHIELD.AI — UNIFIED 11-IN-1 VERCEL SERVERLESS GATEWAY & SINGLE-PORT LAUNCHER
@@ -1036,7 +1036,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     }
 
     const sharedGroups = SHARED_STATE_ROUTES.filter(([route]) => route.test(pathname)).map(([, group]) => group);
-    await syncSharedState(sharedGroups, false);
+    await syncSharedState(sharedGroups, false, req.headers.cookie);
 
     // 3. Cho phép truyền thẳng stream SSE nếu client kết nối /stream hoặc /events
     if (pathname.endsWith("/stream") || pathname.endsWith("/events")) {
@@ -1062,6 +1062,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       bodyBuf,
     );
     await syncSharedState(sharedGroups, true);
+    const stateCookie = sharedStateCookie(sharedGroups, req.headers.cookie);
+    if (stateCookie) captured.headers["set-cookie"] = [captured.headers["set-cookie"] ?? [], stateCookie].flat();
 
     const isServerError =
       captured.statusCode === 500 || captured.statusCode === 502 || captured.statusCode === 503;

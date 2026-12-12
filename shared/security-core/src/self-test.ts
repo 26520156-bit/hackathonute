@@ -42,14 +42,16 @@ tests.push(["Văn bản dài 400.000 ký tự không làm treo luật, đòn ở
 }]);
 
 // Giả lập nhiều máy Vercel: mỗi lần nạp module bằng ?may=n là một bộ nhớ riêng, chung một Runtime Cache.
-async function twoMachines(run: (a: typeof import("./shared-state"), b: typeof import("./shared-state"), cache: { store: Map<string, string>; calls: number; dropWrites: boolean }) => Promise<void>, secret = "bi-mat-may-chu"): Promise<void> {
-  const cache = { store: new Map<string, string>(), calls: 0, dropWrites: false };
+async function twoMachines(run: (a: typeof import("./shared-state"), b: typeof import("./shared-state"), cache: { store: Map<string, string>; calls: number; dropWrites: boolean; lagMs: number }) => Promise<void>, secret = "bi-mat-may-chu"): Promise<void> {
+  const cache = { store: new Map<string, string>(), calls: 0, dropWrites: false, lagMs: 0 };
   const server = createServer(async (req, res) => {
     cache.calls += 1;
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk as Buffer);
     if (req.method === "POST") {
-      if (!cache.dropWrites) cache.store.set(req.url!, Buffer.concat(chunks).toString("utf8"));
+      const value = Buffer.concat(chunks).toString("utf8");
+      if (cache.lagMs) setTimeout(() => cache.store.set(req.url!, value), cache.lagMs);
+      else if (!cache.dropWrites) cache.store.set(req.url!, value);
       res.end();
     } else if (cache.store.has(req.url!)) res.writeHead(200, { "x-vercel-cache-state": "fresh" }).end(cache.store.get(req.url!));
     else res.writeHead(404).end();
@@ -127,6 +129,23 @@ tests.push(["Nhiều máy: ghi bị rơi mất thì lần sau ghi lại, không 
   await a.syncSharedState(["g"], true);
   await b.syncSharedState(["g"], false);
   assert.equal(onB.get("moi"), 1);
+})]);
+tests.push(["Nhiều máy: bộ nhớ chung trả bản cũ thì chờ đúng bản trình duyệt vừa ghi", () => twoMachines(async (a, b, cache) => {
+  const onA = a.sharedMap<number>("g.x");
+  const onB = b.sharedMap<number>("g.x");
+  onA.set("cu", 0);
+  await a.syncSharedState(["g"], true);
+  await b.syncSharedState(["g"], false);
+  cache.lagMs = 400;
+  onA.set("moi", 1);
+  await a.syncSharedState(["g"], true);
+  const cookie = a.sharedStateCookie(["g"], undefined)!.split(";")[0];
+  assert.equal(a.sharedStateCookie(["g"], cookie), null, "không gửi lại cookie khi chưa đổi");
+  await b.syncSharedState(["g"], false, `khac=1; ${cookie}`);
+  assert.equal(onB.get("moi"), 1);
+  const started = Date.now();
+  await b.syncSharedState(["g"], false, "ts_state=g:99999999999999");
+  assert.ok(Date.now() - started < 300, "số phiên bản bịa không được bắt máy chủ chờ");
 })]);
 tests.push(["Nhiều máy: chưa đặt bí mật máy chủ thì không gửi gì ra ngoài", () => twoMachines(async (a, _b, cache) => {
   a.sharedMap<number>("g.x").set("k", 1);
