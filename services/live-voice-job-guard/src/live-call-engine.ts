@@ -38,8 +38,6 @@ export interface LiveCallChunkInput {
   aiProvider?: AiProviderName;
   byokApiKey?: string;
   offlineMode?: boolean;
-  /** Cuộc gọi thật của người dùng: chỉ lưu điểm, không lưu lời thoại, vì danh sách phiên ai mở web cũng đọc được. */
-  privateCall?: boolean;
 }
 
 export interface LiveCallAnalysisResponse {
@@ -374,7 +372,6 @@ export async function analyzeLiveCallChunk(
       turnIndex,
       timestamp: new Date().toISOString(),
       captureMode,
-      redactedTranscript: input.privateCall ? "" : redactedTranscript,
       safetyMeterScore: finalScore,
       safetyLevel: safety.level,
       syntheticVoiceProbability: audioDeepfake.syntheticVoiceProbability,

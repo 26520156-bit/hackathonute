@@ -959,7 +959,7 @@ export async function analyzeJobScam(
     {
       scanId,
       timestamp: new Date().toISOString(),
-      titleRedacted: input.jobTitle || rawCombined.slice(0, 80),
+      titleRedacted: input.jobTitle || "Tin không ghi tiêu đề",
       riskScore: finalScore,
       verdict,
       triggeredCount: triggered.length,

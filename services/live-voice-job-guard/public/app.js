@@ -424,7 +424,6 @@
       audioMetrics: extra.audioMetrics || undefined,
       aiProvider: provider,
       offlineMode: provider === "offline" || extra.skipAi === true,
-      privateCall: state.meetActive === true,
     };
 
     try {

@@ -594,9 +594,15 @@ async function main(): Promise<void> {
         globalThis.fetch = realFetch;
       }
       const secret = "Cô Hạnh ơi con gái cô đang nằm viện";
-      const turn = await runHttpJson(`${baseUrl}/api/v1/voice-job/live-call/analyze-chunk`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionId: "meet-private", transcriptChunk: secret, offlineMode: true, privateCall: true }) });
+      const turn = await runHttpJson(`${baseUrl}/api/v1/voice-job/live-call/analyze-chunk`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionId: "meet-private", transcriptChunk: secret, offlineMode: true }) });
       const listed = await runHttpJson(`${baseUrl}/api/v1/voice-job/live-call/sessions`);
-      check(turn.text.includes("nằm viện") && listed.text.includes("meet-private") && !listed.text.includes("nằm viện") && !readFileSync(walPath, "utf8").includes("nằm viện"), "Cuộc gọi Google Meet: chỉ lưu điểm, không lưu lời thoại");
+      check(turn.text.includes("nằm viện") && listed.text.includes("meet-private") && !listed.text.includes("nằm viện") && !readFileSync(walPath, "utf8").includes("nằm viện"), "Nhật ký phiên gọi chỉ có điểm, không có lời thoại");
+      const oldWal = join(tmpDir, "old-wal.jsonl");
+      writeFileSync(oldWal, readFileSync(walPath, "utf8").replaceAll('"turn":{', '"turn":{"redactedTranscript":"lời cũ",'), "utf8");
+      const old = new VoiceJobWalStore(oldWal);
+      check(old.listSessions().length > 0 && !JSON.stringify(old.listSessions()).includes("lời cũ"), "Đọc lại tệp của bản cũ cũng bỏ lời thoại");
+      await runHttpJson(`${baseUrl}/api/v1/voice-job/job-scam/analyze`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ description: "Chị Lan nhắn riêng em đóng cọc 2 triệu", offlineMode: true }) });
+      check(!(await runHttpJson(`${baseUrl}/api/v1/voice-job/live-call/sessions`)).text.includes("Chị Lan"), "Tin tuyển dụng không tiêu đề: nội dung dán vào không lộ ra danh sách");
       const logic: any = { document: { getElementById: () => null } };
       logic.window = logic;
       runInNewContext(readFileSync(join(PUBLIC_DIR, "meet-guard.js"), "utf8"), logic);

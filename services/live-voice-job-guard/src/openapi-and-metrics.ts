@@ -143,7 +143,7 @@ export function buildOpenApiSpec(port: number): Record<string, unknown> {
         },
       },
       "/api/v1/voice-job/live-call/sessions": {
-        get: { summary: "Danh sách phiên gọi gần nhất (đã che sạch PII)", responses: { "200": { description: "OK" } } },
+        get: { summary: "Danh sách phiên gọi gần nhất: điểm và nhãn, không có lời thoại", responses: { "200": { description: "OK" } } },
       },
       "/api/v1/voice-job/live-call/sessions/{id}": {
         get: {

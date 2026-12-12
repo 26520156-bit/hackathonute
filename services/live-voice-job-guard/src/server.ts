@@ -268,7 +268,6 @@ export function createVoiceJobServer(options?: {
             aiProvider: typeof body.aiProvider === "string" ? (body.aiProvider as AiProviderName) : undefined,
             byokApiKey: byokKey,
             offlineMode: body.offlineMode === true,
-            privateCall: body.privateCall === true,
           },
           walStore,
         );

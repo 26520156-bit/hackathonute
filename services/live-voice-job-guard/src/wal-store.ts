@@ -21,11 +21,11 @@ import { redactPiiStrict, scrubApiSecrets } from "./ai-provider-client";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_WAL_PATH = resolve(__dirname, "..", ".cache", "voice-job-wal.jsonl");
 
+/** Chỉ điểm và nhãn, không có lời thoại: ai mở web cũng đọc được danh sách phiên. */
 export interface RedactedCallTurnRecord {
   turnIndex: number;
   timestamp: string;
   captureMode: "EXTERNAL_MIC" | "INTERNAL_SYSTEM_AUDIO";
-  redactedTranscript: string;
   safetyMeterScore: number;
   safetyLevel: "SAFE" | "CAUTION" | "DANGER_SCAM" | "CRITICAL_HANGUP";
   syntheticVoiceProbability: number;
@@ -106,6 +106,8 @@ export class VoiceJobWalStore {
           this.auditChain.push(entry.audit);
         }
         if (entry.kind === "CALL_TURN" && entry.sessionId && entry.turn) {
+          // Tệp ghi từ bản cũ còn chứa lời thoại.
+          delete (entry.turn as { redactedTranscript?: string }).redactedTranscript;
           this.applyCallTurnMemory(entry.sessionId, entry.turn);
         } else if (entry.kind === "JOB_SCAN" && entry.jobScan) {
           this.jobScans.unshift(entry.jobScan);
@@ -177,20 +179,15 @@ export class VoiceJobWalStore {
     turn: RedactedCallTurnRecord,
     ephemeralKey?: string,
   ): { session: StoredCallSession; auditHash: string } {
-    const cleanTurn: RedactedCallTurnRecord = {
-      ...turn,
-      redactedTranscript: redactPiiStrict(turn.redactedTranscript, ephemeralKey).sanitizedText.slice(0, 600),
-    };
-
-    const session = this.applyCallTurnMemory(sessionId, cleanTurn);
+    const session = this.applyCallTurnMemory(sessionId, turn);
     const prev = this.auditChain.length > 0 ? this.auditChain[this.auditChain.length - 1] : null;
     const audit = appendAuditEntry(prev, "LIVE_CALL_CHUNK_ANALYZED", {
       sessionId: sessionId.slice(0, 64),
-      turnIndex: cleanTurn.turnIndex,
-      captureMode: cleanTurn.captureMode,
-      safetyScore: cleanTurn.safetyMeterScore,
-      safetyLevel: cleanTurn.safetyLevel,
-      deepfakeScore: cleanTurn.syntheticVoiceProbability,
+      turnIndex: turn.turnIndex,
+      captureMode: turn.captureMode,
+      safetyScore: turn.safetyMeterScore,
+      safetyLevel: turn.safetyLevel,
+      deepfakeScore: turn.syntheticVoiceProbability,
     });
     this.auditChain.push(audit);
 
@@ -198,7 +195,7 @@ export class VoiceJobWalStore {
       {
         kind: "CALL_TURN",
         sessionId,
-        turn: cleanTurn,
+        turn,
         audit,
       },
       ephemeralKey,
