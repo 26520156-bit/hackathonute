@@ -1,4 +1,4 @@
-import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { RiskLevel, ScamCategory } from "@hackathon/contracts";
 import {
@@ -10,6 +10,7 @@ import {
   riskLevelFromScore,
   sha256HexSync,
 } from "@hackathon/security-core";
+import { writeFileAtomic } from "./atomic-file";
 
 /**
  * Kho Tình báo Lừa đảo Cộng đồng ẩn danh (Nghị định 13/2023/NĐ-CP).
@@ -476,21 +477,13 @@ export function flushRegistry(): void {
     .map(([key, { kind, maskedValue, category, reporters, firstSeen, lastSeen }]) => ({
       key, kind, maskedValue, category, reporters: [...reporters], firstSeen, lastSeen,
     }));
-  const tempFile = `${cacheFile}.${process.pid}.tmp`;
   try {
-    // Ghi file tạm rồi đổi tên: tắt server giữa chừng không làm hỏng bản đang có.
-    writeFileSync(tempFile, JSON.stringify({ version: 1, records: reported }));
-    renameSync(tempFile, cacheFile);
+    writeFileAtomic(cacheFile, JSON.stringify({ version: 1, records: reported }));
     saveWarned = false;
   } catch (err) {
     if (!saveWarned) {
       console.warn(`[intel-hub] không lưu được cache tình báo (${(err as NodeJS.ErrnoException).code}), báo cáo chỉ còn trong RAM.`);
       saveWarned = true;
-    }
-    try {
-      rmSync(tempFile, { force: true });
-    } catch {
-      // File tạm không xóa được cũng không ảnh hưởng dữ liệu.
     }
   }
 }
