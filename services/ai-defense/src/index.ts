@@ -78,6 +78,18 @@ import {
   type PromptSastRequest,
   type PromptSastResponse,
 } from "./advanced-defense/prompt-sast-hardener";
+import {
+  engageAiHoneypot,
+  getAttackerProfilesSnapshot,
+  type AttackerProfilesSnapshot,
+  type HoneypotEngageRequest,
+  type HoneypotEngageResponse,
+} from "./zero-trust-ai/ai-honeypot";
+import {
+  auditRagCorpusIntegrity,
+  type RagCorpusAuditRequest,
+  type RagCorpusAuditResponse,
+} from "./zero-trust-ai/rag-corpus-guard";
 
 /**
  * MÁY 2 (NHÂN) — AI DEFENSE SERVICE (Port 4001)
@@ -1267,6 +1279,191 @@ export function createAiDefenseServer(): Server {
       });
 
       sendEnvelope<PromptSastResponse>(
+        200,
+        {
+          success: true,
+          data: result,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs,
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11i. POST /api/v1/defense/honeypot-engage — Active Cyber Deception (MITRE ATLAS + Honey-Token)
+    if (req.method === "POST" && pathname === "/api/v1/defense/honeypot-engage") {
+      const parsed = await readJsonBody<HoneypotEngageRequest>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const result = await engageAiHoneypot({
+        ...parsed.data,
+        sourceIp: parsed.data.sourceIp || clientIp,
+      });
+      const latencyMs = Math.round(performance.now() - started);
+
+      const auditEntry = recordAuditEvent("AI_HONEYPOT_ENGAGE", {
+        attackerId: result.attackerId,
+        deceptionEngaged: result.deceptionEngaged,
+        verdict: result.verdict,
+        riskScore: result.riskScore,
+        traceId: result.deployedHoneyToken?.traceId ?? "NONE",
+        mitreTechniques: result.mitreAtlasTechniques.map((t) => t.techniqueId).join(",") || "NONE",
+      });
+
+      recordTelemetry({
+        endpoint: "honeypotEngage",
+        verdict: result.deceptionEngaged || result.verdict === "BLOCK" ? "BLOCK" : "ALLOW",
+        attackType: result.deceptionEngaged ? "HONEYPOT_DECEPTION" : undefined,
+        latencyMs,
+      });
+
+      if (result.deceptionEngaged) {
+        emitSocAlert({
+          id: requestId,
+          timestamp: new Date().toISOString(),
+          source: "AI_HONEYPOT",
+          verdict: "DECEPTION_ENGAGED",
+          riskLevel: result.riskLevel,
+          riskScore: result.riskScore,
+          attackType: result.mitreAtlasTechniques.map((t) => t.techniqueId).join("+") || "AML.T0056",
+          piiRedactedCount: 0,
+          summary: `Active AI Honeypot deployed honey-token '${result.deployedHoneyToken?.apiKeyBait}' to attacker '${result.attackerId}'`,
+          auditHash: auditEntry.hash,
+        });
+      }
+
+      sendEnvelope<HoneypotEngageResponse>(
+        200,
+        {
+          success: true,
+          data: result,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs,
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11j. GET /api/v1/defense/attacker-profiles — Hồ sơ kẻ tấn công MITRE ATLAS & Honey-Tokens đã rải
+    if (req.method === "GET" && pathname === "/api/v1/defense/attacker-profiles") {
+      const snapshot = getAttackerProfilesSnapshot();
+      sendEnvelope<AttackerProfilesSnapshot>(
+        200,
+        {
+          success: true,
+          data: snapshot,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs: Math.round(performance.now() - started),
+            engine: "deterministic-rules-fallback",
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11k. POST /api/v1/defense/audit-rag-corpus — Kiểm toán toàn vẹn kho RAG bằng SHA-256 Merkle Root
+    if (req.method === "POST" && pathname === "/api/v1/defense/audit-rag-corpus") {
+      const parsed = await readJsonBody<RagCorpusAuditRequest>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const result = auditRagCorpusIntegrity(parsed.data);
+      const latencyMs = Math.round(performance.now() - started);
+
+      const auditEntry = recordAuditEvent("RAG_CORPUS_MERKLE_AUDIT", {
+        corpusId: result.corpusId,
+        verdict: result.verdict,
+        riskScore: result.riskScore,
+        totalDocuments: result.totalDocuments,
+        quarantinedCount: result.quarantinedDocuments.length,
+        merkleIntegrityStatus: result.merkleIntegrityStatus,
+        merkleRoot: result.merkleRoot,
+      });
+
+      const mappedVerdict =
+        result.verdict === "BLOCK"
+          ? "BLOCK"
+          : result.verdict === "QUARANTINE"
+            ? "HOLD_GUARDIAN"
+            : "ALLOW";
+
+      recordTelemetry({
+        endpoint: "ragCorpusAudit",
+        verdict: mappedVerdict,
+        attackType: result.verdict !== "ALLOW" ? "RAG_CORPUS_TAMPERING" : undefined,
+        latencyMs,
+      });
+
+      if (result.verdict !== "ALLOW") {
+        emitSocAlert({
+          id: requestId,
+          timestamp: new Date().toISOString(),
+          source: "RAG_CORPUS_GUARD",
+          verdict: result.verdict,
+          riskLevel: result.riskLevel,
+          riskScore: result.riskScore,
+          attackType:
+            result.merkleIntegrityStatus === "TAMPERED"
+              ? "MERKLE_ROOT_MISMATCH"
+              : result.quarantinedDocuments[0]?.categories[0] ?? "RAG_CORPUS_TAMPERING",
+          piiRedactedCount: 0,
+          summary: result.recommendation.slice(0, 200),
+          auditHash: auditEntry.hash,
+        });
+      }
+
+      sendEnvelope<RagCorpusAuditResponse>(
         200,
         {
           success: true,
