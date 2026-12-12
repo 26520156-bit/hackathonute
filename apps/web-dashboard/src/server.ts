@@ -125,6 +125,8 @@ const MIME_TYPES: Record<string, string> = {
   ".mp4": "video/mp4",
 };
 
+const DEFAULT_TRUSTPAY_URL = "https://trustpay-ai-tau.vercel.app";
+
 function getTrustPayConfig(): {
   trustpayUrl: string;
   trustpayEmbedUrl: string;
@@ -132,7 +134,7 @@ function getTrustPayConfig(): {
   configured: boolean;
 } {
   const raw = (process.env.TRUSTPAY_URL ?? "").trim();
-  const candidate = (raw || "http://localhost:3001").replace(/\/+$/, "");
+  const candidate = (raw || DEFAULT_TRUSTPAY_URL).replace(/\/+$/, "");
   try {
     const parsed = new URL(candidate);
     if (parsed.protocol === "http:" || parsed.protocol === "https:") {
@@ -141,17 +143,17 @@ function getTrustPayConfig(): {
         trustpayUrl: clean,
         trustpayEmbedUrl: `${clean}/?embed=1`,
         trustpayOrigin: parsed.origin,
-        configured: Boolean(raw),
+        configured: true,
       };
     }
   } catch {
-    // Fallback an toàn về cổng local nếu biến môi trường sai cú pháp
+    // Fallback an toàn về link TrustPay Production nếu biến môi trường sai cú pháp
   }
   return {
-    trustpayUrl: "http://localhost:3001",
-    trustpayEmbedUrl: "http://localhost:3001/?embed=1",
-    trustpayOrigin: "http://localhost:3001",
-    configured: false,
+    trustpayUrl: DEFAULT_TRUSTPAY_URL,
+    trustpayEmbedUrl: `${DEFAULT_TRUSTPAY_URL}/?embed=1`,
+    trustpayOrigin: DEFAULT_TRUSTPAY_URL,
+    configured: true,
   };
 }
 

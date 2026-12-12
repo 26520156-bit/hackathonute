@@ -34,9 +34,9 @@
     if (shell.querySelector("iframe.embed-frame")) return;
 
     const cfg = (await loadTrustPayConfig()) || {
-      trustpayUrl: "http://localhost:3001",
-      trustpayEmbedUrl: "http://localhost:3001/?embed=1",
-      trustpayConfigured: false,
+      trustpayUrl: "https://trustpay-ai-tau.vercel.app",
+      trustpayEmbedUrl: "https://trustpay-ai-tau.vercel.app/?embed=1",
+      trustpayConfigured: true,
       trustpayRepoUrl: "https://github.com/bao2904thcsnvt-droid/trustpay-ai",
     };
 
