@@ -1,8 +1,10 @@
 /** Chạy từ thư mục gốc: npx tsx services/anti-scam/src/self-test.ts */
 import assert from "node:assert/strict";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { ApiEnvelope } from "@hackathon/contracts";
 import {
   type EvidenceDossier,
@@ -14,6 +16,7 @@ import {
   SEED_INDICATORS,
   createEvidenceDossier,
   dumpRegistry,
+  enableRegistryPersistence,
   evaluateTransfer,
   handleIntelHubRequest,
   handleIntelHubRoute,
@@ -22,6 +25,21 @@ import {
   reportIndicator,
   verifyEvidenceDossier,
 } from "./intel-hub/index";
+
+// Bật trước với file tạm để bộ test không chạm vào dữ liệu demo thật.
+const cacheDir = mkdtempSync(join(tmpdir(), "intel-hub-test-"));
+enableRegistryPersistence(join(cacheDir, "main.json"));
+process.once("exit", () => rmSync(cacheDir, { recursive: true, force: true }));
+
+/** Nạp một bản module mới, RAM trống như khi server khởi động lại. */
+let restarts = 0;
+const restartRegistry = (file: string) => {
+  const url = `./intel-hub/community-threat-registry.ts?restart=${++restarts}`;
+  return (import(url) as Promise<typeof import("./intel-hub/community-threat-registry")>).then((registry) => {
+    registry.enableRegistryPersistence(file);
+    return registry;
+  });
+};
 
 const NOW = new Date("2026-12-12T03:00:00.000Z");
 const minutesAgo = (m: number) => new Date(NOW.getTime() - m * 60_000).toISOString();
@@ -123,6 +141,50 @@ const tests: [string, () => void | Promise<void>][] = [
     assert.equal(lookupIndicator({ value: "https://bit.ly/lua-dao" }).reportCount, 1);
     assert.equal(lookupIndicator({ value: "https://bit.ly/khac" }).reportCount, 0);
   }],
+  ["persistence: báo cáo còn nguyên sau restart, vẫn chặn trùng, file không có số thô", async () => {
+    const file = join(cacheDir, "restart.json");
+    const report = { value: "0611111444", kind: "PHONE", category: "BANK_OTP_THEFT", reporterId: "demo-user" } as const;
+    const before = await restartRegistry(file);
+    assert.equal(before.reportIndicator(report).accepted, true);
+    before.reportIndicator({ ...report, value: "990000000101", kind: "BANK_ACCOUNT" });
+    before.flushRegistry();
+    assert.deepEqual(readdirSync(cacheDir).filter((f) => f.includes(".tmp")), []);
+    const saved = readFileSync(file, "utf8");
+    for (const raw of ["0611111444", "990000000101", "demo-user"]) assert.ok(!saved.includes(raw), `lộ ${raw}`);
+
+    const after = await restartRegistry(file);
+    assert.notEqual(after, before);
+    assert.equal(after.lookupIndicator(report).reportCount, 1);
+    assert.equal(after.reportIndicator(report).duplicate, true);
+    // Mẫu có sẵn: 47 báo cáo mẫu + 1 báo cáo mới, không bị cộng dồn sai hoặc mất độ tin cậy.
+    const seed = after.lookupIndicator({ value: "990000000101" });
+    assert.deepEqual([seed.reportCount, seed.verdict], [48, "KNOWN_MALICIOUS"]);
+  }],
+  ["persistence: tự lưu không cần gọi flush", async () => {
+    const file = join(cacheDir, "debounce.json");
+    const registry = await restartRegistry(file);
+    registry.reportIndicator({ value: "tu-luu.example", category: "PHISHING_TYPOSQUATTING", reporterId: "u" });
+    for (let i = 0; i < 40 && !existsSync(file); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.ok(readFileSync(file, "utf8").includes("tu-luu.example"));
+  }],
+  ["persistence: không ghi được hoặc file hỏng thì vẫn chạy", async () => {
+    const readOnly = await restartRegistry(join(cacheDir, "khong-ton-tai", "x.json"));
+    const report = { value: "khong-ghi.example", category: "PHISHING_TYPOSQUATTING", reporterId: "u" } as const;
+    assert.equal(readOnly.reportIndicator(report).accepted, true);
+    readOnly.flushRegistry();
+    assert.equal(readOnly.lookupIndicator(report).reportCount, 1);
+
+    for (const content of ["{hỏng", "null", '{"records":{}}']) {
+      const file = join(cacheDir, "broken.json");
+      writeFileSync(file, content);
+      const registry = await restartRegistry(file);
+      assert.equal(registry.lookupIndicator({ value: "0600000101" }).verdict, "KNOWN_MALICIOUS");
+      assert.equal(readFileSync(`${file}.corrupt`, "utf8"), content);
+    }
+    const file = join(cacheDir, "bad-rows.json");
+    writeFileSync(file, JSON.stringify({ records: [null, 1, { key: "x" }] }));
+    assert.equal((await restartRegistry(file)).lookupIndicator({ value: "0600000101" }).verdict, "KNOWN_MALICIOUS");
+  }],
 
   ["shield: chia nhỏ lệnh sát 10 triệu bị giữ và đếm ngược 30 giây", () => {
     const r = evaluateTransfer(
@@ -169,6 +231,32 @@ const tests: [string, () => void | Promise<void>][] = [
     assert.equal(run({ untrustedAccessibilityService: true }).coolingOff.active, true);
     assert.equal(run({ screenSharing: true, activeCall: true }).verdict, "BLOCK");
     assert.equal(evaluateTransfer({ amountVnd: 500_000, recipientAccount: "990000000101" }, NOW).verdict, "BLOCK");
+  }],
+  ["shield: mốc 20 triệu/ngày và 10 triệu/lần bắt buộc sinh trắc học C06", () => {
+    // NOW là 10:00 giờ Việt Nam; các lệnh cách xa nhau nên không dính luật chia nhỏ 30 phút.
+    const day = (amountVnd: number, ...previous: [number, number][]) =>
+      evaluateTransfer(
+        { amountVnd, recentTransfers: previous.map(([amount, minutes]) => ({ amountVnd: amount, timestamp: minutesAgo(minutes) })) },
+        NOW,
+      );
+    const reached = day(5_000_000, [9_000_000, 300], [6_000_000, 120]);
+    assert.deepEqual([reached.dailyTotalVnd, reached.requireBiometricC06, reached.smurfingDetected], [20_000_000, true, false]);
+    assert.equal(reached.verdict, "ALLOW");
+    assert.match(reached.advice, /xác thực khuôn mặt/);
+    assert.equal(reached.biometricLegalBasis.length, 1);
+    assert.match(reached.biometricLegalBasis[0], /20\.000\.000đ\/ngày.*2345\/QĐ-NHNN.*50\/2024\/TT-NHNN/);
+
+    const below = day(4_999_999, [9_000_000, 300], [6_000_000, 120]);
+    assert.deepEqual([below.requireBiometricC06, below.biometricLegalBasis], [false, []]);
+
+    // 00:00 giờ Việt Nam là 600 phút trước NOW: lệnh lúc 23:59 hôm qua không được tính.
+    assert.equal(day(5_000_000, [15_000_000, 600]).requireBiometricC06, true);
+    assert.equal(day(5_000_000, [15_000_000, 601]).requireBiometricC06, false);
+
+    assert.equal(day(10_000_000).requireBiometricC06, false);
+    assert.match(day(10_000_001).biometricLegalBasis[0], /10\.000\.000đ\/lần/);
+    const smurf = day(8_000_000, [8_000_000, 5]);
+    assert.deepEqual([smurf.requireBiometricC06, smurf.verdict], [true, "HOLD_GUARDIAN"]);
   }],
   ["shield: từ chối dữ liệu sai", () => {
     for (const amountVnd of [0, -1, 1.5, Number.NaN, "9000000" as unknown as number]) {

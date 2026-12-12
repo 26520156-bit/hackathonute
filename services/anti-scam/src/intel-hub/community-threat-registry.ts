@@ -1,3 +1,5 @@
+import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type { RiskLevel, ScamCategory } from "@hackathon/contracts";
 import {
   OFFICIAL_VN_DOMAINS,
@@ -11,7 +13,7 @@ import {
 
 /**
  * Kho Tình báo Lừa đảo Cộng đồng ẩn danh (Nghị định 13/2023/NĐ-CP).
- * STK/SĐT chỉ tồn tại trong RAM lúc xử lý request: kho lưu mã băm SHA-256 + nhãn đã che.
+ * STK/SĐT chỉ tồn tại trong RAM lúc xử lý request: kho (RAM và file cache) chỉ lưu mã băm SHA-256 + nhãn đã che.
  */
 
 export type IndicatorKind = "BANK_ACCOUNT" | "PHONE" | "URL";
@@ -174,7 +176,6 @@ function resolveIndicators(req: IntelLookupRequest): { text: string; resolved: R
   return { text, resolved };
 }
 
-// shortcut: kho nằm trong RAM của một tiến trình, chuyển sang DB khi cần giữ báo cáo sau restart.
 const records = new Map<string, IntelRecord>();
 
 function confidenceOf(record: IntelRecord): number {
@@ -292,6 +293,7 @@ export function reportIndicator(req: IntelReportRequest, now: Date = new Date())
     }
     if (record.reporters.size < MAX_REPORTERS_PER_RECORD) record.reporters.add(reporterHash);
     record.lastSeen = timestamp;
+    scheduleSave();
   }
 
   return { accepted: !duplicate, duplicate, indicator: lookupIndicator({ value: req.value, kind }) };
@@ -375,6 +377,116 @@ for (const [kind, value, category, reports, confidence, firstSeen, lastSeen, not
     lastSeen: `${lastSeen}T00:00:00.000Z`,
     note,
   });
+}
+
+const DEFAULT_CACHE_FILE = fileURLToPath(new URL("../../.local-threat-cache.json", import.meta.url));
+const SAVE_DELAY_MS = 250;
+
+let cacheFile: string | null = null;
+let saveTimer: NodeJS.Timeout | null = null;
+let saveWarned = false;
+
+/**
+ * Nạp báo cáo cộng đồng đã lưu và bật tự động lưu. Chỉ server gọi hàm này,
+ * để import module (self-test, script) không đọc/ghi dữ liệu demo. Gọi lại là vô hại.
+ */
+export function enableRegistryPersistence(file: string = DEFAULT_CACHE_FILE): void {
+  if (cacheFile !== null) return;
+  cacheFile = file;
+  process.once("exit", flushRegistry);
+
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code !== "ENOENT") console.warn(`[intel-hub] không đọc được cache tình báo (${code}), chạy với dữ liệu mẫu.`);
+    return;
+  }
+  try {
+    const saved: unknown = JSON.parse(text).records;
+    if (!Array.isArray(saved)) throw new Error("missing records");
+    saved.forEach(restoreRecord);
+  } catch {
+    console.warn("[intel-hub] cache tình báo bị hỏng, đổi tên thành *.corrupt và bắt đầu lại.");
+    try {
+      renameSync(file, `${file}.corrupt`);
+    } catch {
+      // Không đổi tên được thì lần lưu sau sẽ ghi đè file hỏng.
+    }
+  }
+}
+
+function restoreRecord(raw: any): void {
+  const isHash = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
+  const isDate = (v: unknown): v is string => typeof v === "string" && !Number.isNaN(Date.parse(v));
+  if (
+    !isHash(raw?.key) ||
+    !["BANK_ACCOUNT", "PHONE", "URL"].includes(raw.kind) ||
+    typeof raw.maskedValue !== "string" ||
+    !REPORTABLE_CATEGORIES.includes(raw.category) ||
+    !Array.isArray(raw.reporters) ||
+    !isDate(raw.firstSeen) ||
+    !isDate(raw.lastSeen)
+  ) {
+    return;
+  }
+  const reporters: string[] = raw.reporters.filter(isHash).slice(0, MAX_REPORTERS_PER_RECORD);
+  if (reporters.length === 0) return;
+
+  const existing = records.get(raw.key);
+  if (existing) {
+    for (const reporter of reporters) existing.reporters.add(reporter);
+    if (Date.parse(raw.lastSeen) > Date.parse(existing.lastSeen)) existing.lastSeen = raw.lastSeen;
+  } else if (records.size < MAX_RECORDS) {
+    records.set(raw.key, {
+      kind: raw.kind,
+      maskedValue: raw.maskedValue,
+      category: raw.category,
+      source: "COMMUNITY",
+      seedConfidence: 0,
+      seedReports: 0,
+      reporters: new Set(reporters),
+      firstSeen: raw.firstSeen,
+      lastSeen: raw.lastSeen,
+      note: null,
+    });
+  }
+}
+
+function scheduleSave(): void {
+  if (cacheFile !== null && saveTimer === null) saveTimer = setTimeout(flushRegistry, SAVE_DELAY_MS);
+}
+
+/** Ghi ngay các báo cáo đang chờ. Lỗi ghi chỉ cảnh báo: báo cáo vẫn còn trong RAM. */
+// shortcut: mỗi lần lưu ghi lại cả file và chỉ dành cho một tiến trình, chuyển sang DB khi có hàng nghìn báo cáo hoặc nhiều instance.
+export function flushRegistry(): void {
+  if (cacheFile === null || saveTimer === null) return;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+
+  const reported = [...records]
+    .filter(([, r]) => r.reporters.size > 0)
+    .map(([key, { kind, maskedValue, category, reporters, firstSeen, lastSeen }]) => ({
+      key, kind, maskedValue, category, reporters: [...reporters], firstSeen, lastSeen,
+    }));
+  const tempFile = `${cacheFile}.${process.pid}.tmp`;
+  try {
+    // Ghi file tạm rồi đổi tên: tắt server giữa chừng không làm hỏng bản đang có.
+    writeFileSync(tempFile, JSON.stringify({ version: 1, records: reported }));
+    renameSync(tempFile, cacheFile);
+    saveWarned = false;
+  } catch (err) {
+    if (!saveWarned) {
+      console.warn(`[intel-hub] không lưu được cache tình báo (${(err as NodeJS.ErrnoException).code}), báo cáo chỉ còn trong RAM.`);
+      saveWarned = true;
+    }
+    try {
+      rmSync(tempFile, { force: true });
+    } catch {
+      // File tạm không xóa được cũng không ảnh hưởng dữ liệu.
+    }
+  }
 }
 
 /** Ảnh chụp nội dung kho để kiểm chứng không có PII thô. */

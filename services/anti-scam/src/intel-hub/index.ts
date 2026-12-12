@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ApiEnvelope } from "@hackathon/contracts";
-import { IntelInputError, lookupIndicator, reportIndicator } from "./community-threat-registry";
+import { IntelInputError, enableRegistryPersistence, lookupIndicator, reportIndicator } from "./community-threat-registry";
 import { createEvidenceDossier } from "./evidence-dossier";
 import { evaluateTransfer } from "./mule-velocity-shield";
 
@@ -87,6 +87,7 @@ export function handleIntelHubRequest(
   res: ServerResponse,
   ctx: { pathname: string; rawBody: string; secHeaders: Record<string, string> },
 ): boolean {
+  enableRegistryPersistence();
   const envelope = handleIntelHubRoute(req.method ?? "GET", ctx.pathname, ctx.rawBody);
   if (!envelope) return false;
   res.writeHead(intelHubHttpStatus(envelope), { "content-type": "application/json; charset=utf-8", ...ctx.secHeaders });

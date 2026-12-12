@@ -9,6 +9,9 @@ import { IntelInputError, lookupIndicator } from "./community-threat-registry";
 
 // Sinh trắc học áp dụng cho lệnh TRÊN 10 triệu, nên lệnh đúng 10.000.000đ vẫn né được.
 const BIOMETRIC_THRESHOLD_VND = 10_000_000;
+// Lấy cả mốc đúng 20.000.000đ (>=) để không bỏ lọt biên.
+const DAILY_BIOMETRIC_VND = 20_000_000;
+const VN_UTC_OFFSET_MS = 7 * 3_600_000;
 const NEAR_THRESHOLD_MIN_VND = 6_000_000;
 const SMURF_WINDOW_MS = 30 * 60_000;
 const SMURF_TOTAL_VND = 15_000_000;
@@ -38,7 +41,7 @@ export interface TransferEvaluateRequest {
   amountVnd: number;
   timestamp?: string;
   recipientAccount?: string;
-  /** Các lệnh đã thực hiện trước lệnh đang xét. */
+  /** Các lệnh đã thực hiện trước lệnh đang xét; cần đủ lệnh trong ngày để tính mốc 20 triệu/ngày. */
   recentTransfers?: TransferRecord[];
   session?: DeviceSessionSignals;
 }
@@ -53,6 +56,11 @@ export interface TransferEvaluateResponse {
   nearThresholdCount30m: number;
   nearThresholdTotal30mVnd: number;
   transferCount10m: number;
+  /** Tổng trong ngày theo giờ Việt Nam, gồm cả lệnh đang xét. */
+  dailyTotalVnd: number;
+  /** true: phải đối chiếu khuôn mặt với dữ liệu CCCD gắn chip / C06 trước khi thực hiện lệnh, kể cả khi verdict là ALLOW. */
+  requireBiometricC06: boolean;
+  biometricLegalBasis: string[];
   signals: string[];
   coolingOff: { active: boolean; seconds: number; until: string | null };
   guardianAlert: { required: boolean; message: string | null };
@@ -89,6 +97,8 @@ function readSession(raw: unknown): DeviceSessionSignals {
   return session;
 }
 
+const vnDay = (time: number) => Math.floor((time + VN_UTC_OFFSET_MS) / 86_400_000);
+
 const vnd = (amount: number) => `${amount.toLocaleString("vi-VN")}đ`;
 
 export function evaluateTransfer(req: TransferEvaluateRequest, now: Date = new Date()): TransferEvaluateResponse {
@@ -111,6 +121,10 @@ export function evaluateTransfer(req: TransferEvaluateRequest, now: Date = new D
   const nearTotal = near.reduce((sum, t) => sum + t.amountVnd, 0);
   const burstCount = within(BURST_WINDOW_MS).length;
 
+  const dailyTotal = transfers
+    .filter((t) => vnDay(t.at) === vnDay(pendingAt))
+    .reduce((sum, t) => sum + t.amountVnd, 0);
+
   const signals: string[] = [];
   let score = 0;
   const add = (weight: number, signal: string) => {
@@ -124,6 +138,23 @@ export function evaluateTransfer(req: TransferEvaluateRequest, now: Date = new D
     add(65, `Smurfing: ${near.length} lệnh sát ngưỡng 10 triệu trong 30 phút, tổng ${vnd(nearTotal)}, né xác thực sinh trắc học.`);
   }
   if (burstCount >= BURST_COUNT) add(35, `Chuyển dồn dập: ${burstCount} lệnh trong 10 phút.`);
+
+  // Vượt hạn mức là nghĩa vụ xác thực, không phải dấu hiệu lừa đảo, nên không cộng điểm rủi ro.
+  const biometricLegalBasis: string[] = [];
+  if (req.amountVnd > BIOMETRIC_THRESHOLD_VND) {
+    biometricLegalBasis.push(
+      `Lệnh ${vnd(req.amountVnd)} vượt 10.000.000đ/lần: phải xác thực sinh trắc học theo QĐ 2345/QĐ-NHNN và Thông tư 50/2024/TT-NHNN.`,
+    );
+  }
+  if (dailyTotal >= DAILY_BIOMETRIC_VND) {
+    biometricLegalBasis.push(
+      `Tổng giao dịch trong ngày ${vnd(dailyTotal)} đạt mốc 20.000.000đ/ngày: phải xác thực sinh trắc học theo QĐ 2345/QĐ-NHNN và Thông tư 50/2024/TT-NHNN.`,
+    );
+  }
+  if (smurfingDetected) {
+    biometricLegalBasis.push("Chính sách phòng ngừa của hệ thống: chuỗi lệnh có dấu hiệu chia nhỏ phải xác thực sinh trắc học dù chưa chạm hạn mức.");
+  }
+  const requireBiometricC06 = biometricLegalBasis.length > 0;
 
   const strangerCall = session.activeCall === true && session.callerInContacts !== true;
   const switches = session.windowSwitchCount ?? 0;
@@ -161,6 +192,9 @@ export function evaluateTransfer(req: TransferEvaluateRequest, now: Date = new D
     nearThresholdCount30m: near.length,
     nearThresholdTotal30mVnd: nearTotal,
     transferCount10m: burstCount,
+    dailyTotalVnd: dailyTotal,
+    requireBiometricC06,
+    biometricLegalBasis,
     signals,
     coolingOff: {
       active: locked,
@@ -177,6 +211,8 @@ export function evaluateTransfer(req: TransferEvaluateRequest, now: Date = new D
       ? "DỪNG LẠI 30 GIÂY: cúp máy, tắt chia sẻ màn hình, gọi người thân. Công an và ngân hàng không yêu cầu chia nhỏ lệnh chuyển tiền."
       : verdict === "WARN"
         ? "Có dấu hiệu bất thường. Hãy tự xác minh người nhận qua kênh khác trước khi chuyển."
-        : "Chưa phát hiện dấu hiệu chia nhỏ lệnh hoặc thao túng từ xa.",
+        : requireBiometricC06
+          ? "Chưa thấy dấu hiệu lừa đảo, nhưng phải xác thực khuôn mặt trước khi thực hiện lệnh này."
+          : "Chưa phát hiện dấu hiệu chia nhỏ lệnh hoặc thao túng từ xa.",
   };
 }
