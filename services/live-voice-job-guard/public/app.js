@@ -47,8 +47,8 @@
   }
 
   // --- Tabs Navigation ---
-  const tabButtons = [$("tabBtnLiveCall"), $("tabBtnJobScam"), $("tabBtnLogsApi")];
-  const panels = [$("panelLiveCall"), $("panelJobScam"), $("panelLogsApi")];
+  const tabButtons = [$("tabBtnLiveCall"), $("tabBtnJobScam"), $("tabBtnLogsApi"), $("tabBtnMeet")];
+  const panels = [$("panelLiveCall"), $("panelJobScam"), $("panelLogsApi"), $("panelMeet")];
 
   function switchTab(targetPanelId) {
     for (let i = 0; i < tabButtons.length; i++) {
@@ -196,7 +196,8 @@
       if (ta && txt) ta.value = txt;
     },
     onChunkReady: (chunkPayload) => {
-      submitCallChunk(chunkPayload);
+      // Canh cuộc gọi dài: đoạn im lặng chỉ phân tích giọng tại chỗ, không tốn lượt AI.
+      submitCallChunk({ ...chunkPayload, skipAi: state.meetActive && !chunkPayload.transcriptChunk });
     },
     onStopped: (reason) => {
       updateCaptureUi(false);
@@ -403,11 +404,15 @@
       $("callTechJson").textContent = JSON.stringify(data, null, 2);
     }
 
-    if (state.voiceAlarmEnabled && data.shouldTriggerAlarm) {
+    document.dispatchEvent(new CustomEvent("call-safety", { detail: data }));
+    // Đang canh cuộc gọi video thì meet-guard.js lo cảnh báo xuyên thẻ, khỏi kêu hai lần.
+    if (state.voiceAlarmEnabled && data.shouldTriggerAlarm && !state.meetActive) {
       window.TrustShieldLiveCall.playEmergencySiren();
       window.TrustShieldLiveCall.speakVietnameseAlert(data.speechAlertText);
     }
   }
+
+  window.VoiceJobApp = { state, audioCtrl, buildAiHeaders, updateCaptureUi, setCaptureMode: setCaptureModeUi };
 
   async function submitCallChunk(extra) {
     const provider = getSelectedAiProvider();
@@ -418,7 +423,8 @@
       pcmBase64: extra.pcmBase64 || undefined,
       audioMetrics: extra.audioMetrics || undefined,
       aiProvider: provider,
-      offlineMode: provider === "offline",
+      offlineMode: provider === "offline" || extra.skipAi === true,
+      privateCall: state.meetActive === true,
     };
 
     try {

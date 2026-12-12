@@ -152,6 +152,12 @@ export function buildOpenApiSpec(port: number): Record<string, unknown> {
           responses: { "200": { description: "OK" }, "404": { description: "Session not found" } },
         },
       },
+      "/api/v1/voice-job/meet/face-check": {
+        post: {
+          summary: "Soi khuôn mặt trong cuộc gọi video từ ảnh JPEG ghép 4 khung hình: có vẻ thật, nghi giả, chưa chắc, không có mặt. Không lưu ảnh",
+          responses: { "200": { description: "OK" }, "403": { description: "Chưa đồng ý" }, "415": { description: "Không phải ảnh JPEG" } },
+        },
+      },
       "/api/v1/voice-job/live-call/simulate-demo": {
         post: {
           summary: "Chạy nhanh 1 trong 4 kịch bản mô phỏng cuộc gọi (kèm WAV tổng hợp thật)",

@@ -10,6 +10,7 @@
   "use strict";
 
   const CHUNK_INTERVAL_MS = 4000;
+  const TIMER_URL = new URL("scan-timer.js", document.currentScript.src);
   const TARGET_SAMPLE_RATE = 16000;
 
   function downsampleBuffer(floatSamples, inputRate, outputRate) {
@@ -115,7 +116,8 @@
       this.captureMode = mode === "INTERNAL_SYSTEM_AUDIO" ? "INTERNAL_SYSTEM_AUDIO" : "EXTERNAL_MIC";
     }
 
-    async startCapture() {
+    /** sharedStream: luồng âm thanh của thẻ đang quay sẵn, khi canh cuộc gọi video. */
+    async startCapture(sharedStream) {
       if (this.isRunning) return;
       if (!navigator.mediaDevices) {
         throw new Error("Trình duyệt chưa cấp quyền MediaDevices (cần chạy qua HTTPS hoặc localhost). Hãy nhập lời thoại hoặc tải file .wav/.m4a.");
@@ -135,7 +137,9 @@
       }
 
       let stream;
-      if (this.captureMode === "INTERNAL_SYSTEM_AUDIO") {
+      if (sharedStream) {
+        stream = sharedStream;
+      } else if (this.captureMode === "INTERNAL_SYSTEM_AUDIO") {
         if (typeof navigator.mediaDevices.getDisplayMedia !== "function") {
           this.stopCapture();
           throw new Error("Thiết bị di động không hỗ trợ getDisplayMedia. Vui lòng chuyển sang Chế độ A (Micro loa ngoài) hoặc tải bản ghi âm .wav/.m4a.");
@@ -201,9 +205,10 @@
       this.renderLoop();
 
       // Tự động gửi đoạn âm thanh + lời thoại lên máy chủ mỗi 4 giây
-      this.chunkTimer = window.setInterval(() => {
-        this.flushChunk();
-      }, CHUNK_INTERVAL_MS);
+      // Worker để trình duyệt không làm chậm khi người dùng đang ở thẻ cuộc gọi.
+      this.chunkTimer = new Worker(TIMER_URL);
+      this.chunkTimer.onmessage = () => this.flushChunk();
+      this.chunkTimer.postMessage({ everyMs: CHUNK_INTERVAL_MS });
 
       const audioTrack = stream.getAudioTracks()[0];
       if (audioTrack) {
@@ -222,6 +227,9 @@
       try {
         const rec = new SpeechRec();
         rec.lang = "vi-VN";
+        // Thu tiếng trong thẻ thì phải nhận dạng đúng tiếng đó, không phải micro. Chrome cũ bỏ qua tham số này và nghe micro.
+        const track = this.captureMode === "INTERNAL_SYSTEM_AUDIO" ? this.mediaStream?.getAudioTracks()[0] : null;
+        const listen = () => (track ? rec.start(track) : rec.start());
         rec.continuous = true;
         rec.interimResults = true;
         rec.onresult = (event) => {
@@ -244,13 +252,13 @@
         rec.onend = () => {
           if (this.isRunning) {
             try {
-              rec.start();
+              listen();
             } catch {
               // ignore restart error
             }
           }
         };
-        rec.start();
+        listen();
         this.recognition = rec;
       } catch {
         this.recognition = null;
@@ -286,7 +294,7 @@
     stopCapture() {
       this.isRunning = false;
       if (this.chunkTimer) {
-        clearInterval(this.chunkTimer);
+        this.chunkTimer.terminate();
         this.chunkTimer = 0;
       }
       if (this.rafId) {

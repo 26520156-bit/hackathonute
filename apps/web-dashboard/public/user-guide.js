@@ -28,9 +28,9 @@
       steps: ["Kể chuyện đang xảy ra như nhắn cho người thân.", "Nếu vừa mất tiền, gọi ngân hàng trước, trợ lý có sẵn số tổng đài.", "Bấm Tải biên bản để giữ lại cuộc trò chuyện."],
     },
     "ghi-am-viec-lam": {
-      find: "gọi công an ngân hàng shipper ghi âm micro otp việc làm tuyển dụng việc nhẹ lương cao cộng tác viên campuchia đặt cọc",
+      find: "google meet zoom gọi video call mặt giả ai deepfake gọi công an ngân hàng shipper ghi âm micro otp việc làm tuyển dụng việc nhẹ lương cao cộng tác viên campuchia đặt cọc",
       when: "Đang có người lạ gọi xưng công an, ngân hàng, shipper, hoặc bạn gặp tin tuyển dụng trả lương quá cao.",
-      steps: ["Bật loa ngoài, chọn Chế độ A, bấm Bắt đầu nghe và bảo vệ.", "Với tin tuyển dụng, mở thẻ 2 rồi dán nội dung.", "Mức cảnh báo lên cao thì cúp máy ngay."],
+      steps: ["Bật loa ngoài, chọn Chế độ A, bấm Bắt đầu nghe và bảo vệ.", "Với tin tuyển dụng, mở thẻ 2. Với cuộc gọi Google Meet, mở thẻ 4 để soi mặt thật hay giả.", "Mức cảnh báo lên cao thì cúp máy ngay."],
     },
     "bao-ve-man-hinh": {
       find: "màn hình otp mật khẩu cccd khuôn mặt pin quay chia sẻ điều khiển từ xa",
@@ -174,6 +174,7 @@
     CITIZEN_SHIELD: [
       ["Tôi vừa bị lừa chuyển tiền", "Gọi ngân hàng của bạn ngay để xin giữ tiền, rồi soạn đơn tố giác.", ["tro-ly-ai", "phap-ly-vn"]],
       ["Có người gọi xưng công an, ngân hàng, shipper", "Không đọc OTP, không chuyển tiền. Cúp máy được thì cúp.", ["ghi-am-viec-lam", "cuoc-goi"]],
+      ["Gọi video Google Meet, nghi người bên kia dùng mặt giả", "Nhờ họ quay mặt sang bên và đưa tay qua mặt. Mở thẻ 4 để AI soi cùng bạn.", ["ghi-am-viec-lam"]],
       ["Nhận tin nhắn hoặc đường link lạ", "Đừng bấm vào link. Chép nội dung rồi kiểm tra.", ["tin-nhan"]],
       ["Khách đưa ảnh chuyển khoản, hoặc mã QR lạ", "Chỉ giao hàng khi tiền đã vào tài khoản.", ["bien-lai", "pos-shield"]],
       ["Thấy tin tuyển dụng việc nhẹ lương cao", "Không đóng phí, không gửi ảnh CCCD, không đi xa một mình.", ["ghi-am-viec-lam"]],

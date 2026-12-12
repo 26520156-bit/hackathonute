@@ -820,3 +820,13 @@ th {
     transition: none !important;
   }
 }
+
+/* Canh Google Meet */
+[hidden] { display: none !important; }
+.meet-consent { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.meet-consent input { width: 20px; height: 20px; min-height: 0; margin: 1px 0 0; flex: none; }
+.meet-note:empty { display: none; }
+.meet-note { margin: 0; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); font-size: 15px; }
+.meet-note[data-tone="warn"] { border-color: var(--warn); background: var(--warn-soft); color: var(--warn-ink); }
+.meet-note[data-tone="danger"] { border-color: var(--danger); background: var(--danger-soft); color: var(--danger-ink); }
+.meet-video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; background: #10141c; object-fit: contain; }

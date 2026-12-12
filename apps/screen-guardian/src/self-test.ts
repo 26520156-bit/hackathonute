@@ -176,11 +176,12 @@ async function run(): Promise<void> {
     check(readFileSync(target, "utf8").replace(/\r\n/g, "\n") === freshDetector, "pii-detector.js khớp nguồn, nếu lệch hãy chạy build:detector", target);
   }
 
-  const { EXTENSION_ZIP, KEY_SYNC, renderExtensionZip } = await import("./build-client-detector");
+  const { CALL_MODULES, EXTENSION_ZIP, KEY_SYNC, renderExtensionZip } = await import("./build-client-detector");
   check(readFileSync(EXTENSION_ZIP).equals(renderExtensionZip()), "Gói tiện ích tải về khớp mã nguồn, nếu lệch hãy chạy build:detector");
   const normalized = (path: string) => readFileSync(path, "utf8").replace(/\r\n/g, "\n");
   check(normalized(FACE_MODULE.from) === normalized(FACE_MODULE.to), "face-biometric.js của dashboard khớp bản gốc, nếu lệch hãy chạy build:detector");
 
+  for (const { from, to } of CALL_MODULES) check(normalized(from) === normalized(to), "Tệp cảnh báo của :4011 khớp bản gốc, nếu lệch hãy chạy build:detector", to);
   for (const to of KEY_SYNC.to) check(normalized(KEY_SYNC.from) === normalized(to), "ai-key-sync.js của app con khớp bản gốc, nếu lệch hãy chạy build:detector", to);
 
   // Khóa AI: có khóa là phải đọc ảnh bằng AI, và có ô nhập nhạy cảm thì không bao giờ báo an toàn.

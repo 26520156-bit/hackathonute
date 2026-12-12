@@ -21,6 +21,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { runInNewContext } from "node:vm";
 import { fileURLToPath } from "node:url";
 import { analyzeWavBufferDeepfake, parseWavPcm, synthesizeTestWavBuffer } from "./audio-dsp";
 import { JOB_SCAM_DEMO_SAMPLES, VN_JOB_CORPUS_160 } from "./job-scam-corpus";
@@ -548,6 +549,66 @@ async function main(): Promise<void> {
     const tamperedStore = new VoiceJobWalStore(tamperedWalPath);
     check(tamperedStore.getIntegrityStatus().ok === false, "Tamper detection catches 1-field edit in WAL");
 
+    console.log("=== [4b] Google Meet: soi khuôn mặt thật hay giả ===");
+    {
+      const realFetch = globalThis.fetch;
+      const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16]), Buffer.from("JFIF\0"), Buffer.alloc(400, 7), Buffer.from([0xff, 0xd9])]).toString("base64");
+      let reply: () => Response = () => Response.json({});
+      let sent: { url: string; body: string } | null = null;
+      globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+        if (String(url).startsWith(baseUrl)) return realFetch(url, init);
+        sent = { url: String(url), body: String(init?.body) };
+        return reply();
+      }) as typeof fetch;
+      const says = (data: object) => () => Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(data) }] } }] });
+      const face = { faceCount: 1, faceKind: "REAL_CAMERA", fakeScore: 8, signs: [], challenge: "NOT_SEEN", reasonVi: "Viền mặt ổn định qua 4 khung." };
+      const ask = async (extra: object = {}, key = `AIza${"m".repeat(35)}`) =>
+        (await runHttpJson(`${baseUrl}/api/v1/voice-job/meet/face-check`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...(key ? { "X-AI-Api-Key": key } : {}) },
+          body: JSON.stringify({ consent: true, sheetBase64: jpeg, frameMotion: 5, ...extra }),
+        })) as { status: number; text: string; json: any };
+      try {
+        reply = says(face);
+        const real = await ask();
+        check(real.json.verdict === "REAL_LIKELY" && real.json.fakeScore === 8 && real.json.ai.used, "Mặt thật: có vẻ thật", real.text);
+        check(sent!.body.includes("inline_data") && !sent!.url.includes("AIza"), "Ảnh đi tới hãng AI, khóa không nằm trong URL");
+        reply = says({ ...face, faceKind: "AI_GENERATED", fakeScore: 20, signs: ["Viền hàm rung", "Gọi 0912345678"] });
+        const fake = await ask();
+        check(fake.json.verdict === "FAKE_SUSPECTED" && fake.json.fakeScore >= 70 && !fake.text.includes("0912345678"), "AI nói mặt giả thì không cho điểm thấp, số điện thoại bị che", fake.text);
+        reply = says(face);
+        check((await ask({ frameMotion: 0 })).json.verdict === "UNCERTAIN", "Hình đứng yên thì không bao giờ là mặt thật");
+        check((await ask({ challenge: true })).json.verdict === "UNCERTAIN", "Thử thách mà không thấy làm thì chưa phải mặt thật");
+        reply = says({ ...face, challenge: "FAILED" });
+        check((await ask({ challenge: true })).json.verdict === "FAKE_SUSPECTED", "Mặt vỡ khi làm thử thách là nghi giả");
+        reply = says({ ...face, faceCount: 0 });
+        check((await ask()).json.verdict === "NO_FACE", "Không có mặt thì nói không có mặt");
+        reply = says({ faceCount: 1, faceKind: "REAL_CAMERA" });
+        check((await ask()).json.verdict === "UNCERTAIN", "AI trả thiếu điểm thì không coi là mặt thật");
+        reply = () => Response.json({ error: { message: "quota" } }, { status: 429 });
+        const broken = await ask();
+        check(broken.json.verdict === "UNCERTAIN" && broken.json.ai.used === false && broken.json.ai.error.httpStatus === 429, "AI lỗi thì báo lỗi, không nói mặt thật", broken.text);
+        check((await ask({ consent: false })).status === 403, "Chưa đồng ý thì 403");
+        check((await ask({ sheetBase64: Buffer.from("<svg>").toString("base64") })).status === 415, "Không phải JPEG thì 415");
+      } finally {
+        globalThis.fetch = realFetch;
+      }
+      const secret = "Cô Hạnh ơi con gái cô đang nằm viện";
+      const turn = await runHttpJson(`${baseUrl}/api/v1/voice-job/live-call/analyze-chunk`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionId: "meet-private", transcriptChunk: secret, offlineMode: true, privateCall: true }) });
+      const listed = await runHttpJson(`${baseUrl}/api/v1/voice-job/live-call/sessions`);
+      check(turn.text.includes("nằm viện") && listed.text.includes("meet-private") && !listed.text.includes("nằm viện") && !readFileSync(walPath, "utf8").includes("nằm viện"), "Cuộc gọi Google Meet: chỉ lưu điểm, không lưu lời thoại");
+      const logic: any = { document: { getElementById: () => null } };
+      logic.window = logic;
+      runInNewContext(readFileSync(join(PUBLIC_DIR, "meet-guard.js"), "utf8"), logic);
+      const { decideFace, readMeetLink } = logic.MeetGuardLogic;
+      const seen = (...rows: Array<[string, number]>) => decideFace(rows.map(([verdict, fakeScore]) => ({ verdict, fakeScore })));
+      check(seen(["FAKE_SUSPECTED", 70]) === "WAIT" && seen(["FAKE_SUSPECTED", 90]) === "FAKE" && seen(["FAKE_SUSPECTED", 70], ["FAKE_SUSPECTED", 70]) === "FAKE", "Nghi nhẹ cần hai lần, điểm rất cao báo ngay");
+      check(seen(["REAL_LIKELY", 5]) === "WAIT" && seen(["REAL_LIKELY", 5], ["REAL_LIKELY", 5]) === "REAL", "Mặt thật cần hai lần cùng ý mới ghi âm");
+      check(seen(["REAL_LIKELY", 5], ["UNCERTAIN", 50], ["REAL_LIKELY", 5]) === "UNSURE", "Lúc thật lúc không thì là chưa chắc");
+      check(readMeetLink("abc-defg-hij").url === "https://meet.google.com/abc-defg-hij" && readMeetLink(" https://meet.google.com/abc-defg-hij?authuser=0 ").url === "https://meet.google.com/abc-defg-hij", "Nhận cả mã phòng và link Google Meet");
+      for (const bad of ["https://meet.google.com.evil.vn/abc-defg-hij", "http://meet-google.top/abc-defg-hij", "https://meet.google.com@evil.vn/abc-defg-hij"]) check(readMeetLink(bad).fake && !readMeetLink(bad).url, `Link giả Google Meet bị chặn: ${bad}`);
+    }
+
     // GET /sessions/:id
     const sessDetail = await runHttpJson(`${baseUrl}/api/v1/voice-job/live-call/sessions/esc-session-01`);
     check(sessDetail.status === 200 && (sessDetail.json?.session as { sessionId?: string })?.sessionId === "esc-session-01", "GET /sessions/:id returns stored session");
@@ -580,7 +641,7 @@ async function main(): Promise<void> {
     const docsRes = await runHttpJson(`${baseUrl}/docs`);
     check(docsRes.status === 200 && docsRes.text.includes("OpenAPI Explorer"), "GET /docs serves interactive HTML");
 
-    for (const asset of ["/", "/styles.css", "/live-call.js", "/app.js"]) {
+    for (const asset of ["/", "/styles.css", "/live-call.js", "/app.js", "/meet-guard.js", "/screen-alerts.js", "/scan-timer.js"]) {
       const a = await runHttpJson(`${baseUrl}${asset}`);
       check(a.status === 200 && a.text.length > 200, `Static asset ${asset} returns 200`);
     }
@@ -617,7 +678,7 @@ async function main(): Promise<void> {
     check(saw429, "Rate limiter returns HTTP 429 + Retry-After when exceeded");
 
     // Syntax check public/*.js via node --check
-    for (const jsFile of ["live-call.js", "app.js"]) {
+    for (const jsFile of ["live-call.js", "app.js", "meet-guard.js", "screen-alerts.js"]) {
       const syn = spawnSync(process.execPath, ["--check", join(PUBLIC_DIR, jsFile)], { encoding: "utf8" });
       check(syn.status === 0, `node --check public/${jsFile} passes (0 syntax errors)`, syn.stderr);
     }
@@ -628,7 +689,7 @@ async function main(): Promise<void> {
     for (const m of htmlText.matchAll(/\bid="([^"]+)"/g)) htmlIds.add(m[1]);
 
     const jsCombined =
-      readFileSync(join(PUBLIC_DIR, "app.js"), "utf8") + "\n" + readFileSync(join(PUBLIC_DIR, "live-call.js"), "utf8");
+      ["app.js", "live-call.js", "meet-guard.js"].map((file) => readFileSync(join(PUBLIC_DIR, file), "utf8")).join("\n");
     const referencedIds = new Set<string>();
     for (const m of jsCombined.matchAll(/\$\("([^"]+)"\)|getElementById\("([^"]+)"\)/g)) {
       const id = m[1] || m[2];

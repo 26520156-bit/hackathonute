@@ -121,7 +121,7 @@
     pipParts.go.hidden = lastView.tone === "safe";
     if (flash) requestAnimationFrame(() => (doc.body.dataset.flash = "true"));
   }
-  async function openPip({ onStop } = {}) {
+  async function openPip({ onStop, backLabel = "Xác thực khuôn mặt hoặc PIN", name = "TrustShield đang canh màn hình" } = {}) {
     if (!pipApi) return false;
     if (pip) {
       pip.focus();
@@ -130,7 +130,7 @@
     pip = await pipApi.requestWindow({ width: 360, height: 230 });
     const doc = pip.document;
     doc.documentElement.lang = "vi";
-    doc.title = "TrustShield đang canh màn hình";
+    doc.title = name;
     const style = doc.createElement("style");
     style.textContent = PIP_STYLE;
     doc.head.append(style);
@@ -138,7 +138,7 @@
     const title = make("strong");
     title.setAttribute("role", "alert");
     const row = doc.createElement("div");
-    const go = make("button", "Xác thực khuôn mặt hoặc PIN");
+    const go = make("button", backLabel);
     const stop = make("button", "Dừng canh");
     pipParts = { title, text: make("p"), meta: make("small"), go };
     go.addEventListener("click", comeBack);
@@ -175,21 +175,13 @@
   // ------------------------------------------------------------------ Quyết định khi nào báo
   let last = { rank: 0, inputs: "", typing: false, at: 0 };
 
-  /** Trả về true khi vừa phát cảnh báo mới. */
-  function update(result) {
-    const rank = RANK[result.status] ?? 0;
-    const vision = result.aiVision ?? {};
-    const inputs = (vision.detectedInputLabels ?? []).join(", ");
-    const typing = vision.isUserTypingSensitiveData === true;
+  /**
+   * Phát một cảnh báo. rank 0 là bình thường, 3 là nguy hiểm. Trả về true khi vừa báo mới, không tính lần nhắc lại quá sớm.
+   * more: có diễn biến mới đáng báo dù mức không tăng.
+   */
+  function raise({ rank, key = "", more = false, tone = TONE[rank], title, text, meta = "", tabTitle = "", notice = title, speech = "" }) {
     const now = Date.now();
-    const unread = result.inconclusive === true;
-    lastView = {
-      tone: unread ? "warn" : TONE[rank],
-      title: unread ? "Chưa đọc được màn hình" : ["Chưa thấy ô nhập nhạy cảm", "Bạn đang nhập thông tin định danh", "Biểu mẫu đáng ngờ", "Dừng lại, có dấu hiệu giả mạo"][rank],
-      text: rank === 0 && !unread ? vision.detectedBrandOrSite || "Vẫn đang canh." : result.headlineVi,
-      meta: `${unread ? "Chưa chấm điểm" : `Rủi ro ${result.riskScore}/100`}${vision.used ? ` · ${vision.model}` : ""} · ${new Date(now).toLocaleTimeString("vi-VN")}`,
-    };
-
+    lastView = { tone, title, text, meta };
     if (rank === 0) {
       last = { rank: 0, inputs: "", typing: false, at: last.at };
       flashTitle("");
@@ -197,19 +189,42 @@
       return false;
     }
     const worse = rank > last.rank;
-    const startedTyping = typing && !last.typing;
-    const otherInputs = inputs !== last.inputs;
-    const fire = worse || startedTyping || (otherInputs && now - last.at > 3_000) || now - last.at >= REPEAT_MS;
-    last = { rank, inputs, typing: typing || (last.typing && !worse), at: fire ? now : last.at };
+    const fire = worse || more || (key !== last.inputs && now - last.at > 3_000) || now - last.at >= REPEAT_MS;
+    last = { ...last, rank, inputs: key, at: fire ? now : last.at };
     paintPip(fire);
     if (!fire) return false;
-
-    const urgent = rank === 3;
-    flashTitle(urgent ? "⚠️ DỪNG LẠI: TRANG GIẢ MẠO!" : /dinh danh|cccd|can cuoc/i.test(inputs.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d")) || !inputs ? "⚠️ PHÁT HIỆN NHẬP CCCD!" : "⚠️ ĐANG NHẬP THÔNG TIN NHẠY CẢM!");
-    void notify(urgent ? "Dừng lại. Trang này có dấu hiệu giả mạo" : "Bạn đang nhập thông tin định danh", result.headlineVi, urgent);
-    chime(urgent);
-    if (worse || startedTyping) speak(urgent ? "Dừng lại. Trang này có dấu hiệu giả mạo. Đừng nhập gì thêm." : `Cẩn thận. Bạn đang nhập ${inputs || "thông tin cá nhân"}. Kiểm tra lại địa chỉ trang, và đừng làm theo lời người lạ gọi điện.`);
+    flashTitle(tabTitle);
+    void notify(notice, text, rank === 3);
+    chime(rank === 3);
+    if (worse || more) speak(speech || title);
     return true;
+  }
+
+  /** Kết quả quét màn hình của Screen Guardian. */
+  function update(result) {
+    const rank = RANK[result.status] ?? 0;
+    const vision = result.aiVision ?? {};
+    const inputs = (vision.detectedInputLabels ?? []).join(", ");
+    const typing = vision.isUserTypingSensitiveData === true;
+    const unread = result.inconclusive === true;
+    const urgent = rank === 3;
+    const startedTyping = typing && !last.typing;
+    const askedId = /dinh danh|cccd|can cuoc/i.test(inputs.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d")) || !inputs;
+    const keepTyping = typing || (last.typing && rank <= last.rank);
+    const fired = raise({
+      rank,
+      key: inputs,
+      more: startedTyping,
+      tone: unread ? "warn" : TONE[rank],
+      title: unread ? "Chưa đọc được màn hình" : ["Chưa thấy ô nhập nhạy cảm", "Bạn đang nhập thông tin định danh", "Biểu mẫu đáng ngờ", "Dừng lại, có dấu hiệu giả mạo"][rank],
+      text: rank === 0 && !unread ? vision.detectedBrandOrSite || "Vẫn đang canh." : result.headlineVi,
+      meta: `${unread ? "Chưa chấm điểm" : `Rủi ro ${result.riskScore}/100`}${vision.used ? ` · ${vision.model}` : ""} · ${new Date().toLocaleTimeString("vi-VN")}`,
+      tabTitle: urgent ? "⚠️ DỪNG LẠI: TRANG GIẢ MẠO!" : askedId ? "⚠️ PHÁT HIỆN NHẬP CCCD!" : "⚠️ ĐANG NHẬP THÔNG TIN NHẠY CẢM!",
+      notice: urgent ? "Dừng lại. Trang này có dấu hiệu giả mạo" : "Bạn đang nhập thông tin định danh",
+      speech: urgent ? "Dừng lại. Trang này có dấu hiệu giả mạo. Đừng nhập gì thêm." : `Cẩn thận. Bạn đang nhập ${inputs || "thông tin cá nhân"}. Kiểm tra lại địa chỉ trang, và đừng làm theo lời người lạ gọi điện.`,
+    });
+    if (rank > 0) last.typing = keepTyping;
+    return fired;
   }
   function reset() {
     last = { rank: 0, inputs: "", typing: false, at: 0 };
@@ -223,6 +238,7 @@
     unlockSound,
     openPip,
     update,
+    raise,
     reset,
     comeBack,
     supportsPip: () => Boolean(pipApi),

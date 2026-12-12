@@ -35,6 +35,9 @@
       <button id="tabBtnLogsApi" type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="panelLogsApi">
         3. Nhật ký phiên gọi &amp; Cổng API
       </button>
+      <button id="tabBtnMeet" type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="panelMeet">
+        4. Canh Google Meet
+      </button>
     </nav>
 
     <!-- ================================================================ -->
@@ -207,6 +210,69 @@
             <summary>Chi tiết kỹ thuật (DSP FFT, SHA-256 Audit &amp; JSON)</summary>
             <pre id="callTechJson">{}</pre>
           </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: GOOGLE MEET, SOI KHUÔN MẶT RỒI GHI ÂM -->
+    <section id="panelMeet" class="panel hidden" role="tabpanel">
+      <div class="page-head">
+        <h2>Canh cuộc gọi Google Meet</h2>
+        <p>Soi xem khuôn mặt bên kia là thật hay giả bằng AI. Nghi giả thì báo ngay. Có vẻ thật thì ghi âm và chấm mức an toàn tới khi bạn dừng.</p>
+      </div>
+      <div class="bench">
+        <div class="bench-left stack">
+          <form id="formMeetLink" class="field" novalidate>
+            <label for="meetLink">1. Vào cuộc gọi</label>
+            <div class="row" style="flex-wrap:nowrap"><input id="meetLink" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://meet.google.com/abc-defg-hij" /><button type="submit" class="btn">Mở Google Meet</button></div>
+            <p class="hint">Đã ở trong cuộc gọi rồi thì bỏ qua bước này. Zoom, Zalo, Messenger bản web cũng dùng được.</p>
+          </form>
+          <div class="field">
+            <label class="meet-consent"><input id="chkMeetConsent" type="checkbox" /> <span>2. Tôi đã báo cho mọi người trong cuộc gọi biết tôi sẽ quay hình và ghi âm</span></label>
+          </div>
+          <div>
+            <p class="section-label">3. Chọn thẻ cuộc gọi, nhớ bật Chia sẻ âm thanh của thẻ</p>
+            <div class="row">
+              <button id="btnMeetStart" type="button" class="btn btn-primary">Bắt đầu canh</button>
+              <button id="btnMeetStop" type="button" class="btn btn-danger" disabled>Dừng</button>
+              <button id="btnMeetPip" type="button" class="btn">Mở cửa sổ nổi</button>
+              <button id="btnMeetSound" type="button" class="btn">Âm thanh cảnh báo: Bật</button>
+            </div>
+          </div>
+          <p id="meetNote" class="meet-note" role="status"></p>
+          <video id="meetVideo" class="meet-video" muted playsinline aria-label="Thẻ cuộc gọi đang được canh"></video>
+          <div class="row" style="justify-content:space-between">
+            <strong data-ai-shared-status></strong>
+            <button type="button" class="btn btn-sm" data-ai-open-hub="byokApiKeyInput">Cài đặt khóa AI</button>
+          </div>
+          <p class="hint">Ảnh cuộc gọi và lời thoại đã che số được gửi tới hãng AI để phân tích. Chrome gửi tiếng cuộc gọi tới Google để đổi thành chữ. Máy chủ của chúng tôi chỉ giữ điểm rủi ro, không giữ ảnh, tiếng hay lời thoại. Bản ghi âm nằm trong trình duyệt của bạn.</p>
+        </div>
+        <div class="bench-right">
+          <div id="meetFaceBanner" class="verdict-banner safe" role="status" aria-live="polite">
+            <p id="meetFaceTitle" class="verdict-title">Chưa bắt đầu</p>
+            <p id="meetFaceReason" class="verdict-sub">Làm xong 3 bước rồi quay lại cuộc gọi.</p>
+          </div>
+          <div class="row">
+            <button id="btnMeetChallenge" type="button" class="btn" disabled>Thử thách khuôn mặt</button>
+            <button id="btnMeetRecordAnyway" type="button" class="btn" hidden>Vẫn ghi âm và chấm an toàn</button>
+          </div>
+          <p class="hint">AI có thể nhầm, và mặt giả làm kỹ vẫn có thể qua. Cách chắc nhất: nhờ người kia quay mặt sang bên, đưa tay qua mặt, hoặc cúp máy gọi lại số bạn đã lưu.</p>
+          <ul id="meetFaceSigns" class="clean-list"></ul>
+          <dl class="facts">
+            <div class="fact"><dt>Điểm nghi mặt giả</dt><dd id="meetFaceScore">Chưa có</dd></div>
+            <div class="fact"><dt>Model đọc ảnh</dt><dd id="meetFaceEngine">Chưa có</dd></div>
+            <div class="fact"><dt>Ghi âm</dt><dd><span id="meetRecordDot" class="rec-dot"></span><span id="meetRecordState">Chưa ghi</span></dd></div>
+          </dl>
+          <div class="meter-box">
+            <div class="meter-head"><span class="section-label" style="margin:0">Rủi ro cuộc gọi</span><span id="meetSafetyScore" class="meter-score">Chưa chấm</span></div>
+            <div class="meter-track"><div id="meetSafetyFill" class="meter-fill"></div></div>
+            <p id="meetSafetyText" class="hint" style="margin-top:8px">Bắt đầu chấm khi có ghi âm. Chi tiết từng lượt nằm ở thẻ 1.</p>
+          </div>
+          <div id="meetRecording" class="block" hidden>
+            <h3>Bản ghi âm</h3>
+            <audio id="meetAudio" controls style="width:100%"></audio>
+            <p style="margin-top:8px"><a id="linkMeetDownload" class="btn">Tải bản ghi âm về máy</a></p>
+          </div>
         </div>
       </div>
     </section>
@@ -449,6 +515,8 @@
 
   <script src="./ai-key-sync.js"></script>
   <script src="./live-call.js"></script>
+  <script src="./screen-alerts.js"></script>
   <script src="./app.js"></script>
+  <script src="./meet-guard.js"></script>
 </body>
 </html>

@@ -21,6 +21,7 @@ import {
   logStructuredSecurityEvent,
   parseJsonObjectBody,
   readLimitedBody,
+  withSessionAiKey,
 } from "../../../shared/security-core/src/index";
 import {
   getConfiguredAiStatus,
@@ -44,6 +45,7 @@ import {
   renderDocsHtml,
   renderPrometheusMetrics,
 } from "./openapi-and-metrics";
+import { checkMeetFace, readSheet } from "./meet-face-engine";
 import { VoiceJobWalStore } from "./wal-store";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -266,6 +268,7 @@ export function createVoiceJobServer(options?: {
             aiProvider: typeof body.aiProvider === "string" ? (body.aiProvider as AiProviderName) : undefined,
             byokApiKey: byokKey,
             offlineMode: body.offlineMode === true,
+            privateCall: body.privateCall === true,
           },
           walStore,
         );
@@ -289,6 +292,25 @@ export function createVoiceJobServer(options?: {
           });
         }
 
+        sendJson(req, res, 200, { success: true, ...result });
+        return;
+      }
+
+      // --- Cuộc gọi video: soi khuôn mặt thật hay giả trước khi ghi âm ---
+      if (method === "POST" && pathname === "/api/v1/voice-job/meet/face-check") {
+        const body = parseJsonObjectBody<Record<string, unknown>>(await readLimitedBody(req, MAX_AUDIO_JSON_BYTES));
+        if (body.consent !== true) {
+          sendJson(req, res, 403, { success: false, error: "CONSENT_REQUIRED", message: "Cần báo cho người trong cuộc gọi và bấm đồng ý trước khi soi khuôn mặt." });
+          return;
+        }
+        const sheetBase64 = readSheet(body.sheetBase64);
+        if (!sheetBase64) {
+          sendJson(req, res, 415, { success: false, error: "JPEG_REQUIRED", message: "Cần ảnh JPEG ghép từ cuộc gọi." });
+          return;
+        }
+        const result = await withSessionAiKey(req.headers, () =>
+          checkMeetFace({ sheetBase64, frameMotion: typeof body.frameMotion === "number" ? body.frameMotion : undefined, challenge: body.challenge === true }),
+        );
         sendJson(req, res, 200, { success: true, ...result });
         return;
       }

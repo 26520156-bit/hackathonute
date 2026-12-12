@@ -31,6 +31,9 @@ export const KEY_SYNC = {
 /** Dashboard dùng lại nguyên bộ quét mặt của Screen Guardian. */
 export const FACE_MODULE = { from: join(REPO, "apps/screen-guardian/public/face-biometric.js"), to: join(REPO, "apps/web-dashboard/public/face-biometric.js") };
 
+/** Canh Google Meet dùng lại cảnh báo xuyên thẻ và nhịp hẹn giờ của Screen Guardian. */
+export const CALL_MODULES = ["screen-alerts.js", "scan-timer.js"].map((file) => ({ from: join(REPO, "apps/screen-guardian/public", file), to: join(REPO, "services/live-voice-job-guard/public", file) }));
+
 const EXTENSION_DIR = join(REPO, "services/anti-scam/chrome-extension");
 export const EXTENSION_ZIP = join(REPO, "apps/screen-guardian/public/trustshield-extension.zip");
 
@@ -70,6 +73,7 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("build-client-detector.ts")) {
   const code = renderClientDetector();
   for (const target of DETECTOR_TARGETS) writeFileSync(target, code);
   copyFileSync(FACE_MODULE.from, FACE_MODULE.to);
+  for (const { from, to } of CALL_MODULES) copyFileSync(from, to);
   for (const to of KEY_SYNC.to) copyFileSync(KEY_SYNC.from, to);
   writeFileSync(EXTENSION_ZIP, renderExtensionZip());
   console.log(`Đã ghi ${DETECTOR_TARGETS.length} tệp pii-detector.js (${code.length} byte).`);
