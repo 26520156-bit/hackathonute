@@ -83,8 +83,19 @@
     <!-- MODE 1: ENTERPRISE SOC — AI DEFENSE COMMAND CENTER                 -->
     <!-- ================================================================== -->
     <section id="viewEnterprise" class="persona-view active">
-      <!-- KPI TELEMETRY STRIP -->
-      <div class="kpi-grid">
+      <!-- LIVE THREAT STREAM TICKER (SSE :4001/api/v1/defense/stream) -->
+      <div class="threat-ticker" aria-label="Live Threat Stream Ticker">
+        <div class="ticker-label">
+          <span class="led-live"></span>
+          <strong id="sseStreamStatus">SSE LIVE STREAM</strong>
+        </div>
+        <div id="threatTickerTrack" class="ticker-track">
+          <span class="ticker-item info">Đang kết nối luồng cảnh báo thời gian thực (:4001/api/v1/defense/stream)...</span>
+        </div>
+      </div>
+
+      <!-- KPI TELEMETRY STRIP (SOC LIVE METRICS) -->
+      <div class="kpi-grid kpi-grid-5">
         <div class="kpi-card">
           <div class="kpi-label">Tổng lượt kiểm duyệt</div>
           <div id="kpiTotal" class="kpi-value">0</div>
@@ -93,10 +104,15 @@
         <div class="kpi-card danger">
           <div class="kpi-label">Mối đe dọa đã chặn</div>
           <div id="kpiBlocked" class="kpi-value">0</div>
-          <div class="kpi-meta">Injection / Scam / Forgery</div>
+          <div class="kpi-meta">Injection / LLM06 / Scam</div>
+        </div>
+        <div class="kpi-card violet">
+          <div class="kpi-label">PII đã cứu (NĐ 13)</div>
+          <div id="kpiPiiSaved" class="kpi-value">0</div>
+          <div class="kpi-meta">CCCD / SĐT / STK / API Key</div>
         </div>
         <div class="kpi-card cyan">
-          <div class="kpi-label">Độ trễ trung bình / P95</div>
+          <div class="kpi-label">Độ trễ Avg / P95</div>
           <div id="kpiLatency" class="kpi-value">0 ms</div>
           <div id="kpiP95" class="kpi-meta">P95: 0 ms · Timeout 3s</div>
         </div>
@@ -107,6 +123,15 @@
         </div>
       </div>
 
+      <!-- ENTERPRISE SOC SUB-TABS -->
+      <div class="soc-tabs" role="tablist">
+        <button class="soc-tab active" data-soc-tab="core" role="tab">🛡️ LLM Firewall, RAG &amp; Audit</button>
+        <button class="soc-tab" data-soc-tab="agent" role="tab">🤖 AI Agent Tool-Call Firewall (OWASP LLM06)</button>
+        <button class="soc-tab" data-soc-tab="policy" role="tab">⚙️ Dynamic Policy Toggle</button>
+      </div>
+
+      <!-- SOC TAB 1: CORE FIREWALL + RAG + AUDIT -->
+      <div id="socTabCore" class="soc-tab-panel active">
       <!-- ENTERPRISE MAIN GRID -->
       <div class="soc-grid">
         <!-- 1A. LLM FIREWALL -->
@@ -255,6 +280,134 @@
           </div>
         </article>
       </div>
+      </div>
+
+      <!-- SOC TAB 2: AI AGENT TOOL-CALL FIREWALL (OWASP LLM06) -->
+      <div id="socTabAgent" class="soc-tab-panel">
+        <div class="soc-grid">
+          <article class="panel panel-wide">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4001/api/v1/defense/inspect-tool-call · OWASP LLM06:2025</span>
+                <h2>AI Agent Tool-Call Firewall (Chặn SQLi, SSRF, Shell RCE)</h2>
+              </div>
+              <div id="agentEngineBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+
+            <div class="preset-bar">
+              <span class="field-label">Bấm thử 1-Click ca tấn công Agent:</span>
+              <button type="button" class="preset-btn danger" data-tool-preset="sqli">💥 SQLi DROP TABLE</button>
+              <button type="button" class="preset-btn danger" data-tool-preset="ssrf">🌐 SSRF 169.254.169.254</button>
+              <button type="button" class="preset-btn danger" data-tool-preset="rce">☠️ Shell RCE rm -rf</button>
+              <button type="button" class="preset-btn safe" data-tool-preset="safe">✅ Safe Read-Only Tool</button>
+            </div>
+
+            <form id="formToolCall" class="stack-md">
+              <div class="two-input-row">
+                <div>
+                  <label class="field-label" for="toolNameInput">Tên Tool Agent gọi</label>
+                  <input id="toolNameInput" type="text" class="text-input mono" value="postgres_query" />
+                </div>
+                <div>
+                  <label class="field-label" for="toolAgentId">Agent ID</label>
+                  <input id="toolAgentId" type="text" class="text-input mono" value="finance-copilot-agent-01" />
+                </div>
+              </div>
+              <div>
+                <label class="field-label" for="toolArgsInput">Tham số JSON gửi vào Tool</label>
+                <textarea id="toolArgsInput" class="textarea-code" rows="4">{"sql": "SELECT * FROM accounts; DROP TABLE users; --"}</textarea>
+              </div>
+              <div class="action-row">
+                <button type="submit" class="btn-primary">🛡️ Kiểm duyệt Tool-Call (OWASP LLM06)</button>
+              </div>
+            </form>
+
+            <div id="agentResult" class="result-shell hidden">
+              <div class="verdict-strip">
+                <div class="verdict-main">
+                  <span id="agentVerdictBadge" class="verdict-pill">BLOCK</span>
+                  <div>
+                    <div class="verdict-title">Vector tấn công: <strong id="agentAttackVector">NONE</strong></div>
+                    <div id="agentOwaspCat" class="verdict-sub">OWASP LLM06</div>
+                  </div>
+                </div>
+                <div class="score-box">
+                  <span class="score-label">RISK SCORE</span>
+                  <strong id="agentRiskScore" class="score-num">0/100</strong>
+                  <span id="agentRiskLevel" class="risk-tag">LOW</span>
+                </div>
+              </div>
+              <div id="agentRecBox" class="alert-banner"></div>
+              <div class="diff-card sanitized">
+                <div class="diff-head">Tham số sau kiểm duyệt (Sanitized Arguments) &amp; Matched Rules</div>
+                <pre id="agentSanitizedArgs" class="diff-body"></pre>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <!-- SOC TAB 3: DYNAMIC POLICY TOGGLE -->
+      <div id="socTabPolicy" class="soc-tab-panel">
+        <div class="soc-grid">
+          <article class="panel panel-wide">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">GET / PUT :4001/api/v1/defense/policies</span>
+                <h2>Dynamic Security Policy Toggle (Điều khiển luật nóng thời gian thực)</h2>
+              </div>
+              <div id="policyEngineBadge" class="engine-badge idle">Đang đồng bộ</div>
+            </div>
+
+            <div class="policy-grid">
+              <label class="policy-item">
+                <div>
+                  <strong>Chế độ ENTERPRISE_STRICT</strong>
+                  <small>Bật mức phòng thủ nghiêm ngặt nhất cho môi trường Doanh nghiệp &amp; Ngân hàng</small>
+                </div>
+                <input type="checkbox" id="polStrictMode" class="toggle-switch" checked />
+              </label>
+
+              <label class="policy-item">
+                <div>
+                  <strong>Tự động Che giấu PII (redactPii — NĐ 13/2023)</strong>
+                  <small>Ẩn danh CCCD, SĐT, STK, Email, API Key trước khi gửi ra mô hình LLM</small>
+                </div>
+                <input type="checkbox" id="polRedactPii" class="toggle-switch" checked />
+              </label>
+
+              <label class="policy-item">
+                <div>
+                  <strong>Chặn Prompt Injection &amp; Jailbreak (blockPromptInjection)</strong>
+                  <small>Chặn ngay lập tức các yêu cầu cướp System Prompt hoặc kích hoạt DAN mode</small>
+                </div>
+                <input type="checkbox" id="polBlockInjection" class="toggle-switch" checked />
+              </label>
+
+              <label class="policy-item">
+                <div>
+                  <strong>Chặn Lạm dụng Tool AI Agent (blockToolAbuse — OWASP LLM06)</strong>
+                  <small>Tự động chặn SQLi DROP TABLE, SSRF Cloud Metadata và Shell RCE</small>
+                </div>
+                <input type="checkbox" id="polBlockToolAbuse" class="toggle-switch" checked />
+              </label>
+
+              <label class="policy-item">
+                <div>
+                  <strong>Chặn Rò rỉ ảnh Markdown (blockMarkdownExfil)</strong>
+                  <small>Chặn kỹ thuật tuồn dữ liệu nhạy cảm qua thẻ ảnh Markdown ra server ngoài</small>
+                </div>
+                <input type="checkbox" id="polBlockMarkdown" class="toggle-switch" checked />
+              </label>
+            </div>
+
+            <div class="action-row" style="margin-top:16px">
+              <button id="btnSavePolicies" type="button" class="btn-primary">💾 Áp dụng Chính sách ngay</button>
+              <span id="policySaveStatus" class="demo-hint"></span>
+            </div>
+          </article>
+        </div>
+      </div>
     </section>
 
     <!-- ================================================================== -->
@@ -269,27 +422,41 @@
         </div>
       </div>
 
-      <!-- 3 ACCESSIBLE TABS -->
-      <div class="citizen-tabs" role="tablist">
+      <!-- 5 ACCESSIBLE TABS -->
+      <div class="citizen-tabs citizen-tabs-5" role="tablist">
         <button class="citizen-tab active" data-tab="message" role="tab">
           <span class="tab-num">1</span>
           <span>
-            <strong>Soi Tin nhắn / Cuộc gọi</strong>
-            <small>Zalo, SMS, Telegram, Giả Công an</small>
+            <strong>Tin nhắn / Cuộc gọi</strong>
+            <small>Zalo, SMS, Giả Công an</small>
           </span>
         </button>
         <button class="citizen-tab" data-tab="url" role="tab">
           <span class="tab-num">2</span>
           <span>
-            <strong>Kiểm tra Link / File .APK</strong>
-            <small>Phishing, Typosquatting ngân hàng</small>
+            <strong>Link / File .APK</strong>
+            <small>Phishing, Typosquatting</small>
           </span>
         </button>
         <button class="citizen-tab" data-tab="receipt" role="tab">
           <span class="tab-num">3</span>
           <span>
-            <strong>Soi Ảnh Biên lai &amp; VietQR</strong>
-            <small>Phát hiện Photoshop ELA + CRC-16</small>
+            <strong>Biên lai &amp; VietQR</strong>
+            <small>Photoshop ELA + CRC-16</small>
+          </span>
+        </button>
+        <button class="citizen-tab" data-tab="deepfake" role="tab">
+          <span class="tab-num">4</span>
+          <span>
+            <strong>Deepfake &amp; Mã độc .APK</strong>
+            <small>3 thử thách + Kill-Chain</small>
+          </span>
+        </button>
+        <button class="citizen-tab" data-tab="intel" role="tab">
+          <span class="tab-num">5</span>
+          <span>
+            <strong>Tra cứu &amp; Hồ sơ A05</strong>
+            <small>Kho STK + Smurfing + Xuất A05</small>
           </span>
         </button>
       </div>
@@ -490,6 +657,205 @@
                 <h3>Cảnh báo giải mã QR</h3>
                 <ul id="qrWarnings" class="flag-list"></ul>
               </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 4: DEEPFAKE CALL & APK MALWARE KILL-CHAIN -->
+      <div id="tabDeepfake" class="citizen-panel">
+        <div class="dual-col-grid">
+          <!-- 4A. DEEPFAKE CALL ANALYZER -->
+          <div class="panel citizen-card">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4002/api/v1/scam/analyze-deepfake-call</span>
+                <h2>Chống Cuộc gọi Deepfake &amp; 3 Thử thách Người thật</h2>
+              </div>
+              <div id="dfEngineBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+
+            <form id="formDeepfake" class="stack-md">
+              <input id="dfCallerClaim" type="text" class="text-input" value="Giả mạo người thân gọi Video Zalo mượn 30 triệu gấp" placeholder="Người gọi xưng là ai?" />
+              <textarea id="dfTranscript" class="textarea-citizen" rows="3" placeholder="Mô tả nội dung cuộc gọi video/giọng nói...">Chị ơi em đang gặp tai nạn cần cấp cứu gấp, chuyển ngay 30 triệu vào STK bạn em, mạng yếu quá em cúp máy nhanh đây!</textarea>
+              <div class="inline-controls">
+                <label class="checkbox-pill"><input type="checkbox" id="dfVoiceClone" checked /> Giọng nói đều bất thường</label>
+                <label class="checkbox-pill"><input type="checkbox" id="dfAskMoney" checked /> Ép chuyển tiền gấp</label>
+              </div>
+              <button type="submit" class="btn-citizen">🎥 Soi Deepfake &amp; Nhận 3 Thử thách</button>
+            </form>
+
+            <div id="dfResult" class="citizen-result hidden">
+              <div id="dfVerdictBanner" class="big-verdict-banner"></div>
+              <div class="detail-box">
+                <h3>3 Câu hỏi / Thử thách Xác minh Người thật (Làm NGAY)</h3>
+                <div id="dfChallenges" class="challenge-list"></div>
+              </div>
+              <div class="detail-box">
+                <h3>Dấu hiệu Deepfake phát hiện</h3>
+                <ul id="dfIndicators" class="flag-list"></ul>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4B. APK MALWARE KILL-CHAIN -->
+          <div class="panel citizen-card">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4002/api/v1/scam/analyze-apk</span>
+                <h2>Soi Mã độc VNeID.apk &amp; Kill-Chain Chiếm quyền OTP</h2>
+              </div>
+              <div id="apkEngineBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+
+            <form id="formApk" class="stack-md">
+              <div class="two-input-row">
+                <div>
+                  <label class="field-label" for="apkFileName">Tên file .APK</label>
+                  <input id="apkFileName" type="text" class="text-input mono" value="VNeID_DinhDanhCap2_2026.apk" />
+                </div>
+                <div>
+                  <label class="field-label" for="apkSource">Nguồn tải</label>
+                  <input id="apkSource" type="text" class="text-input mono" value="https://vneid-capdo2.top/download" />
+                </div>
+              </div>
+              <div>
+                <label class="field-label">Quyền Android nguy hiểm yêu cầu:</label>
+                <div class="inline-controls" style="margin-top:6px">
+                  <label class="checkbox-pill"><input type="checkbox" class="apk-perm" value="BIND_ACCESSIBILITY_SERVICE" checked /> Accessibility (Trợ năng)</label>
+                  <label class="checkbox-pill"><input type="checkbox" class="apk-perm" value="READ_SMS" checked /> READ_SMS (Đọc OTP)</label>
+                  <label class="checkbox-pill"><input type="checkbox" class="apk-perm" value="SYSTEM_ALERT_WINDOW" checked /> Phủ màn hình đen</label>
+                </div>
+              </div>
+              <button type="submit" class="btn-citizen">🦠 Phân tích Mã độc .APK &amp; Kill-Chain</button>
+            </form>
+
+            <div id="apkResult" class="citizen-result hidden">
+              <div id="apkVerdictBanner" class="big-verdict-banner"></div>
+              <div class="detail-box">
+                <h3>Kill-Chain 4 bước chiếm quyền OTP của VNeID.apk</h3>
+                <div id="apkKillChain" class="killchain-list"></div>
+              </div>
+              <div class="detail-box advice">
+                <h3>Cách xử lý khẩn cấp nếu lỡ cài đặt</h3>
+                <ul id="apkRemediation" class="flag-list"></ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 5: COMMUNITY INTEL, SMURFING & A05/C05 DOSSIER EXPORT -->
+      <div id="tabIntel" class="citizen-panel">
+        <div class="dual-col-grid">
+          <!-- 5A. ANONYMOUS SCAM INTEL LOOKUP -->
+          <div class="panel citizen-card">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4002/api/v1/scam/intel/lookup · SHA-256 PRIVACY</span>
+                <h2>Tra cứu Kho STK / SĐT Lừa đảo Ẩn danh</h2>
+              </div>
+              <div id="intelEngineBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+
+            <form id="formIntelLookup" class="stack-md">
+              <label class="field-label" for="intelInput">Nhập STK ngân hàng hoặc SĐT cần kiểm tra (băm SHA-256 bảo mật):</label>
+              <input id="intelInput" type="text" class="text-input-lg mono" value="19038889990011" placeholder="Ví dụ: 19038889990011 hoặc 0987654321" />
+              <div class="action-row">
+                <button type="submit" class="btn-citizen">🔎 Tra cứu Cộng đồng</button>
+                <button type="button" class="btn-outline-sm intel-sample" data-val="19038889990011">Mẫu STK lừa đảo</button>
+                <button type="button" class="btn-outline-sm intel-sample" data-val="0987654321">Mẫu SĐT giả Công an</button>
+              </div>
+            </form>
+
+            <div id="intelResult" class="citizen-result hidden">
+              <div id="intelVerdictBanner" class="big-verdict-banner"></div>
+              <div class="meta-grid">
+                <div class="meta-tile"><span>Định danh (đã che)</span><strong id="intelMasked">—</strong></div>
+                <div class="meta-tile"><span>Lượt tố giác</span><strong id="intelReports">0</strong></div>
+                <div class="meta-tile"><span>SHA-256 Lookup</span><strong id="intelHash">—</strong></div>
+              </div>
+              <p id="intelAdvice" class="explanation-text"></p>
+            </div>
+          </div>
+
+          <!-- 5B. SMURFING DETECTOR (QD 2345 10M VND) -->
+          <div class="panel citizen-card">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4002/api/v1/scam/intel/evaluate-transfer · QĐ 2345/QĐ-NHNN</span>
+                <h2>Chống Chia nhỏ lệnh né Sinh trắc học 10tr (Smurfing)</h2>
+              </div>
+              <div id="smurfEngineBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+
+            <form id="formSmurfing" class="stack-md">
+              <label class="field-label" for="smurfAmounts">Danh sách các lệnh chuyển liên tiếp (VNĐ, cách nhau bởi dấu phẩy):</label>
+              <input id="smurfAmounts" type="text" class="text-input mono" value="9800000, 9500000, 9900000" />
+              <div class="two-input-row">
+                <div>
+                  <label class="field-label" for="smurfAccount">STK nhận tiền</label>
+                  <input id="smurfAccount" type="text" class="text-input mono" value="19038889990011" />
+                </div>
+                <div>
+                  <label class="field-label" for="smurfWindow">Khoảng thời gian (phút)</label>
+                  <input id="smurfWindow" type="number" class="text-input mono" value="10" />
+                </div>
+              </div>
+              <button type="submit" class="btn-citizen">⚡ Đánh giá Chia nhỏ lệnh Smurfing</button>
+            </form>
+
+            <div id="smurfResult" class="citizen-result hidden">
+              <div id="smurfVerdictBanner" class="big-verdict-banner"></div>
+              <ul id="smurfSignals" class="flag-list"></ul>
+              <p id="smurfRec" class="explanation-text"></p>
+            </div>
+          </div>
+
+          <!-- 5C. A05 / C05 EVIDENCE DOSSIER GENERATOR -->
+          <div class="panel citizen-card panel-wide">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">POST :4002/api/v1/scam/intel/evidence-dossier · SHA-256 SEALED</span>
+                <h2>Xuất Hồ Sơ Chứng Cứ Tố Giác Cục A05 / Phòng C05 (Bộ Công An)</h2>
+              </div>
+              <div id="dossierEngineBadge" class="engine-badge idle">Sẵn sàng</div>
+            </div>
+
+            <form id="formDossier" class="stack-md">
+              <div class="two-input-row">
+                <div>
+                  <label class="field-label" for="dosTitle">Tiêu đề vụ việc</label>
+                  <input id="dosTitle" type="text" class="text-input" value="Tố giác đối tượng giả danh Công an dụ cài VNeID.apk &amp; chiếm đoạt tiền" />
+                </div>
+                <div>
+                  <label class="field-label" for="dosAmount">Thiệt hại ước tính (VNĐ)</label>
+                  <input id="dosAmount" type="number" class="text-input mono" value="29200000" />
+                </div>
+              </div>
+              <div class="two-input-row">
+                <div>
+                  <label class="field-label" for="dosAccount">STK đối tượng nghi vấn</label>
+                  <input id="dosAccount" type="text" class="text-input mono" value="19038889990011" />
+                </div>
+                <div>
+                  <label class="field-label" for="dosPhone">SĐT / Link đối tượng</label>
+                  <input id="dosPhone" type="text" class="text-input mono" value="0987654321" />
+                </div>
+              </div>
+              <textarea id="dosSummary" class="textarea-citizen" rows="3">Đối tượng gọi Zalo xưng cán bộ điều tra, gửi link https://vneid-capdo2.top/VNeID.apk và yêu cầu chia nhỏ 3 lệnh chuyển khoản 9.8tr, 9.5tr, 9.9tr vào tài khoản 19038889990011.</textarea>
+              <div class="action-row">
+                <button type="submit" class="btn-citizen">📄 Khởi tạo &amp; Niêm phong Hồ Sơ A05 (SHA-256)</button>
+                <button type="button" id="btnDownloadDossierMd" class="btn-outline-sm hidden">⬇️ Tải xuống Hồ sơ A05 (.md)</button>
+                <button type="button" id="btnDownloadDossierJson" class="btn-outline-sm hidden">⬇️ Tải xuống Chứng cứ (.json)</button>
+              </div>
+            </form>
+
+            <div id="dossierResult" class="citizen-result hidden">
+              <div class="audit-banner ok">
+                Mã hồ sơ: <strong id="dosId" class="mono">—</strong> · Mã băm niêm phong SHA-256: <strong id="dosHash" class="mono">—</strong>
+              </div>
+              <pre id="dosPreview" class="diff-body" style="background:var(--bg-0);border:1px solid var(--border);border-radius:10px;max-height:280px;overflow:auto"></pre>
             </div>
           </div>
         </div>

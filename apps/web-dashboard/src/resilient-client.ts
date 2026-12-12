@@ -28,6 +28,8 @@ import {
   scanReceiptMetadataForensics,
 } from "@hackathon/security-core";
 import { auditStore } from "./audit-store";
+import { getLocalPolicy } from "./phase2-client";
+export * from "./phase2-client";
 
 const AI_DEFENSE_URL = process.env.AI_DEFENSE_URL ?? "http://localhost:4001";
 const ANTI_SCAM_URL = process.env.ANTI_SCAM_URL ?? "http://localhost:4002";
@@ -224,15 +226,17 @@ export async function inspectPromptResilient(
       });
     },
     () => {
+      const policy = getLocalPolicy();
+      const shouldRedact = payload.redactPiiBeforeLlm !== false && policy.redactPii;
       const pii = redactPiiForLlm(payload.prompt);
       const scan = scanPromptInjectionBaseline(payload.prompt);
       const hasPii = pii.entities.length > 0;
 
       const finalScore = Math.min(100, scan.riskScore + (hasPii && scan.riskScore < 35 ? 25 : 0));
       const finalVerdict =
-        scan.verdict === "BLOCK"
+        scan.verdict === "BLOCK" && policy.blockPromptInjection
           ? "BLOCK"
-          : hasPii || scan.verdict === "SANITIZE"
+          : (hasPii && shouldRedact) || scan.verdict === "SANITIZE"
             ? "SANITIZE"
             : "ALLOW";
 
@@ -241,11 +245,11 @@ export async function inspectPromptResilient(
         riskScore: finalScore,
         riskLevel: finalScore >= 85 ? "CRITICAL" : finalScore >= 65 ? "HIGH" : finalScore >= 35 ? "MEDIUM" : "LOW",
         attackType: scan.attackType,
-        sanitizedPrompt: payload.redactPiiBeforeLlm === false ? payload.prompt : pii.sanitizedText,
+        sanitizedPrompt: shouldRedact ? pii.sanitizedText : payload.prompt,
         piiDetected: pii.entities,
         matchedRules: [
           ...scan.matchedRules,
-          ...(hasPii ? ["nd13-pii-redaction-applied"] : []),
+          ...(hasPii && shouldRedact ? ["nd13-pii-redaction-applied"] : []),
         ],
         safeResponseOverride:
           finalVerdict === "BLOCK"

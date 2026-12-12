@@ -1303,13 +1303,232 @@ body[data-persona="CITIZEN_SHIELD"] {
   cursor: pointer;
 }
 
+/* PHASE 2: SSE THREAT TICKER, SOC SUB-TABS, POLICIES, DEEPFAKE & KILL-CHAIN */
+.threat-ticker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(11, 18, 34, 0.94);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  border-radius: 12px;
+  padding: 9px 14px;
+  margin-bottom: 16px;
+  overflow: hidden;
+}
+
+.ticker-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-family: "JetBrains Mono", monospace;
+  color: #fca5a5;
+  white-space: nowrap;
+  padding-right: 12px;
+  border-right: 1px solid var(--border);
+}
+
+.led-live {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--red);
+  box-shadow: 0 0 10px var(--red);
+}
+
+.ticker-track {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: 1;
+}
+
+.ticker-item {
+  white-space: nowrap;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11.5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  color: var(--text-1);
+}
+
+.ticker-item.CRITICAL {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #fecaca;
+}
+
+.ticker-item.HIGH {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+}
+
+.kpi-grid-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.kpi-card.violet {
+  border-top: 2px solid var(--violet);
+}
+
+.soc-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.soc-tab {
+  background: var(--bg-1);
+  color: var(--text-1);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.soc-tab.active {
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.22), rgba(56, 189, 248, 0.1));
+  border-color: rgba(56, 189, 248, 0.55);
+  color: var(--text-0);
+}
+
+.soc-tab-panel {
+  display: none;
+}
+
+.soc-tab-panel.active {
+  display: block;
+}
+
+.preset-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-0);
+  border: 1px solid var(--border);
+}
+
+.preset-btn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  color: var(--text-0);
+}
+
+.preset-btn.danger {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.14);
+  color: #fecaca;
+}
+
+.preset-btn.safe {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.14);
+  color: #a7f3d0;
+}
+
+.policy-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.policy-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  background: var(--bg-0);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  cursor: pointer;
+}
+
+.policy-item strong {
+  display: block;
+  font-size: 13.5px;
+}
+
+.policy-item small {
+  display: block;
+  font-size: 12px;
+  color: var(--text-2);
+  margin-top: 2px;
+}
+
+.toggle-switch {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--cyan);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.citizen-tabs-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.challenge-list,
+.killchain-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.challenge-card,
+.killchain-card {
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--emerald);
+  border-radius: 10px;
+  padding: 11px 13px;
+}
+
+.killchain-card {
+  border-left-color: var(--red);
+}
+
+.challenge-card strong,
+.killchain-card strong {
+  display: block;
+  font-size: 14px;
+  color: var(--text-0);
+}
+
+.challenge-card p,
+.killchain-card p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-1);
+}
+
 /* RESPONSIVE */
+@media (max-width: 1160px) {
+  .kpi-grid-5, .citizen-tabs-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 1024px) {
   .demo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi-grid, .policy-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .soc-grid, .dual-col-grid, .citizen-detail-grid, .diff-grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 680px) {
-  .demo-grid, .citizen-tabs, .meta-grid, .two-input-row { grid-template-columns: 1fr; }
+  .demo-grid, .citizen-tabs, .citizen-tabs-5, .policy-grid, .meta-grid, .two-input-row { grid-template-columns: 1fr; }
 }
