@@ -599,7 +599,9 @@ function resolveRouteTarget(pathname: string): {
   if (
     pathname.startsWith("/api/v1/bot") ||
     pathname.startsWith("/api/bot/") ||
+    pathname === "/webhook" ||
     pathname.startsWith("/webhook/") ||
+    pathname === "/webhooks" ||
     pathname.startsWith("/webhooks/")
   ) {
     return { port: 4003, rewrittenPath: pathname, mountPrefix: null };
@@ -693,8 +695,9 @@ function rewriteHtmlForUnifiedHost(
 
   // Chỉ hiện nút quay về trang chính nếu mở lẻ 1 app con (KHÔNG hiện trên /, /landing hoặc ?embed=1)
   if (!isEmbed && originalPath !== "/" && originalPath !== "/landing" && out.includes("</body>")) {
+    const bottomOffset = originalPath === "/mobile" || originalPath === "/mobile/" ? "78px" : "16px";
     const switcher = `
-<a href="/" title="Quay về TrustShield.ai — Ứng Dụng Hợp Nhất 11-trong-1" style="position:fixed;right:16px;bottom:16px;z-index:9999;display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border-radius:999px;background:#111827;color:#f9fafb;border:1px solid rgba(255,255,255,.16);font:500 13px/1 Inter,system-ui,sans-serif;text-decoration:none;box-shadow:0 8px 24px rgba(0,0,0,.18)">
+<a href="/" title="Quay về TrustShield.ai — Ứng Dụng Hợp Nhất" style="position:fixed;right:12px;bottom:${bottomOffset};z-index:9999;display:inline-flex;align-items:center;gap:8px;padding:8px 13px;border-radius:999px;background:#111827;color:#f9fafb;border:1px solid rgba(255,255,255,.16);font:500 12.5px/1 Inter,system-ui,sans-serif;text-decoration:none;box-shadow:0 8px 24px rgba(0,0,0,.18)">
   <span style="width:7px;height:7px;border-radius:999px;background:#10b981;display:inline-block"></span>
   <span>Về Ứng Dụng Tổng</span>
 </a>`;
@@ -949,13 +952,13 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
               statusCode: r.statusCode,
               latencyMs: Math.round(performance.now() - started),
             };
-          } catch (err) {
+          } catch {
             return {
               port,
               ok: false,
               statusCode: 500,
               latencyMs: Math.round(performance.now() - started),
-              error: err instanceof Error ? err.message : "unknown",
+              error: "SERVICE_HEALTH_CHECK_FAILED",
             };
           }
         }),
@@ -976,7 +979,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     // 2. Redirect bare sub-app mounts (/pos -> /pos/) so relative links work cleanly
     for (const mount of UI_MOUNTS) {
       if (pathname === mount.prefix && req.method === "GET") {
-        res.writeHead(302, { Location: `${mount.prefix}/${parsedUrl.search}` });
+        res.writeHead(302, {
+          location: `${mount.prefix}/${parsedUrl.search}`,
+          "x-content-type-options": "nosniff",
+          "x-frame-options": "SAMEORIGIN",
+        });
         res.end();
         return;
       }
@@ -989,7 +996,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         sendEmbedErrorPage(res, 502, pathname, "Dịch vụ đích hiện không sẵn sàng. Vui lòng thử tải lại.");
         return;
       }
-      res.writeHead(502, { "content-type": "application/json; charset=utf-8" });
+      res.writeHead(502, {
+        "content-type": "application/json; charset=utf-8",
+        "x-content-type-options": "nosniff",
+        "cache-control": "no-store",
+      });
       res.end(JSON.stringify({ success: false, error: "TARGET_SERVICE_UNAVAILABLE" }));
       return;
     }
@@ -1074,7 +1085,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         );
         return;
       }
-      res.writeHead(isTooLarge ? 413 : 500, { "content-type": "application/json; charset=utf-8" });
+      res.writeHead(isTooLarge ? 413 : 500, {
+        "content-type": "application/json; charset=utf-8",
+        "x-content-type-options": "nosniff",
+        "cache-control": "no-store",
+      });
       res.end(
         JSON.stringify({
           success: false,

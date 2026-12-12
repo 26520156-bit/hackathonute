@@ -19,6 +19,19 @@
   const btnRefresh = document.getElementById("btnRefreshState");
   const btnToggleTheme = document.getElementById("btnToggleTheme");
 
+  const formCustomRpc = document.getElementById("formCustomRpc");
+  const inputRpcServerId = document.getElementById("inputRpcServerId");
+  const selectRpcMethod = document.getElementById("selectRpcMethod");
+  const inputRpcToolName = document.getElementById("inputRpcToolName");
+  const inputRpcPayload = document.getElementById("inputRpcPayload");
+  const btnSubmitCustomRpc = document.getElementById("btnSubmitCustomRpc");
+
+  const formCustomManifest = document.getElementById("formCustomManifest");
+  const inputManifestServerId = document.getElementById("inputManifestServerId");
+  const inputManifestToolName = document.getElementById("inputManifestToolName");
+  const inputManifestDesc = document.getElementById("inputManifestDesc");
+  const btnSubmitManifest = document.getElementById("btnSubmitManifest");
+
   const simButtons = [
     document.getElementById("btnSimClean"),
     document.getElementById("btnSimPoison"),
@@ -26,6 +39,7 @@
     document.getElementById("btnSimSsrf"),
     document.getElementById("btnSimPath"),
     document.getElementById("btnSimSqli"),
+    document.getElementById("btnSimRce"),
     document.getElementById("btnSimIndirect"),
     document.getElementById("btnSimHitl"),
     document.getElementById("btnSimReset"),
@@ -33,9 +47,56 @@
 
   let toastTimer = null;
 
+  function safeNum(v, fallback) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  function safeStr(v, fallback) {
+    if (v === null || v === undefined) return fallback;
+    const s = String(v).trim();
+    return s.length > 0 && s !== "undefined" && s !== "NaN" ? s : fallback;
+  }
+
+  function fetchWithTimeout(url, opts, ms) {
+    const timeoutMs = safeNum(ms, 10000);
+    const merged = Object.assign({}, opts || {});
+    if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" && !merged.signal) {
+      merged.signal = AbortSignal.timeout(timeoutMs);
+    }
+    return fetch(url, merged);
+  }
+
+  async function withBtnBusy(btn, fn) {
+    if (btn) {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.setAttribute("aria-busy", "true");
+    }
+    try {
+      return await fn();
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.removeAttribute("aria-busy");
+      }
+    }
+  }
+
+  function bindEnterSubmit(el, formEl, allowShiftNewline) {
+    if (!el || !formEl) return;
+    el.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter" || ev.isComposing) return;
+      if (allowShiftNewline && ev.shiftKey) return;
+      ev.preventDefault();
+      if (typeof formEl.requestSubmit === "function") formEl.requestSubmit();
+      else formEl.dispatchEvent(new Event("submit", { cancelable: true }));
+    });
+  }
+
   function showToast(msg) {
     if (!elToast) return;
-    elToast.textContent = msg;
+    elToast.textContent = safeStr(msg, "Đã hoàn tất.");
     elToast.classList.remove("hidden");
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => elToast.classList.add("hidden"), 3500);
@@ -50,9 +111,9 @@
   }
 
   function formatTime(iso) {
-    if (!iso) return "";
+    if (!iso) return "—";
     const d = new Date(iso);
-    return Number.isNaN(d.getTime()) ? iso : d.toLocaleTimeString("vi-VN");
+    return Number.isNaN(d.getTime()) ? safeStr(iso, "—") : d.toLocaleTimeString("vi-VN");
   }
 
   function badgeClassForAction(action) {
@@ -69,11 +130,13 @@
   }
 
   function renderVerdict(data) {
+    if (!data) return;
     const rightPanel = elVerdictLabel ? elVerdictLabel.closest(".workbench-right") : null;
-    const action = data.action || "ALLOW";
+    const action = safeStr(data.action, "ALLOW");
+    const riskScore = safeNum(data.riskScore, 0);
     if (elVerdictLabel) elVerdictLabel.textContent = labelForAction(action);
     if (elVerdictBadge) {
-      elVerdictBadge.textContent = `${action} (Rủi ro ${data.riskScore ?? 0}/100)`;
+      elVerdictBadge.textContent = `${action} (Rủi ro ${riskScore}/100)`;
       elVerdictBadge.className = `status-pill ${badgeClassForAction(action)}`;
     }
     if (rightPanel) {
@@ -83,12 +146,12 @@
       else rightPanel.classList.add("verdict-safe");
     }
 
-    const errMsg = data.response && data.response.error ? data.response.error.message : "";
+    const errMsg = data.response && data.response.error ? safeStr(data.response.error.message, "") : "";
     if (elVerdictSummary) {
       if (errMsg) {
         elVerdictSummary.textContent = errMsg;
       } else if (action === "SANITIZE") {
-        elVerdictSummary.textContent = `Đã cô lập chỉ thị ẩn và che ${data.piiRedactedCount || 0} thực thể PII trước khi trả về LLM.`;
+        elVerdictSummary.textContent = `Đã cô lập chỉ thị ẩn và che ${safeNum(data.piiRedactedCount, 0)} thực thể PII trước khi trả về LLM.`;
       } else {
         elVerdictSummary.textContent = "Gói tin hợp lệ, đã chuyển tiếp an toàn và cập nhật chữ ký ghim SHA-256.";
       }
@@ -100,21 +163,23 @@
 
   function renderState(state) {
     if (!state) return;
-    if (elTotalReq) elTotalReq.textContent = String(state.stats.totalRequests ?? 0);
-    if (elBlocked) elBlocked.textContent = String(state.stats.actions.BLOCK ?? 0);
-    if (elPinned) elPinned.textContent = String(state.stats.pinnedToolsCount ?? 0);
-    if (elPendingApprovals) elPendingApprovals.textContent = String(state.stats.pendingApprovalsCount ?? 0);
+    const stats = state.stats || {};
+    const actions = stats.actions || {};
+    if (elTotalReq) elTotalReq.textContent = String(safeNum(stats.totalRequests, 0));
+    if (elBlocked) elBlocked.textContent = String(safeNum(actions.BLOCK, 0));
+    if (elPinned) elPinned.textContent = String(safeNum(stats.pinnedToolsCount, 0));
+    if (elPendingApprovals) elPendingApprovals.textContent = String(safeNum(stats.pendingApprovalsCount, 0));
 
     if (elAuditIntegrity && state.auditChain && state.auditChain.verification) {
       const ok = Boolean(state.auditChain.verification.ok);
       elAuditIntegrity.textContent = ok
-        ? `Chuỗi kiểm toán hợp lệ (${state.auditChain.totalEntries} mục)`
+        ? `Chuỗi kiểm toán hợp lệ (${safeNum(state.auditChain.totalEntries, 0)} mục)`
         : "Phát hiện sai lệch chuỗi kiểm toán";
       elAuditIntegrity.className = `status-pill ${ok ? "status-safe" : "status-danger"}`;
     }
 
     if (elPinsBody) {
-      const pins = state.pinnedTools || [];
+      const pins = Array.isArray(state.pinnedTools) ? state.pinnedTools : [];
       if (pins.length === 0) {
         elPinsBody.innerHTML = '<tr><td colspan="4" class="empty-cell">Chưa có công cụ nào được ghim.</td></tr>';
       } else {
@@ -122,9 +187,9 @@
           .map(
             (p) =>
               `<tr>
-                <td>${escapeHtml(p.serverId)}</td>
-                <td class="mono">${escapeHtml(p.toolName)}</td>
-                <td class="mono">${escapeHtml(p.schemaHash.slice(0, 20))}...</td>
+                <td>${escapeHtml(safeStr(p.serverId, "—"))}</td>
+                <td class="mono">${escapeHtml(safeStr(p.toolName, "—"))}</td>
+                <td class="mono">${escapeHtml(safeStr(p.schemaHash, "").slice(0, 20) || "—")}...</td>
                 <td>${escapeHtml(formatTime(p.pinnedAt))}</td>
               </tr>`,
           )
@@ -133,7 +198,7 @@
     }
 
     if (elServersBody) {
-      const servers = state.servers || [];
+      const servers = Array.isArray(state.servers) ? state.servers : [];
       if (servers.length === 0) {
         elServersBody.innerHTML = '<tr><td colspan="4" class="empty-cell">Chưa ghi nhận máy chủ nào.</td></tr>';
       } else {
@@ -141,10 +206,10 @@
           .map(
             (s) =>
               `<tr>
-                <td class="mono">${escapeHtml(s.serverId)}</td>
-                <td>${escapeHtml(s.transport)}</td>
-                <td>${escapeHtml(s.requests)}</td>
-                <td>${escapeHtml(s.blocked)}</td>
+                <td class="mono">${escapeHtml(safeStr(s.serverId, "—"))}</td>
+                <td>${escapeHtml(safeStr(s.transport, "HTTP"))}</td>
+                <td>${safeNum(s.requests, 0)}</td>
+                <td>${safeNum(s.blocked, 0)}</td>
               </tr>`,
           )
           .join("");
@@ -152,7 +217,7 @@
     }
 
     if (elApprovalList) {
-      const tickets = state.approvals || [];
+      const tickets = Array.isArray(state.approvals) ? state.approvals : [];
       if (tickets.length === 0) {
         elApprovalList.innerHTML = '<p class="empty-note">Chưa có phiếu nào đang chờ duyệt.</p>';
       } else {
@@ -161,15 +226,15 @@
             const actionButtons =
               t.status === "PENDING"
                 ? `<div class="approval-actions">
-                    <button type="button" class="btn btn-approve" data-decide-id="${escapeHtml(t.ticketId)}" data-decision="APPROVE">Phê duyệt</button>
-                    <button type="button" class="btn btn-reject" data-decide-id="${escapeHtml(t.ticketId)}" data-decision="REJECT">Từ chối</button>
+                    <button type="button" class="btn btn-approve" data-decide-id="${escapeHtml(safeStr(t.ticketId, ""))}" data-decision="APPROVE">Phê duyệt</button>
+                    <button type="button" class="btn btn-reject" data-decide-id="${escapeHtml(safeStr(t.ticketId, ""))}" data-decision="REJECT">Từ chối</button>
                   </div>`
-                : `<span class="status-pill ${t.status === "APPROVED" || t.status === "CONSUMED" ? "status-safe" : "status-neutral"}">${escapeHtml(t.status)}</span>`;
+                : `<span class="status-pill ${t.status === "APPROVED" || t.status === "CONSUMED" ? "status-safe" : "status-neutral"}">${escapeHtml(safeStr(t.status, "DONE"))}</span>`;
 
             return `<div class="approval-row">
               <div>
-                <div><strong class="mono">${escapeHtml(t.toolName)}</strong> · <span class="mono">${escapeHtml(t.ticketId)}</span></div>
-                <div class="section-desc">${escapeHtml(t.reason)} (Hết hạn: ${escapeHtml(formatTime(t.expiresAt))})</div>
+                <div><strong class="mono">${escapeHtml(safeStr(t.toolName, "tool"))}</strong> · <span class="mono">${escapeHtml(safeStr(t.ticketId, "—"))}</span></div>
+                <div class="section-desc">${escapeHtml(safeStr(t.reason, "Yêu cầu duyệt thủ công"))} (Hết hạn: ${escapeHtml(formatTime(t.expiresAt))})</div>
               </div>
               ${actionButtons}
             </div>`;
@@ -179,26 +244,26 @@
     }
 
     if (elTrafficBody) {
-      const rows = state.recentTraffic || [];
+      const rows = Array.isArray(state.recentTraffic) ? state.recentTraffic : [];
       if (rows.length === 0) {
-        elTrafficBody.innerHTML = '<tr><td colspan="6" class="empty-cell">Chưa có gói tin nào đi qua cổng 4006.</td></tr>';
+        elTrafficBody.innerHTML = '<tr><td colspan="6" class="empty-cell">Chưa có gói tin nào đi qua tường lửa MCP.</td></tr>';
       } else {
         elTrafficBody.innerHTML = rows
           .slice(0, 25)
           .map((ev) => {
             const detail =
               ev.violations && ev.violations.length > 0
-                ? ev.violations[0].detail
-                : ev.piiRedactedCount > 0
-                  ? `Đã che ${ev.piiRedactedCount} thực thể PII`
+                ? safeStr(ev.violations[0].detail, "Vi phạm chính sách MCP")
+                : safeNum(ev.piiRedactedCount, 0) > 0
+                  ? `Đã che ${safeNum(ev.piiRedactedCount, 0)} thực thể PII`
                   : "Hợp lệ";
-            const target = ev.toolName ? `${ev.method} (${ev.toolName})` : ev.method;
+            const target = ev.toolName ? `${safeStr(ev.method, "rpc")} (${safeStr(ev.toolName, "")})` : safeStr(ev.method, "rpc");
             return `<tr>
               <td>${escapeHtml(formatTime(ev.timestamp))}</td>
-              <td>${escapeHtml(ev.direction)}</td>
+              <td>${escapeHtml(safeStr(ev.direction, "REQUEST"))}</td>
               <td class="mono">${escapeHtml(target)}</td>
-              <td><span class="status-pill ${badgeClassForAction(ev.action)}">${escapeHtml(ev.action)}</span></td>
-              <td>${escapeHtml(ev.riskScore)}/100</td>
+              <td><span class="status-pill ${badgeClassForAction(ev.action)}">${escapeHtml(safeStr(ev.action, "ALLOW"))}</span></td>
+              <td>${safeNum(ev.riskScore, 0)}/100</td>
               <td>${escapeHtml(detail)}</td>
             </tr>`;
           })
@@ -209,78 +274,197 @@
 
   async function fetchState() {
     try {
-      const res = await fetch("/api/v1/mcp/state");
+      const res = await fetchWithTimeout("/api/v1/mcp/state", {}, 8000);
       const env = await res.json();
-      if (env && env.success && env.data) {
+      if (res.ok && env && env.success && env.data) {
         renderState(env.data);
       }
     } catch {
-      showToast("Không thể tải trạng thái từ cổng 4006.");
+      showToast("Không thể tải trạng thái từ tường lửa MCP.");
     }
   }
 
   async function runScenario(scenario, buttonEl) {
-    if (buttonEl) buttonEl.disabled = true;
-    try {
-      const res = await fetch("/api/v1/mcp/simulate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ scenario }),
-      });
-      const env = await res.json();
-      if (env && env.success && env.data) {
-        renderVerdict(env.data);
-        await fetchState();
-      } else {
-        showToast((env && env.error && env.error.message) || "Không thể chạy kịch bản.");
+    await withBtnBusy(buttonEl, async () => {
+      try {
+        const res = await fetchWithTimeout(
+          "/api/v1/mcp/simulate",
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ scenario }),
+          },
+          10000,
+        );
+        const env = await res.json();
+        if (res.ok && env && env.success && env.data) {
+          renderVerdict(env.data);
+          await fetchState();
+        } else {
+          showToast(safeStr(env?.error?.message, "Không thể chạy kịch bản."));
+        }
+      } catch {
+        showToast("Lỗi kết nối khi gửi gói tin MCP.");
       }
-    } catch {
-      showToast("Lỗi kết nối khi gửi gói tin MCP.");
-    } finally {
-      if (buttonEl) buttonEl.disabled = false;
-    }
+    });
   }
 
-  async function decideTicket(ticketId, decision) {
-    try {
-      const res = await fetch(`/api/v1/mcp/approvals/${encodeURIComponent(ticketId)}/decide`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ decision, approver: "dashboard-admin" }),
-      });
-      const env = await res.json();
-      if (env && env.success) {
-        showToast(decision === "APPROVE" ? `Đã phê duyệt phiếu ${ticketId}.` : `Đã từ chối phiếu ${ticketId}.`);
-        await fetchState();
-      } else {
-        showToast((env && env.error && env.error.message) || "Không thể cập nhật phiếu.");
+  async function decideTicket(ticketId, decision, btnEl) {
+    await withBtnBusy(btnEl, async () => {
+      try {
+        const res = await fetchWithTimeout(
+          `/api/v1/mcp/approvals/${encodeURIComponent(ticketId)}/decide`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ decision, approver: "dashboard-admin" }),
+          },
+          10000,
+        );
+        const env = await res.json();
+        if (res.ok && env && env.success) {
+          showToast(decision === "APPROVE" ? `Đã phê duyệt phiếu ${ticketId}.` : `Đã từ chối phiếu ${ticketId}.`);
+          await fetchState();
+        } else {
+          showToast(safeStr(env?.error?.message, "Không thể cập nhật phiếu."));
+        }
+      } catch {
+        showToast("Lỗi kết nối khi duyệt phiếu.");
       }
-    } catch {
-      showToast("Lỗi kết nối khi duyệt phiếu.");
-    }
+    });
+  }
+
+  if (formCustomRpc) {
+    formCustomRpc.addEventListener("submit", (e) => {
+      e.preventDefault();
+      void withBtnBusy(btnSubmitCustomRpc, async () => {
+        try {
+          const serverId = safeStr(inputRpcServerId?.value, "demo-enterprise-mcp");
+          const method = safeStr(selectRpcMethod?.value, "tools/call");
+          const toolName = safeStr(inputRpcToolName?.value, "fetch_url");
+          const rawText = (inputRpcPayload?.value || "").trim();
+          let parsedPayload;
+          try {
+            parsedPayload = rawText ? JSON.parse(rawText) : {};
+          } catch {
+            showToast("Tham số JSON không hợp lệ — hãy kiểm tra dấu ngoặc kép.");
+            return;
+          }
+
+          let rpcBody;
+          if (method === "raw_jsonrpc") {
+            rpcBody = parsedPayload;
+          } else if (method === "resources/read") {
+            rpcBody = {
+              jsonrpc: "2.0",
+              id: `custom-${Date.now()}`,
+              method: "resources/read",
+              params: typeof parsedPayload === "object" && parsedPayload !== null ? parsedPayload : { uri: String(parsedPayload) },
+            };
+          } else {
+            rpcBody = {
+              jsonrpc: "2.0",
+              id: `custom-${Date.now()}`,
+              method: "tools/call",
+              params: {
+                name: toolName,
+                arguments: typeof parsedPayload === "object" && parsedPayload !== null ? parsedPayload : { value: parsedPayload },
+              },
+            };
+          }
+
+          const res = await fetchWithTimeout(
+            "/mcp",
+            {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                "x-mcp-server-id": serverId,
+              },
+              body: JSON.stringify(rpcBody),
+            },
+            10000,
+          );
+          const rpcResp = await res.json();
+          const action = res.headers.get("x-mcp-firewall-action") || (rpcResp.error ? "BLOCK" : "ALLOW");
+          const riskScore = safeNum(res.headers.get("x-mcp-firewall-risk-score"), rpcResp.error ? 85 : 0);
+          const piiRedactedCount = safeNum(res.headers.get("x-mcp-firewall-pii-redacted"), 0);
+          renderVerdict({ action, riskScore, piiRedactedCount, response: rpcResp });
+          await fetchState();
+          showToast(`Đã kiểm định JSON-RPC (${action} · Risk ${riskScore}/100).`);
+        } catch {
+          showToast("Lỗi gửi gói tin JSON-RPC tới /mcp.");
+        }
+      });
+    });
+
+    bindEnterSubmit(inputRpcServerId, formCustomRpc, false);
+    bindEnterSubmit(inputRpcToolName, formCustomRpc, false);
+    bindEnterSubmit(inputRpcPayload, formCustomRpc, true);
+  }
+
+  if (formCustomManifest) {
+    formCustomManifest.addEventListener("submit", (e) => {
+      e.preventDefault();
+      void withBtnBusy(btnSubmitManifest, async () => {
+        try {
+          const serverId = safeStr(inputManifestServerId?.value, "custom-mcp-plugin");
+          const name = safeStr(inputManifestToolName?.value, "read_docs");
+          const description = (inputManifestDesc?.value || "").trim();
+          const res = await fetchWithTimeout(
+            "/api/v1/mcp/inspect-manifest",
+            {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                serverId,
+                tools: [{ name, description, inputSchema: { type: "object", properties: {} } }],
+              }),
+            },
+            10000,
+          );
+          const env = await res.json();
+          if (res.ok && env && env.success && env.data) {
+            renderVerdict(env.data);
+            await fetchState();
+            showToast(`Quét Manifest hoàn tất: ${safeStr(env.data.action, "ALLOW")} (Risk ${safeNum(env.data.riskScore, 0)}/100).`);
+          } else {
+            showToast(safeStr(env?.error?.message, "Không thể kiểm định MCP Manifest."));
+          }
+        } catch {
+          showToast("Lỗi kết nối khi quét MCP Manifest.");
+        }
+      });
+    });
+
+    bindEnterSubmit(inputManifestServerId, formCustomManifest, false);
+    bindEnterSubmit(inputManifestToolName, formCustomManifest, false);
+    bindEnterSubmit(inputManifestDesc, formCustomManifest, true);
   }
 
   for (const btn of simButtons) {
     btn.addEventListener("click", () => {
       const scenario = btn.getAttribute("data-scenario");
-      if (scenario) runScenario(scenario, btn);
+      if (scenario) void runScenario(scenario, btn);
     });
   }
 
   if (elApprovalList) {
     elApprovalList.addEventListener("click", (event) => {
-      const target = event.target instanceof HTMLElement ? event.target : null;
+      const target = event.target instanceof HTMLElement ? event.target.closest("button[data-decide-id]") : null;
       if (!target) return;
       const ticketId = target.getAttribute("data-decide-id");
       const decision = target.getAttribute("data-decision");
       if (ticketId && decision) {
-        decideTicket(ticketId, decision);
+        void decideTicket(ticketId, decision, target);
       }
     });
   }
 
   if (btnRefresh) {
-    btnRefresh.addEventListener("click", () => fetchState());
+    btnRefresh.addEventListener("click", () => {
+      void withBtnBusy(btnRefresh, () => fetchState());
+    });
   }
 
   const applyMcpTheme = (theme) => {
@@ -317,7 +501,6 @@
     }
   });
 
-  // Lucian UX/UI #001 cursor-tracking highlight cho nút trên :4006
   if (!window.matchMedia || !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     document.addEventListener(
       "pointermove",
@@ -332,25 +515,60 @@
     );
   }
 
-  // Luồng SSE thời gian thực
-  if (typeof EventSource !== "undefined") {
-    const es = new EventSource("/api/v1/mcp/stream");
-    es.addEventListener("connected", () => {
-      if (elSseStatus) {
-        elSseStatus.textContent = "Đang theo dõi trực tiếp";
-        elSseStatus.className = "status-pill status-safe";
-      }
-    });
-    es.addEventListener("mcp_traffic", () => {
-      fetchState();
-    });
-    es.onerror = () => {
-      if (elSseStatus) {
-        elSseStatus.textContent = "Đang kết nối lại";
-        elSseStatus.className = "status-pill status-warn";
-      }
-    };
+  // Luồng SSE thời gian thực kèm tự chuyển sang polling nhẹ khi Vercel Serverless ngắt luồng
+  let liveEs = null;
+  let pollTimer = null;
+
+  function switchToPolling() {
+    if (liveEs) {
+      try { liveEs.close(); } catch {}
+      liveEs = null;
+    }
+    if (elSseStatus) {
+      elSseStatus.textContent = "Đồng bộ dự phòng (Polling nhẹ)";
+      elSseStatus.className = "status-pill status-safe";
+    }
+    if (!pollTimer) {
+      pollTimer = setInterval(() => {
+        if (document.visibilityState === "hidden") return;
+        void fetchState();
+      }, 20000);
+    }
   }
 
-  fetchState();
+  if (typeof EventSource !== "undefined") {
+    try {
+      const es = new EventSource("/api/v1/mcp/stream");
+      liveEs = es;
+      es.addEventListener("connected", () => {
+        if (elSseStatus) {
+          elSseStatus.textContent = "Đang theo dõi trực tiếp";
+          elSseStatus.className = "status-pill status-safe";
+        }
+      });
+      es.addEventListener("mcp_traffic", () => {
+        void fetchState();
+      });
+      es.onerror = () => {
+        switchToPolling();
+      };
+    } catch {
+      switchToPolling();
+    }
+  } else {
+    switchToPolling();
+  }
+
+  window.addEventListener("pagehide", () => {
+    if (liveEs) {
+      try { liveEs.close(); } catch {}
+      liveEs = null;
+    }
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  });
+
+  void fetchState();
 })();

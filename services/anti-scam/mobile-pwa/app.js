@@ -1,7 +1,8 @@
 /**
  * TrustShield VN Mobile Super-App PWA Controller (/mobile)
  * 5 màn hình tương tác thật dùng đường dẫn cùng nguồn (/api/v1/scam/*),
- * tự phục hồi SSE an toàn trên Vercel Serverless & đồng bộ giao diện Sáng/Tối từ Dashboard cha.
+ * hỗ trợ phím Enter trực tiếp, timeout chống kẹt spinner, tự phục hồi SSE
+ * an toàn trên Vercel Serverless & đồng bộ giao diện Sáng/Tối từ Dashboard cha.
  */
 
 const VN_BANK_HOTLINES_15 = [
@@ -21,6 +22,53 @@ const VN_BANK_HOTLINES_15 = [
   ["MoMo", "1900 545441"],
   ["ZaloPay", "1900 545436"],
 ];
+
+function safeNum(value, fallback) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function safeStr(value, fallback) {
+  if (value === null || value === undefined) return fallback;
+  const s = String(value).trim();
+  return s.length > 0 && s !== "undefined" && s !== "NaN" ? s : fallback;
+}
+
+function fetchWithTimeout(url, options, timeoutMs) {
+  const ms = safeNum(timeoutMs, 10000);
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+    return fetch(url, Object.assign({}, options || {}, { signal: AbortSignal.timeout(ms) }));
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  return fetch(url, Object.assign({}, options || {}, { signal: ctrl.signal })).finally(() => clearTimeout(timer));
+}
+
+async function withBtnBusy(btn, fn) {
+  if (btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
+  }
+  try {
+    return await fn();
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.removeAttribute("aria-busy");
+    }
+  }
+}
+
+function bindEnterTrigger(inputEl, buttonEl, allowShiftNewline) {
+  if (!inputEl || !buttonEl) return;
+  inputEl.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter" || ev.isComposing) return;
+    if (allowShiftNewline && ev.shiftKey) return;
+    ev.preventDefault();
+    if (!buttonEl.disabled) buttonEl.click();
+  });
+}
 
 // 0. Embedded detection (iframe / ?embed=1)
 const isEmbedded = (() => {
@@ -86,6 +134,8 @@ document.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.classList.add("active");
     btn.setAttribute("aria-current", "page");
     targetScreen.classList.add("active");
+    const contentEl = document.querySelector(".content");
+    if (contentEl) contentEl.scrollTop = 0;
   });
 });
 
@@ -113,9 +163,9 @@ function prependSseEvent(evt) {
   if (sseFeed.querySelector("p")) sseFeed.innerHTML = "";
   const item = document.createElement("div");
   item.className = "sse-item";
-  const category = String(evt.category || "SCAM_ALERT");
-  const score = Number.isFinite(Number(evt.riskScore)) ? Number(evt.riskScore) : 0;
-  const summary = String(evt.summary || "Phát hiện dấu hiệu lừa đảo.");
+  const category = safeStr(evt.category, "SCAM_ALERT");
+  const score = safeNum(evt.riskScore, 0);
+  const summary = safeStr(evt.summary, "Phát hiện dấu hiệu lừa đảo.");
   item.textContent = `🚨 [${category}] Risk ${score}/100 — ${summary}`;
   sseFeed.prepend(item);
   while (sseFeed.children.length > 8) sseFeed.lastChild.remove();
@@ -127,9 +177,11 @@ let sseErrorCount = 0;
 
 async function pollMetricsSnapshot() {
   try {
-    const res = await fetch("/api/v1/scam/metrics", {
-      headers: { accept: "application/json" },
-    });
+    const res = await fetchWithTimeout(
+      "/api/v1/scam/metrics",
+      { headers: { accept: "application/json" } },
+      6000,
+    );
     if (!res.ok) {
       if (sseStatus) {
         sseStatus.textContent = "● Chế độ ngoại tuyến (Danh bạ SOS 15 ngân hàng & NLP dự phòng sẵn sàng)";
@@ -139,8 +191,8 @@ async function pollMetricsSnapshot() {
     const json = await res.json();
     const d = json && json.data ? json.data : null;
     if (sseStatus && d) {
-      const total = Number(d.totalScans ?? d.totalRequests ?? 0);
-      const blocked = Number(d.blockedCount ?? d.scamsBlocked ?? 0);
+      const total = safeNum(d.totalScans ?? d.totalRequests, 0);
+      const blocked = safeNum(d.blockedCount ?? d.scamsBlocked, 0);
       sseStatus.textContent = `● Chế độ đồng bộ dự phòng (Polling nhẹ · Đã quét ${total} · Chặn ${blocked})`;
     }
   } catch {
@@ -205,7 +257,6 @@ function startLiveAlertFeed() {
 
     es.onerror = () => {
       sseErrorCount += 1;
-      // Khi SSE bị ngắt do giới hạn thời gian Vercel Serverless hoặc mất mạng, đóng êm & chuyển sang polling nhẹ
       if (sseErrorCount >= 1 || es.readyState === EventSource.CLOSED) {
         switchToQuietPolling();
       }
@@ -232,7 +283,7 @@ window.addEventListener("pagehide", () => {
 
 startLiveAlertFeed();
 
-// 3. Screen 2: Vietnamese Teencode & 10-Layer NLP Deobfuscator (with Offline Fallback)
+// 3. Screen 2: Vietnamese Teencode & 10-Layer NLP Deobfuscator (with Offline Fallback + Enter Key)
 const NLP_PRESETS = {
   obf: "c.0.n.g a.n d13u tr4 yeu cau giu bi mat, tai v n e i d . a p k va chuy3n t13n g4p vao tai khoan tam giu!",
   emoji: "n.g.a.n h.a.n.g bao huy phi thuong nien, doc ma o⚡t⚡p 6 so ngay keo bi khoa the!",
@@ -287,13 +338,17 @@ function offlineNlpFallback(rawText) {
 function renderNlpResult(d) {
   const out = document.getElementById("nlp-output");
   if (!out || !d) return;
-  const cls = d.riskScore >= 60 ? "danger" : d.riskScore >= 28 ? "warn" : "safe";
+  const riskScore = safeNum(d.riskScore, 0);
+  const predictedLabel = safeStr(d.predictedLabel, riskScore >= 55 ? "SCAM_SUSPECTED" : "BENIGN");
+  const confidencePct = safeNum(d.confidencePct, 85);
+  const isScam = typeof d.isScam === "boolean" ? d.isScam : riskScore >= 55;
+  const cls = riskScore >= 60 ? "danger" : riskScore >= 28 ? "warn" : "safe";
   out.innerHTML = "";
   const box = document.createElement("div");
   box.className = `result-panel ${cls}`;
 
   const head = document.createElement("strong");
-  head.textContent = `${d.isScam ? "🚨 LỪA ĐẢO" : "✅ AN TOÀN"} (${d.riskScore}/100 • ${d.predictedLabel} • Tin cậy ${d.confidencePct}%)`;
+  head.textContent = `${isScam ? "🚨 LỪA ĐẢO" : "✅ AN TOÀN"} (${riskScore}/100 • ${predictedLabel} • Tin cậy ${confidencePct}%)`;
   box.appendChild(head);
 
   if (d.deobfuscation?.decodedTokens?.length) {
@@ -305,7 +360,7 @@ function renderNlpResult(d) {
     d.deobfuscation.decodedTokens.slice(0, 6).forEach((t) => {
       const span = document.createElement("span");
       span.className = "decode-pill";
-      span.textContent = `${t.original} → ${t.decoded}`;
+      span.textContent = `${safeStr(t.original, "?")} → ${safeStr(t.decoded, "?")}`;
       decWrap.appendChild(span);
     });
     box.appendChild(decWrap);
@@ -314,36 +369,50 @@ function renderNlpResult(d) {
   const adv = document.createElement("p");
   adv.style.marginTop = "8px";
   adv.style.marginBottom = "0";
-  adv.textContent = d.urgentAdvice || "";
+  adv.textContent = safeStr(d.urgentAdvice, "Đã hoàn tất kiểm tra nội dung.");
   box.appendChild(adv);
   out.appendChild(box);
 }
 
+const nlpInputEl = document.getElementById("nlp-input");
+const nlpScanBtn = document.getElementById("btn-nlp-scan");
+
 document.querySelectorAll("[data-nlp-sample]").forEach((btn) => {
   btn.addEventListener("click", () => {
-    const input = document.getElementById("nlp-input");
-    if (input) input.value = NLP_PRESETS[btn.getAttribute("data-nlp-sample")] || "";
+    if (nlpInputEl) nlpInputEl.value = NLP_PRESETS[btn.getAttribute("data-nlp-sample")] || "";
   });
 });
 
-document.getElementById("btn-nlp-scan")?.addEventListener("click", async () => {
-  const text = document.getElementById("nlp-input")?.value || "";
-  const out = document.getElementById("nlp-output");
-  if (!out) return;
-  out.textContent = "⏳ Đang phá mã 10 tầng & phân loại NLP...";
-  try {
-    const res = await fetch("/api/v1/scam/omega/nlp-classify", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text }),
-    });
-    if (!res.ok) throw new Error(`HTTP_${res.status}`);
-    const json = await res.json();
-    if (!json || !json.data) throw new Error("EMPTY_DATA");
-    renderNlpResult(json.data);
-  } catch {
-    renderNlpResult(offlineNlpFallback(text));
-  }
+bindEnterTrigger(nlpInputEl, nlpScanBtn, true);
+
+nlpScanBtn?.addEventListener("click", () => {
+  void withBtnBusy(nlpScanBtn, async () => {
+    const text = (nlpInputEl?.value || "").trim();
+    const out = document.getElementById("nlp-output");
+    if (!out) return;
+    if (!text) {
+      out.textContent = "⚠️ Vui lòng nhập nội dung tin nhắn cần kiểm tra.";
+      return;
+    }
+    out.textContent = "⏳ Đang phá mã 10 tầng & phân loại NLP...";
+    try {
+      const res = await fetchWithTimeout(
+        "/api/v1/scam/omega/nlp-classify",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ text }),
+        },
+        10000,
+      );
+      if (!res.ok) throw new Error(`HTTP_${res.status}`);
+      const json = await res.json();
+      if (!json || !json.data) throw new Error("EMPTY_DATA");
+      renderNlpResult(json.data);
+    } catch {
+      renderNlpResult(offlineNlpFallback(text));
+    }
+  });
 });
 
 // 4. Screen 3: Receipt Binary Forensics (6 Built-in Samples + File Upload + Heatmap Canvas)
@@ -352,13 +421,14 @@ function drawForensicsHeatmap(suspicionScore, highlightClone) {
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
+  const score = safeNum(suspicionScore, 0);
   ctx.fillStyle = "#020617";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   for (let y = 0; y < canvas.height; y += 8) {
     for (let x = 0; x < canvas.width; x += 8) {
-      const hotZone = suspicionScore >= 55 && x >= 112 && x <= 208 && y >= 40 && y <= 76;
-      const intensity = hotZone ? 0.88 : suspicionScore >= 55 ? 0.14 : 0.06;
+      const hotZone = score >= 55 && x >= 112 && x <= 208 && y >= 40 && y <= 76;
+      const intensity = hotZone ? 0.88 : score >= 55 ? 0.14 : 0.06;
       ctx.fillStyle = hotZone
         ? `rgba(239, 68, 68, ${intensity})`
         : `rgba(16, 185, 129, ${intensity + 0.08})`;
@@ -370,9 +440,9 @@ function drawForensicsHeatmap(suspicionScore, highlightClone) {
   ctx.fillText(
     highlightClone
       ? "COPY-MOVE / ELA: PHÁT HIỆN NHÂN BẢN SỐ '0'"
-      : suspicionScore >= 55
-        ? `FORENSIC HEATMAP: RỦI RO GIẢ MẠO ${suspicionScore}/100`
-        : `FORENSIC HEATMAP: ĐỒNG NHẤT NỀN (${suspicionScore}/100)`,
+      : score >= 55
+        ? `FORENSIC HEATMAP: RỦI RO GIẢ MẠO ${score}/100`
+        : `FORENSIC HEATMAP: ĐỒNG NHẤT NỀN (${score}/100)`,
     8,
     18,
   );
@@ -421,13 +491,13 @@ function makeSampleCopyMoveRgba() {
 function renderForensicsResult(title, score, verdict, signals, isCopyMove) {
   const out = document.getElementById("forensics-output");
   if (!out) return;
-  const numScore = Number.isFinite(Number(score)) ? Number(score) : 0;
+  const numScore = safeNum(score, 0);
   const cls = numScore >= 55 ? "danger" : numScore >= 25 ? "warn" : "safe";
   out.innerHTML = "";
   const box = document.createElement("div");
   box.className = `result-panel ${cls}`;
   const h = document.createElement("strong");
-  h.textContent = `${title} → ${verdict} (${numScore}/100)`;
+  h.textContent = `${safeStr(title, "Giám định")} → ${safeStr(verdict, "CHECKED")} (${numScore}/100)`;
   box.appendChild(h);
   const ul = document.createElement("ul");
   ul.style.margin = "6px 0 0 16px";
@@ -435,7 +505,7 @@ function renderForensicsResult(title, score, verdict, signals, isCopyMove) {
   const items = Array.isArray(signals) && signals.length ? signals : ["Không phát hiện bất thường nhị phân."];
   items.slice(0, 4).forEach((s) => {
     const li = document.createElement("li");
-    li.textContent = String(s);
+    li.textContent = safeStr(s, "Đã hoàn tất phân tích.");
     ul.appendChild(li);
   });
   box.appendChild(ul);
@@ -444,69 +514,95 @@ function renderForensicsResult(title, score, verdict, signals, isCopyMove) {
 }
 
 document.querySelectorAll("[data-bill-sample]").forEach((btn) => {
-  btn.addEventListener("click", async () => {
-    const kind = btn.getAttribute("data-bill-sample");
-    const out = document.getElementById("forensics-output");
-    if (out) out.textContent = "⏳ Đang phân tích cấu trúc nhị phân & ELA...";
-    try {
-      if (kind === "quishing") {
-        const r = await fetch("/api/v1/scam/inspect-vietqr", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ qrPayload: "https://vneid.login-verify.top/nhan-hoan-thue.apk" }),
-        });
-        if (!r.ok) throw new Error(`HTTP_${r.status}`);
-        const d = (await r.json()).data;
-        renderForensicsResult("VietQR Quishing", d.riskScore, d.isValidVietQr ? "VALID" : "BLOCK_QUISHING", d.warnings, false);
-        return;
-      }
-      if (kind === "zalo_tcb") {
-        const r = await fetch("/api/v1/scam/analyze-receipt-deep", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            fileName: "zalo-tcb.png",
-            mimeType: "image/png",
-            imageBase64: makeSamplePngWithTrailingB64(false),
-            bankNameHint: "Techcombank",
-            transactionRef: "TCB-FAKE-999",
-            formattedAmountText: "5.000.000 VNĐ",
-            claimedAmountVnd: 5000000,
-            amountInWords: "năm trăm nghìn đồng",
-          }),
-        });
-        if (!r.ok) throw new Error(`HTTP_${r.status}`);
-        const d = (await r.json()).data;
-        renderForensicsResult("Bill Zalo Mất EXIF (12 Bank Template)", d.suspicionScore, d.verdict, d.forensicSignals, false);
-        return;
-      }
+  btn.addEventListener("click", () => {
+    void withBtnBusy(btn, async () => {
+      const kind = btn.getAttribute("data-bill-sample");
+      const out = document.getElementById("forensics-output");
+      if (out) out.textContent = "⏳ Đang phân tích cấu trúc nhị phân & ELA...";
+      try {
+        if (kind === "quishing") {
+          const r = await fetchWithTimeout(
+            "/api/v1/scam/inspect-vietqr",
+            {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ qrPayload: "https://vneid.login-verify.top/nhan-hoan-thue.apk" }),
+            },
+            10000,
+          );
+          if (!r.ok) throw new Error(`HTTP_${r.status}`);
+          const d = (await r.json()).data || {};
+          renderForensicsResult(
+            "VietQR Quishing",
+            d.riskScore,
+            d.isValidVietQr ? "VALID" : "BLOCK_QUISHING",
+            d.warnings,
+            false,
+          );
+          return;
+        }
+        if (kind === "zalo_tcb") {
+          const r = await fetchWithTimeout(
+            "/api/v1/scam/analyze-receipt-deep",
+            {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                fileName: "zalo-tcb.png",
+                mimeType: "image/png",
+                imageBase64: makeSamplePngWithTrailingB64(false),
+                bankNameHint: "Techcombank",
+                transactionRef: "TCB-FAKE-999",
+                formattedAmountText: "5.000.000 VNĐ",
+                claimedAmountVnd: 5000000,
+                amountInWords: "năm trăm nghìn đồng",
+              }),
+            },
+            10000,
+          );
+          if (!r.ok) throw new Error(`HTTP_${r.status}`);
+          const d = (await r.json()).data || {};
+          renderForensicsResult("Bill Zalo Mất EXIF (12 Bank Template)", d.suspicionScore, d.verdict, d.forensicSignals, false);
+          return;
+        }
 
-      const body =
-        kind === "ps_dqt"
-          ? { fileName: "photoshop-no-exif.jpg", imageBase64: makeSamplePhotoshopJpegB64() }
-          : kind === "png_iend"
-            ? { fileName: "hidden-iend.png", imageBase64: makeSamplePngWithTrailingB64(true) }
-            : kind === "copymove"
-              ? { fileName: "cloned-zeros.rgba", rgbaProbe: makeSampleCopyMoveRgba() }
-              : { fileName: "clean-ios.png", imageBase64: makeSamplePngWithTrailingB64(false) };
+        const body =
+          kind === "ps_dqt"
+            ? { fileName: "photoshop-no-exif.jpg", imageBase64: makeSamplePhotoshopJpegB64() }
+            : kind === "png_iend"
+              ? { fileName: "hidden-iend.png", imageBase64: makeSamplePngWithTrailingB64(true) }
+              : kind === "copymove"
+                ? { fileName: "cloned-zeros.rgba", rgbaProbe: makeSampleCopyMoveRgba() }
+                : { fileName: "clean-ios.png", imageBase64: makeSamplePngWithTrailingB64(false) };
 
-      const r = await fetch("/api/v1/scam/omega/binary-forensics", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (!r.ok) throw new Error(`HTTP_${r.status}`);
-      const d = (await r.json()).data;
-      renderForensicsResult(
-        `Binary Forensics (${d.format})`,
-        d.suspicionScore,
-        d.verdict,
-        d.forensicSignals,
-        Boolean(d.copyMove?.copyMoveDetected),
-      );
-    } catch {
-      renderForensicsResult("Giám định tạm gián đoạn", 0, "RETRY", ["Không thể kết nối máy chủ giám định. Hãy thử lại sau vài giây."], false);
-    }
+        const r = await fetchWithTimeout(
+          "/api/v1/scam/omega/binary-forensics",
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(body),
+          },
+          10000,
+        );
+        if (!r.ok) throw new Error(`HTTP_${r.status}`);
+        const d = (await r.json()).data || {};
+        renderForensicsResult(
+          `Binary Forensics (${safeStr(d.format, "IMAGE")})`,
+          d.suspicionScore,
+          d.verdict,
+          d.forensicSignals,
+          Boolean(d.copyMove?.copyMoveDetected),
+        );
+      } catch {
+        renderForensicsResult(
+          "Giám định tạm gián đoạn",
+          0,
+          "RETRY",
+          ["Không thể kết nối máy chủ giám định. Hãy thử lại sau vài giây."],
+          false,
+        );
+      }
+    });
   });
 });
 
@@ -520,18 +616,34 @@ document.getElementById("receipt-file")?.addEventListener("change", (ev) => {
   const reader = new FileReader();
   reader.onload = async () => {
     try {
-      const r = await fetch("/api/v1/scam/omega/binary-forensics", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ fileName: file.name, imageBase64: String(reader.result || "") }),
-      });
+      const r = await fetchWithTimeout(
+        "/api/v1/scam/omega/binary-forensics",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ fileName: file.name, imageBase64: String(reader.result || "") }),
+        },
+        12000,
+      );
       const json = await r.json();
       if (!r.ok || !json.success || !json.data) {
-        renderForensicsResult("Tệp không hợp lệ", 0, "REJECTED", [json?.error?.message || "Chỉ chấp nhận ảnh JPEG/PNG/WebP hợp lệ."], false);
+        renderForensicsResult(
+          "Tệp không hợp lệ",
+          0,
+          "REJECTED",
+          [safeStr(json?.error?.message, "Chỉ chấp nhận ảnh JPEG/PNG/WebP hợp lệ.")],
+          false,
+        );
         return;
       }
       const d = json.data;
-      renderForensicsResult(`File tải lên (${d.format})`, d.suspicionScore, d.verdict, d.forensicSignals, Boolean(d.copyMove?.copyMoveDetected));
+      renderForensicsResult(
+        `File tải lên (${safeStr(d.format, "IMAGE")})`,
+        d.suspicionScore,
+        d.verdict,
+        d.forensicSignals,
+        Boolean(d.copyMove?.copyMoveDetected),
+      );
     } catch {
       renderForensicsResult("Lỗi tải lên", 0, "RETRY", ["Không gửi được ảnh tới máy chủ giám định. Hãy kiểm tra kết nối."], false);
     }
@@ -571,110 +683,125 @@ function renderDeepfakeChallenges(riskScore, probability, challenges) {
   if (!chRoot) return;
   chRoot.innerHTML = "";
   const h = document.createElement("h2");
-  h.textContent = `🛡️ 3 Thử Thách Phá Deepfake (Risk ${riskScore}/100 • Xác suất AI ${probability}%)`;
+  h.textContent = `🛡️ 3 Thử Thách Phá Deepfake (Risk ${safeNum(riskScore, 94)}/100 • Xác suất AI ${safeNum(probability, 92)}%)`;
   chRoot.appendChild(h);
-  (challenges && challenges.length ? challenges : FALLBACK_CHALLENGES).forEach((c) => {
+  (Array.isArray(challenges) && challenges.length ? challenges : FALLBACK_CHALLENGES).forEach((c) => {
     const p = document.createElement("p");
     const st = document.createElement("strong");
-    st.textContent = String(c.title || "Thử thách xác minh");
+    st.textContent = safeStr(c.title, "Thử thách xác minh");
     p.appendChild(st);
     p.appendChild(document.createElement("br"));
-    p.appendChild(document.createTextNode(String(c.instruction || "")));
+    p.appendChild(document.createTextNode(safeStr(c.instruction, "")));
     chRoot.appendChild(p);
   });
 }
 
 document.getElementById("btn-stop-call")?.addEventListener("click", stopDeepfakeSim);
-document.getElementById("btn-start-call")?.addEventListener("click", async () => {
-  stopDeepfakeSim();
-  const card = document.getElementById("call-card");
-  const tr = document.getElementById("call-transcript");
-  if (!card || !tr) return;
-  card.classList.add("ringing");
-  try {
-    if (navigator.vibrate) navigator.vibrate([250, 150, 250]);
-  } catch {
-    // ignore
-  }
-
-  let step = 0;
-  tr.textContent = CALL_LINES[0];
-  callTimer = setInterval(() => {
-    step += 1;
-    if (step >= CALL_LINES.length) {
-      clearInterval(callTimer);
-      callTimer = null;
-      return;
+const startCallBtn = document.getElementById("btn-start-call");
+startCallBtn?.addEventListener("click", () => {
+  void withBtnBusy(startCallBtn, async () => {
+    stopDeepfakeSim();
+    const card = document.getElementById("call-card");
+    const tr = document.getElementById("call-transcript");
+    if (!card || !tr) return;
+    card.classList.add("ringing");
+    try {
+      if (
+        typeof navigator.vibrate === "function" &&
+        navigator.userActivation &&
+        navigator.userActivation.hasBeenActive
+      ) {
+        navigator.vibrate([250, 150, 250]);
+      }
+    } catch {
+      // ignore
     }
-    tr.textContent += "\n" + CALL_LINES[step];
-  }, 1100);
 
-  try {
-    if ("speechSynthesis" in window) {
-      const utter = new SpeechSynthesisUtterance(
-        "Cảnh báo đỏ! Phát hiện cuộc gọi nghi vấn Deepfake giả danh công an. Tuyệt đối không chuyển tiền và hãy yêu cầu người gọi vẫy tay ngang mũi!",
+    let step = 0;
+    tr.textContent = CALL_LINES[0];
+    callTimer = setInterval(() => {
+      step += 1;
+      if (step >= CALL_LINES.length) {
+        clearInterval(callTimer);
+        callTimer = null;
+        return;
+      }
+      tr.textContent += "\n" + CALL_LINES[step];
+    }, 1100);
+
+    try {
+      if ("speechSynthesis" in window) {
+        const utter = new SpeechSynthesisUtterance(
+          "Cảnh báo đỏ! Phát hiện cuộc gọi nghi vấn Deepfake giả danh công an. Tuyệt đối không chuyển tiền và hãy yêu cầu người gọi vẫy tay ngang mũi!",
+        );
+        utter.lang = "vi-VN";
+        window.speechSynthesis.speak(utter);
+      }
+    } catch {
+      // ignore speechSynthesis autoplay restriction
+    }
+
+    try {
+      const r = await fetchWithTimeout(
+        "/api/v1/scam/analyze-deepfake-call",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            claimedIdentity: "POLICE_GOV",
+            callerNumber: "+85598765432",
+            callDurationSec: 9,
+            lipSyncLagMs: 280,
+            rigidFrame: true,
+            abnormalBlink: true,
+            requestedAmountVnd: 25000000,
+            recipientNameMatchesCaller: false,
+            transcript: "Cán bộ công an gọi video lệnh bắt rửa tiền, mạng yếu tắt máy chuyển gấp vào STK bạn!",
+          }),
+        },
+        10000,
       );
-      utter.lang = "vi-VN";
-      window.speechSynthesis.speak(utter);
+      if (!r.ok) throw new Error(`HTTP_${r.status}`);
+      const d = (await r.json()).data || {};
+      renderDeepfakeChallenges(d.riskScore, d.deepfakeProbability, d.livenessChallenges);
+    } catch {
+      renderDeepfakeChallenges(94, 92, FALLBACK_CHALLENGES);
     }
-  } catch {
-    // ignore speechSynthesis autoplay restriction
-  }
-
-  try {
-    const r = await fetch("/api/v1/scam/analyze-deepfake-call", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        claimedIdentity: "POLICE_GOV",
-        callerNumber: "+85598765432",
-        callDurationSec: 9,
-        lipSyncLagMs: 280,
-        rigidFrame: true,
-        abnormalBlink: true,
-        requestedAmountVnd: 25000000,
-        recipientNameMatchesCaller: false,
-        transcript: "Cán bộ công an gọi video lệnh bắt rửa tiền, mạng yếu tắt máy chuyển gấp vào STK bạn!",
-      }),
-    });
-    if (!r.ok) throw new Error(`HTTP_${r.status}`);
-    const d = (await r.json()).data;
-    renderDeepfakeChallenges(d.riskScore, d.deepfakeProbability, d.livenessChallenges);
-  } catch {
-    renderDeepfakeChallenges(94, 92, FALLBACK_CHALLENGES);
-  }
+  });
 });
 
-// 6. Screen 5: Anti-Scam Dojo (20 Scenarios + SHA-256 Certificate)
+// 6. Screen 5: Anti-Scam Dojo (20 Scenarios + SHA-256 Certificate + Enter Key)
 const dojoAnswers = new Map();
 async function loadDojo() {
   const container = document.getElementById("dojo-container");
   const prog = document.getElementById("dojo-progress");
   if (!container || !prog) return;
   try {
-    const r = await fetch("/api/v1/scam/omega/dojo/scenarios");
+    const r = await fetchWithTimeout("/api/v1/scam/omega/dojo/scenarios", {}, 10000);
     if (!r.ok) throw new Error(`HTTP_${r.status}`);
-    const data = (await r.json()).data;
-    prog.textContent = `Đã nạp ${data.count} tình huống thực chiến VN 2026 — Chọn đáp án rồi bấm Chấm Điểm!`;
+    const data = (await r.json()).data || {};
+    const scenarios = Array.isArray(data.scenarios) ? data.scenarios : [];
+    const totalCount = safeNum(data.count, scenarios.length);
+    prog.textContent = `Đã nạp ${totalCount} tình huống thực chiến VN 2026 — Chọn đáp án rồi bấm Chấm Điểm!`;
     container.innerHTML = "";
-    data.scenarios.forEach((s, idx) => {
+    scenarios.forEach((s, idx) => {
       const box = document.createElement("div");
       box.style.marginBottom = "12px";
       const q = document.createElement("div");
       q.style.fontWeight = "700";
       q.style.marginBottom = "6px";
-      q.textContent = `Câu ${idx + 1}/${data.count} [${s.difficulty}]: ${s.prompt}`;
+      q.textContent = `Câu ${idx + 1}/${totalCount} [${safeStr(s.difficulty, "NORMAL")}]: ${safeStr(s.prompt, "")}`;
       box.appendChild(q);
-      s.options.forEach((optText, oIdx) => {
+      (Array.isArray(s.options) ? s.options : []).forEach((optText, oIdx) => {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "dojo-opt";
-        b.textContent = `${String.fromCharCode(65 + oIdx)}. ${optText}`;
+        b.textContent = `${String.fromCharCode(65 + oIdx)}. ${safeStr(optText, "")}`;
         b.addEventListener("click", () => {
           dojoAnswers.set(s.id, oIdx);
           box.querySelectorAll(".dojo-opt").forEach((x) => x.classList.remove("selected"));
           b.classList.add("selected");
-          prog.textContent = `Đã trả lời ${dojoAnswers.size}/${data.count} câu`;
+          prog.textContent = `Đã trả lời ${dojoAnswers.size}/${totalCount} câu`;
         });
         box.appendChild(b);
       });
@@ -685,49 +812,62 @@ async function loadDojo() {
   }
 }
 
-document.getElementById("btn-grade-dojo")?.addEventListener("click", async () => {
-  const root = document.getElementById("dojo-result");
-  if (!root) return;
-  const answers = Array.from(dojoAnswers.entries()).map(([scenarioId, selectedIndex]) => ({
-    scenarioId,
-    selectedIndex,
-  }));
-  const playerName = (document.getElementById("dojo-player")?.value || "").trim() || "Công dân Việt Nam";
-  root.textContent = "⏳ Đang chấm điểm & ký Chứng nhận SHA-256...";
-  try {
-    const r = await fetch("/api/v1/scam/omega/dojo/grade", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ playerName, answers }),
-    });
-    if (!r.ok) throw new Error(`HTTP_${r.status}`);
-    const d = (await r.json()).data;
-    root.innerHTML = "";
-    const panel = document.createElement("div");
-    panel.className = `result-panel ${d.immunityScore >= 75 ? "safe" : "warn"}`;
+const dojoPlayerEl = document.getElementById("dojo-player");
+const gradeDojoBtn = document.getElementById("btn-grade-dojo");
+bindEnterTrigger(dojoPlayerEl, gradeDojoBtn, false);
 
-    const title = document.createElement("strong");
-    title.textContent = String(d.rankTitle || "Hoàn thành diễn tập");
-    panel.appendChild(title);
-    panel.appendChild(document.createElement("br"));
+gradeDojoBtn?.addEventListener("click", () => {
+  void withBtnBusy(gradeDojoBtn, async () => {
+    const root = document.getElementById("dojo-result");
+    if (!root) return;
+    const answers = Array.from(dojoAnswers.entries()).map(([scenarioId, selectedIndex]) => ({
+      scenarioId,
+      selectedIndex,
+    }));
+    const playerName = safeStr(dojoPlayerEl?.value, "Công dân Việt Nam");
+    root.textContent = "⏳ Đang chấm điểm & ký Chứng nhận SHA-256...";
+    try {
+      const r = await fetchWithTimeout(
+        "/api/v1/scam/omega/dojo/grade",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ playerName, answers }),
+        },
+        10000,
+      );
+      if (!r.ok) throw new Error(`HTTP_${r.status}`);
+      const d = (await r.json()).data || {};
+      const immunityScore = safeNum(d.immunityScore, 0);
+      const correctCount = safeNum(d.correctCount, 0);
+      const totalAnswered = safeNum(d.totalAnswered, answers.length);
+      root.innerHTML = "";
+      const panel = document.createElement("div");
+      panel.className = `result-panel ${immunityScore >= 75 ? "safe" : "warn"}`;
 
-    panel.appendChild(
-      document.createTextNode(
-        `Điểm Miễn Dịch Lừa Đảo: ${d.immunityScore}/100 (${d.correctCount}/${d.totalAnswered} câu đúng)`,
-      ),
-    );
+      const title = document.createElement("strong");
+      title.textContent = safeStr(d.rankTitle, "Hoàn thành diễn tập");
+      panel.appendChild(title);
+      panel.appendChild(document.createElement("br"));
 
-    const cert = document.createElement("small");
-    cert.className = "cert-meta";
-    cert.textContent = `Chứng nhận số: ${d.certificate?.certificateId || "N/A"}\nSHA-256: ${d.certificate?.certificateSha256 || "N/A"}`;
-    panel.appendChild(cert);
-    root.appendChild(panel);
-  } catch {
-    root.textContent = "⚠️ Chưa chấm điểm được — hãy kiểm tra kết nối mạng rồi bấm lại.";
-  }
+      panel.appendChild(
+        document.createTextNode(
+          `Điểm Miễn Dịch Lừa Đảo: ${immunityScore}/100 (${correctCount}/${totalAnswered} câu đúng)`,
+        ),
+      );
+
+      const cert = document.createElement("small");
+      cert.className = "cert-meta";
+      cert.textContent = `Chứng nhận số: ${safeStr(d.certificate?.certificateId, "N/A")}\nSHA-256: ${safeStr(d.certificate?.certificateSha256, "N/A")}`;
+      panel.appendChild(cert);
+      root.appendChild(panel);
+    } catch {
+      root.textContent = "⚠️ Chưa chấm điểm được — hãy kiểm tra kết nối mạng rồi bấm lại.";
+    }
+  });
 });
 
-// 7. v2.0 E-Commerce & Shipper COD Shield
+// 7. v2.0 E-Commerce & Shipper COD Shield (+ Enter Key)
 const COD_PRESETS = {
   fake_shipper: {
     trackingCode: "FAKE-GHTK-999",
@@ -748,47 +888,67 @@ const COD_PRESETS = {
   },
 };
 
+const codCodeEl = document.getElementById("pwa-cod-code");
+const codMsgEl = document.getElementById("pwa-cod-msg");
+const codBtn = document.getElementById("btn-pwa-cod");
+
 let pendingCodExtra = {};
 document.querySelectorAll("[data-cod-sample]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const p = COD_PRESETS[btn.getAttribute("data-cod-sample")];
     if (!p) return;
-    const codeEl = document.getElementById("pwa-cod-code");
-    const msgEl = document.getElementById("pwa-cod-msg");
-    if (codeEl) codeEl.value = p.trackingCode || "";
-    if (msgEl) msgEl.value = p.messageText || "";
+    if (codCodeEl) codCodeEl.value = p.trackingCode || "";
+    if (codMsgEl) codMsgEl.value = p.messageText || "";
     pendingCodExtra = p;
   });
 });
 
-document.getElementById("btn-pwa-cod")?.addEventListener("click", async () => {
-  const trackingCode = (document.getElementById("pwa-cod-code")?.value || "").trim();
-  const messageText = (document.getElementById("pwa-cod-msg")?.value || "").trim();
-  const out = document.getElementById("pwa-cod-output");
-  if (!out) return;
-  out.textContent = "⏳ Đang kiểm tra Shipper COD & Mã vận đơn...";
-  const payload = Object.assign({}, pendingCodExtra, { trackingCode: trackingCode || undefined, messageText });
-  try {
-    const r = await fetch("/api/v1/scam/prod/verify-ecommerce", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (!r.ok) throw new Error(`HTTP_${r.status}`);
-    const d = (await r.json()).data;
-    const cls = d.riskScore >= 60 ? "danger" : d.riskScore >= 28 ? "warn" : "safe";
-    out.innerHTML = "";
-    const box = document.createElement("div");
-    box.className = `result-panel ${cls}`;
-    const head = document.createElement("strong");
-    head.textContent = `${d.verdict} (${d.riskScore}/100 • ${d.scamType})`;
-    box.appendChild(head);
-    box.appendChild(document.createElement("br"));
-    box.appendChild(document.createTextNode(String((d.redFlags && d.redFlags[0]) || d.urgentAdvice || "")));
-    out.appendChild(box);
-  } catch {
-    out.textContent = "⚠️ Không thể kiểm tra mã vận đơn lúc này — vui lòng thử lại.";
-  }
+bindEnterTrigger(codCodeEl, codBtn, false);
+bindEnterTrigger(codMsgEl, codBtn, false);
+
+codBtn?.addEventListener("click", () => {
+  void withBtnBusy(codBtn, async () => {
+    const trackingCode = (codCodeEl?.value || "").trim();
+    const messageText = (codMsgEl?.value || "").trim();
+    const out = document.getElementById("pwa-cod-output");
+    if (!out) return;
+    if (!trackingCode && !messageText) {
+      out.textContent = "⚠️ Vui lòng nhập mã vận đơn hoặc tin nhắn shipper cần kiểm tra.";
+      return;
+    }
+    out.textContent = "⏳ Đang kiểm tra Shipper COD & Mã vận đơn...";
+    const payload = Object.assign({}, pendingCodExtra, { trackingCode: trackingCode || undefined, messageText });
+    try {
+      const r = await fetchWithTimeout(
+        "/api/v1/scam/prod/verify-ecommerce",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        },
+        10000,
+      );
+      if (!r.ok) throw new Error(`HTTP_${r.status}`);
+      const d = (await r.json()).data || {};
+      const riskScore = safeNum(d.riskScore, 0);
+      const cls = riskScore >= 60 ? "danger" : riskScore >= 28 ? "warn" : "safe";
+      out.innerHTML = "";
+      const box = document.createElement("div");
+      box.className = `result-panel ${cls}`;
+      const head = document.createElement("strong");
+      head.textContent = `${safeStr(d.verdict, "CHECKED")} (${riskScore}/100 • ${safeStr(d.scamType, "ECOMMERCE_CHECK")})`;
+      box.appendChild(head);
+      box.appendChild(document.createElement("br"));
+      box.appendChild(
+        document.createTextNode(
+          safeStr((d.redFlags && d.redFlags[0]) || d.urgentAdvice, "Đã hoàn tất đối chiếu vận đơn."),
+        ),
+      );
+      out.appendChild(box);
+    } catch {
+      out.textContent = "⚠️ Không thể kiểm tra mã vận đơn lúc này — vui lòng thử lại.";
+    }
+  });
 });
 
 // 8. v2.0 Audio Deepfake .WAV FFT DSP Analyzer & 16-Band Spectrum Canvas
@@ -797,24 +957,25 @@ function drawFftSpectrum(bands, prob) {
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
+  const safeProb = safeNum(prob, 0);
   ctx.fillStyle = "#0f172a";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   const count = bands && bands.length ? bands.length : 16;
   const barW = Math.floor((canvas.width - 24) / count) - 3;
   for (let i = 0; i < count; i++) {
-    const val = bands && bands[i] ? bands[i].energyNorm : 12;
+    const val = bands && bands[i] ? safeNum(bands[i].energyNorm, 12) : 12;
     const h = Math.max(4, Math.round((val / 100) * (canvas.height - 34)));
     const x = 12 + i * (barW + 3);
     const y = canvas.height - 14 - h;
-    ctx.fillStyle = prob >= 65 ? (i >= 11 ? "#ef4444" : "#f59e0b") : "#10b981";
+    ctx.fillStyle = safeProb >= 65 ? (i >= 11 ? "#ef4444" : "#f59e0b") : "#10b981";
     ctx.fillRect(x, y, barW, h);
   }
   ctx.fillStyle = "#e2e8f0";
   ctx.font = "bold 10px monospace";
   ctx.fillText(
     bands && bands.length
-      ? `FFT 16-BAND (AI Prob: ${prob}% | Band 12-16 >7.5kHz)`
+      ? `FFT 16-BAND (AI Prob: ${safeProb}% | Band 12-16 >7.5kHz)`
       : "FFT 16-BAND: Tải file .wav hoặc chọn mẫu để soi phổ",
     8,
     14,
@@ -856,34 +1017,43 @@ async function runWavDspAnalysis(fileName, wavBase64) {
   if (!out) return;
   out.textContent = "⏳ Đang giải mã PCM & chạy Radix-2 FFT DSP...";
   try {
-    const r = await fetch("/api/v1/scam/prod/analyze-audio-wav", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ fileName, wavBase64 }),
-    });
+    const r = await fetchWithTimeout(
+      "/api/v1/scam/prod/analyze-audio-wav",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ fileName, wavBase64 }),
+      },
+      12000,
+    );
     const j = await r.json();
     if (!r.ok || !j.success || !j.data) {
-      out.textContent = `❌ ${j.error?.message || "Tệp WAV không hợp lệ."}`;
+      out.textContent = `❌ ${safeStr(j?.error?.message, "Tệp WAV không hợp lệ.")}`;
       return;
     }
     const d = j.data;
-    const cls = d.syntheticProbability >= 65 ? "danger" : d.syntheticProbability >= 35 ? "warn" : "safe";
+    const prob = safeNum(d.syntheticProbability, 0);
+    const metrics = d.acousticMetrics || {};
+    const hfDrop = metrics.hfCutoffDropDb !== undefined && metrics.hfCutoffDropDb !== null ? metrics.hfCutoffDropDb : "N/A";
+    const zeroSilence = Math.round(safeNum(metrics.zeroNoiseSilenceRatio, 0) * 100);
+    const jitter = metrics.pitchJitterPct !== undefined && metrics.pitchJitterPct !== null ? metrics.pitchJitterPct : "N/A";
+    const cls = prob >= 65 ? "danger" : prob >= 35 ? "warn" : "safe";
     out.innerHTML = "";
     const box = document.createElement("div");
     box.className = `result-panel ${cls}`;
 
     const head = document.createElement("strong");
-    head.textContent = `${d.verdict} (AI Clone: ${d.syntheticProbability}%)`;
+    head.textContent = `${safeStr(d.verdict, "ANALYZED")} (AI Clone: ${prob}%)`;
     box.appendChild(head);
     box.appendChild(document.createElement("br"));
 
-    const metricsLine = `HF Drop: ${d.acousticMetrics.hfCutoffDropDb ?? "N/A"} dB | Zero-Silence: ${Math.round(d.acousticMetrics.zeroNoiseSilenceRatio * 100)}% | Jitter: ${d.acousticMetrics.pitchJitterPct ?? "N/A"}%`;
+    const metricsLine = `HF Drop: ${hfDrop} dB | Zero-Silence: ${zeroSilence}% | Jitter: ${jitter}%`;
     box.appendChild(document.createTextNode(metricsLine));
     box.appendChild(document.createElement("br"));
-    box.appendChild(document.createTextNode(String(d.urgentAdvice || "")));
+    box.appendChild(document.createTextNode(safeStr(d.urgentAdvice, "Đã hoàn tất phân tích phổ âm thanh.")));
 
     out.appendChild(box);
-    drawFftSpectrum(d.spectrumBands, d.syntheticProbability);
+    drawFftSpectrum(d.spectrumBands, prob);
   } catch {
     out.textContent = "⚠️ Không thể phân tích tệp WAV lúc này — vui lòng thử lại.";
   }
@@ -891,8 +1061,10 @@ async function runWavDspAnalysis(fileName, wavBase64) {
 
 document.querySelectorAll("[data-wav-sample]").forEach((btn) => {
   btn.addEventListener("click", () => {
-    const mode = btn.getAttribute("data-wav-sample");
-    void runWavDspAnalysis(`demo-${mode}.wav`, buildDemoWavBase64(mode));
+    void withBtnBusy(btn, async () => {
+      const mode = btn.getAttribute("data-wav-sample");
+      await runWavDspAnalysis(`demo-${mode}.wav`, buildDemoWavBase64(mode));
+    });
   });
 });
 

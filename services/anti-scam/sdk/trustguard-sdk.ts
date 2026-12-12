@@ -229,6 +229,7 @@ export class TrustGuardSDK {
   }
 
   async preTransferGuard(ctx: PreTransferContext): Promise<PreTransferGuardResult> {
+    const safeAmount = Number.isFinite(Number(ctx.amountVnd)) ? Math.max(0, Number(ctx.amountVnd)) : 0;
     const combinedText = [
       ctx.recipientName ? `Người nhận: ${ctx.recipientName}` : "",
       ctx.transferNote ?? "",
@@ -279,10 +280,10 @@ export class TrustGuardSDK {
     }
 
     // Dấu hiệu chia nhỏ giao dịch né sinh trắc học Quyết định 2345 (9.000.000 - 9.999.999đ)
-    if (ctx.amountVnd >= 9_000_000 && ctx.amountVnd < 10_000_000 && score >= 40) {
+    if (safeAmount >= 9_000_000 && safeAmount < 10_000_000 && score >= 40) {
       score = Math.min(100, score + 12);
       reasons.push(
-        `Số tiền ${ctx.amountVnd.toLocaleString("vi-VN")}đ nằm sát ngưỡng 10 triệu (dấu hiệu né xác thực sinh trắc học QĐ 2345/QĐ-NHNN).`,
+        `Số tiền ${safeAmount.toLocaleString("vi-VN")}đ nằm sát ngưỡng 10 triệu (dấu hiệu né xác thực sinh trắc học QĐ 2345/QĐ-NHNN).`,
       );
     }
 
@@ -308,8 +309,8 @@ export class TrustGuardSDK {
 
     const subjectDigest = sha256HexPortable(
       canonicalizeJson({
-        amountVnd: ctx.amountVnd,
-        recipientAccount: ctx.recipientAccount,
+        amountVnd: safeAmount,
+        recipientAccount: String(ctx.recipientAccount ?? ""),
         noteHash: sha256HexPortable(ctx.transferNote ?? ""),
       }),
     );

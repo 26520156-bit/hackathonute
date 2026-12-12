@@ -41,11 +41,52 @@
     }, 4500);
   }
 
+  function safeNum(value, fallback) {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  function safeStr(value, fallback) {
+    if (value === null || value === undefined) return fallback;
+    const s = String(value).trim();
+    return s.length > 0 && s !== "undefined" && s !== "NaN" ? s : fallback;
+  }
+
+  async function withBtnBusy(btn, fn) {
+    if (btn) {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.setAttribute("aria-busy", "true");
+    }
+    try {
+      return await fn();
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.removeAttribute("aria-busy");
+      }
+    }
+  }
+
+  function bindEnter(inputEl, onEnter, allowShiftNewline) {
+    if (!inputEl) return;
+    inputEl.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter" || ev.isComposing) return;
+      if (allowShiftNewline && ev.shiftKey) return;
+      ev.preventDefault();
+      onEnter();
+    });
+  }
+
   async function apiJson(path, options) {
-    const res = await fetch(path, {
+    const reqOpts = {
       headers: { "Content-Type": "application/json" },
       ...(options || {}),
-    });
+    };
+    if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" && !reqOpts.signal) {
+      reqOpts.signal = AbortSignal.timeout(12000);
+    }
+    const res = await fetch(path, reqOpts);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       throw new Error(data.message || data.error || `HTTP ${res.status}`);
@@ -193,9 +234,10 @@
   }
 
   function renderSreStatus(sre) {
+    if (!sre) return;
     const memBadge = el("sre-memory-badge");
     if (memBadge && sre.memoryMb) {
-      memBadge.textContent = `RAM RSS: ${sre.memoryMb.rss} MB · Heap: ${sre.memoryMb.heapUsed} MB`;
+      memBadge.textContent = `RAM RSS: ${safeNum(sre.memoryMb.rss, 0)} MB · Heap: ${safeNum(sre.memoryMb.heapUsed, 0)} MB`;
     }
     const grid = el("sre-ports-grid");
     if (!grid) return;
@@ -204,14 +246,14 @@
         (svc) => `
       <div class="port-card">
         <div class="port-head">
-          <span class="port-title">${escapeHtml(svc.name)} (:${svc.port})</span>
-          <span class="status-pill ${pillClassForPortStatus(svc.status)}">${escapeHtml(svc.status)}</span>
+          <span class="port-title">${escapeHtml(safeStr(svc.name, "Service"))} (:${safeNum(svc.port, 0)})</span>
+          <span class="status-pill ${pillClassForPortStatus(svc.status)}">${escapeHtml(safeStr(svc.status, "UNKNOWN"))}</span>
         </div>
         <div class="port-metrics">
-          <span>SLA: <strong>${svc.uptimeSlaPct}%</strong></span>
-          <span>P50: <strong>${svc.latencyMs.p50}ms</strong></span>
-          <span>P95: <strong>${svc.latencyMs.p95}ms</strong></span>
-          <span>P99: <strong>${svc.latencyMs.p99}ms</strong></span>
+          <span>SLA: <strong>${safeNum(svc.uptimeSlaPct, 0)}%</strong></span>
+          <span>P50: <strong>${safeNum(svc.latencyMs?.p50, 0)}ms</strong></span>
+          <span>P95: <strong>${safeNum(svc.latencyMs?.p95, 0)}ms</strong></span>
+          <span>P99: <strong>${safeNum(svc.latencyMs?.p99, 0)}ms</strong></span>
         </div>
         <div class="muted">${svc.lastCheckedAt ? `Đo lúc ${escapeHtml(svc.lastCheckedAt)}` : "Chưa đo kiểm — nhấn Đo kiểm 4 Cổng"}</div>
       </div>`,
@@ -507,7 +549,7 @@
   function renderSiemEvents(queryRes) {
     const tbody = el("siem-events-body");
     if (!tbody) return;
-    const evs = queryRes.events || [];
+    const evs = queryRes?.events || [];
     if (evs.length === 0) {
       tbody.innerHTML = `<tr><td colspan="7" class="muted">Không có sự kiện nào khớp truy vấn Lucene.</td></tr>`;
       return;
@@ -516,13 +558,13 @@
       .map(
         (e) => `
       <tr>
-        <td class="mono">${escapeHtml(e.timestamp.slice(11, 19))}</td>
-        <td class="mono">${escapeHtml(e.service)}:${e.port}</td>
-        <td><span class="status-pill ${pillClassForSeverity(e.severity)}">${escapeHtml(e.severity)}</span></td>
-        <td class="mono"><strong>${escapeHtml(e.eventType)}</strong></td>
-        <td><span class="status-pill ${e.verdict === "BLOCK" ? "pill-crit" : e.verdict === "ALLOW" ? "pill-ok" : "pill-warn"}">${escapeHtml(e.verdict)}</span></td>
-        <td>${e.latencyMs}ms</td>
-        <td>${escapeHtml(e.message)}</td>
+        <td class="mono">${escapeHtml(safeStr(e.timestamp, "").slice(11, 19) || "—")}</td>
+        <td class="mono">${escapeHtml(safeStr(e.service, "soc"))}:${safeNum(e.port, 4004)}</td>
+        <td><span class="status-pill ${pillClassForSeverity(e.severity)}">${escapeHtml(safeStr(e.severity, "INFO"))}</span></td>
+        <td class="mono"><strong>${escapeHtml(safeStr(e.eventType, "EVENT"))}</strong></td>
+        <td><span class="status-pill ${e.verdict === "BLOCK" ? "pill-crit" : e.verdict === "ALLOW" ? "pill-ok" : "pill-warn"}">${escapeHtml(safeStr(e.verdict, "LOG"))}</span></td>
+        <td>${safeNum(e.latencyMs, 0)}ms</td>
+        <td>${escapeHtml(safeStr(e.message, "—"))}</td>
       </tr>`,
       )
       .join("");
@@ -530,9 +572,10 @@
 
   // --- RENDER: TAB 6 ENVELOPE KMS & ED25519 ---
   function renderKmsStatus(kms) {
+    if (!kms) return;
     const strip = el("kms-status-strip");
     if (strip) {
-      strip.innerHTML = `Active DEK: <strong>${escapeHtml(kms.activeKeyId)} (v${kms.activeDekVersion})</strong> · Tổng phiên bản: <strong>${kms.totalKeyVersions}</strong> · Root KEK: <span class="mono">${escapeHtml(kms.kekFingerprintSha256.slice(0, 16))}...</span> · Ed25519 PKI: <span class="mono">${escapeHtml(kms.ed25519.fingerprintSha256.slice(0, 16))}...</span>`;
+      strip.innerHTML = `Active DEK: <strong>${escapeHtml(safeStr(kms.activeKeyId, "dek-v1"))} (v${safeNum(kms.activeDekVersion, 1)})</strong> · Tổng phiên bản: <strong>${safeNum(kms.totalKeyVersions, 1)}</strong> · Root KEK: <span class="mono">${escapeHtml(safeStr(kms.kekFingerprintSha256, "").slice(0, 16) || "—")}...</span> · Ed25519 PKI: <span class="mono">${escapeHtml(safeStr(kms.ed25519?.fingerprintSha256, "").slice(0, 16) || "—")}...</span>`;
     }
     const tbody = el("kms-keys-body");
     if (!tbody) return;
@@ -540,10 +583,10 @@
       .map(
         (k) => `
       <tr>
-        <td class="mono"><strong>${escapeHtml(k.keyId)}</strong></td>
-        <td>${escapeHtml(k.algorithm)}</td>
-        <td><span class="status-pill ${k.status === "ACTIVE" ? "pill-ok" : k.status === "DECRYPT_ONLY" ? "pill-warn" : "pill-crit"}">${escapeHtml(k.status)}</span></td>
-        <td>${escapeHtml(k.reason)}</td>
+        <td class="mono"><strong>${escapeHtml(safeStr(k.keyId, "—"))}</strong></td>
+        <td>${escapeHtml(safeStr(k.algorithm, "AES-256-GCM"))}</td>
+        <td><span class="status-pill ${k.status === "ACTIVE" ? "pill-ok" : k.status === "DECRYPT_ONLY" ? "pill-warn" : "pill-crit"}">${escapeHtml(safeStr(k.status, "ACTIVE"))}</span></td>
+        <td>${escapeHtml(safeStr(k.reason, "—"))}</td>
       </tr>`,
       )
       .join("");
@@ -625,7 +668,9 @@
   async function loadCases() {
     const status = el("filter-status")?.value || "ALL";
     const severity = el("filter-severity")?.value || "ALL";
+    const q = (el("input-case-search")?.value || "").trim();
     const qs = new URLSearchParams({ status, severity });
+    if (q) qs.set("q", q);
     const data = await apiJson(`/api/soc/cases?${qs.toString()}`);
     renderCases(data.cases || []);
   }
@@ -692,118 +737,154 @@
 
   // --- EVENT BINDINGS ---
   function bindEvents() {
-    el("btn-refresh-all").addEventListener("click", async () => {
-      await loadAll();
-      showToast("Đã đồng bộ dữ liệu toàn hệ thống SOC V2.0.");
-    });
-
-    el("btn-probe-sre").addEventListener("click", async () => {
-      try {
-        const res = await apiJson("/api/soc/sre/probe", { method: "POST", body: "{}" });
-        renderSreStatus(res.status);
-        showToast(`Đã đo kiểm 4 cổng hệ sinh thái (${res.status.ecosystemSummary.servicesUp}/4 đang hoạt động).`);
-      } catch (err) {
-        showToast(`Lỗi đo kiểm SRE: ${err.message}`);
-      }
-    });
-
-    el("btn-verify-audit").addEventListener("click", async () => {
-      try {
-        const data = await apiJson("/api/soc/audit/verify");
-        const ok = data.integrity.ok;
-        el("audit-verify-summary").innerHTML = ok
-          ? `<strong>Xác thực thành công 100%</strong> · ${data.integrity.totalEntries} bản ghi hợp lệ · Head SHA-256: <span class="mono">${escapeHtml(data.integrity.headHash || "GENESIS")}</span>`
-          : `<strong>CẢNH BÁO:</strong> Phát hiện sửa lén tại vị trí #${data.integrity.brokenAt}!`;
-        showToast(ok ? "Chuỗi băm SHA-256 toàn vẹn 100%." : "Phát hiện đứt gãy chuỗi SHA-256!");
-      } catch (err) {
-        showToast(`Lỗi xác thực Audit Chain: ${err.message}`);
-      }
-    });
-
-    el("form-create-case").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      try {
-        const payload = {
-          title: el("input-case-title").value.trim(),
-          severity: el("input-case-severity").value,
-          category: el("input-case-category").value.trim(),
-          description: el("input-case-description").value.trim(),
-        };
-        const res = await apiJson("/api/soc/cases", { method: "POST", body: JSON.stringify(payload) });
-        el("input-case-title").value = "";
-        el("input-case-description").value = "";
+    el("btn-refresh-all").addEventListener("click", () => {
+      void withBtnBusy(el("btn-refresh-all"), async () => {
         await loadAll();
-        showToast(`Đã mở hồ sơ ${res.caseData.caseId} (SLA ${res.caseData.slaMinutes} phút).`);
-      } catch (err) {
-        showToast(`Không thể mở hồ sơ: ${err.message}`);
-      }
+        showToast("Đã đồng bộ dữ liệu toàn hệ thống SOC V2.0.");
+      });
     });
 
+    el("btn-probe-sre").addEventListener("click", () => {
+      void withBtnBusy(el("btn-probe-sre"), async () => {
+        try {
+          const res = await apiJson("/api/soc/sre/probe", { method: "POST", body: "{}" });
+          renderSreStatus(res.status);
+          showToast(
+            `Đã đo kiểm 4 cổng hệ sinh thái (${safeNum(res.status?.ecosystemSummary?.servicesUp, 0)}/4 đang hoạt động).`,
+          );
+        } catch (err) {
+          showToast(`Lỗi đo kiểm SRE: ${err.message}`);
+        }
+      });
+    });
+
+    el("btn-verify-audit").addEventListener("click", () => {
+      void withBtnBusy(el("btn-verify-audit"), async () => {
+        try {
+          const data = await apiJson("/api/soc/audit/verify");
+          const ok = Boolean(data.integrity?.ok);
+          el("audit-verify-summary").innerHTML = ok
+            ? `<strong>Xác thực thành công 100%</strong> · ${safeNum(data.integrity?.totalEntries, 0)} bản ghi hợp lệ · Head SHA-256: <span class="mono">${escapeHtml(safeStr(data.integrity?.headHash, "GENESIS"))}</span>`
+            : `<strong>CẢNH BÁO:</strong> Phát hiện sửa lén tại vị trí #${safeNum(data.integrity?.brokenAt, 0)}!`;
+          showToast(ok ? "Chuỗi băm SHA-256 toàn vẹn 100%." : "Phát hiện đứt gãy chuỗi SHA-256!");
+        } catch (err) {
+          showToast(`Lỗi xác thực Audit Chain: ${err.message}`);
+        }
+      });
+    });
+
+    el("form-create-case").addEventListener("submit", (e) => {
+      e.preventDefault();
+      void withBtnBusy(el("btn-create-case"), async () => {
+        try {
+          const title = el("input-case-title").value.trim();
+          if (!title) {
+            showToast("Vui lòng nhập tiêu đề sự cố SOC.");
+            return;
+          }
+          const payload = {
+            title,
+            severity: el("input-case-severity").value,
+            category: el("input-case-category").value.trim(),
+            description: el("input-case-description").value.trim(),
+          };
+          const res = await apiJson("/api/soc/cases", { method: "POST", body: JSON.stringify(payload) });
+          el("input-case-title").value = "";
+          el("input-case-description").value = "";
+          await loadAll();
+          showToast(`Đã mở hồ sơ ${safeStr(res.caseData?.caseId, "SOC")} (SLA ${safeNum(res.caseData?.slaMinutes, 60)} phút).`);
+        } catch (err) {
+          showToast(`Không thể mở hồ sơ: ${err.message}`);
+        }
+      });
+    });
+
+    bindEnter(el("input-case-description"), () => el("form-create-case").requestSubmit(), true);
+    bindEnter(el("input-case-search"), () => void loadCases(), false);
+    bindEnter(el("filter-status"), () => void loadCases(), false);
+    bindEnter(el("filter-severity"), () => void loadCases(), false);
     el("filter-status").addEventListener("change", () => void loadCases());
     el("filter-severity").addEventListener("change", () => void loadCases());
-    el("btn-refresh-cases").addEventListener("click", () => void loadCases());
+    el("btn-refresh-cases").addEventListener("click", () => {
+      void withBtnBusy(el("btn-refresh-cases"), async () => {
+        try {
+          await loadCases();
+        } catch (err) {
+          showToast(`Lỗi tải danh sách sự cố: ${err.message}`);
+        }
+      });
+    });
 
-    el("cases-list").addEventListener("click", async (e) => {
+    el("cases-list").addEventListener("click", (e) => {
       const target = e.target.closest("button[data-transition-case]");
       if (!target) return;
       const caseId = target.getAttribute("data-transition-case");
       const nextStatus = target.getAttribute("data-next-status");
-      try {
-        await apiJson(`/api/soc/cases/${encodeURIComponent(caseId)}/transition`, {
-          method: "POST",
-          body: JSON.stringify({ toStatus: nextStatus, actor: "CISO-Console", note: `Chuyển trạng thái ${nextStatus} từ bảng điều khiển SOC.` }),
-        });
-        await loadAll();
-        showToast(`Đã chuyển ${caseId} sang trạng thái ${nextStatus}.`);
-      } catch (err) {
-        showToast(`Lỗi chuyển trạng thái: ${err.message}`);
-      }
+      void withBtnBusy(target, async () => {
+        try {
+          await apiJson(`/api/soc/cases/${encodeURIComponent(caseId)}/transition`, {
+            method: "POST",
+            body: JSON.stringify({
+              toStatus: nextStatus,
+              actor: "CISO-Console",
+              note: `Chuyển trạng thái ${nextStatus} từ bảng điều khiển SOC.`,
+            }),
+          });
+          await loadAll();
+          showToast(`Đã chuyển ${caseId} sang trạng thái ${nextStatus}.`);
+        } catch (err) {
+          showToast(`Lỗi chuyển trạng thái: ${err.message}`);
+        }
+      });
     });
 
-    el("playbooks-grid").addEventListener("click", async (e) => {
+    el("playbooks-grid").addEventListener("click", (e) => {
       const btn = e.target.closest("button[data-run-playbook]");
       if (!btn) return;
       const pbId = btn.getAttribute("data-run-playbook");
       const mode = el("select-soar-mode").value;
       const caseId = el("select-soar-case").value || undefined;
-      btn.disabled = true;
-      try {
-        const res = await apiJson(`/api/soc/playbooks/${encodeURIComponent(pbId)}/execute`, {
-          method: "POST",
-          body: JSON.stringify({ mode, caseId, actor: "CISO-Console" }),
-        });
-        renderPlaybookRun(res.run);
-        await loadAll();
-        showToast(`Hoàn tất ${pbId} (${mode}) trong ${res.run.totalDurationMs}ms.`);
-      } catch (err) {
-        showToast(`Lỗi thực thi ${pbId}: ${err.message}`);
-      } finally {
-        btn.disabled = false;
-      }
+      void withBtnBusy(btn, async () => {
+        try {
+          const res = await apiJson(`/api/soc/playbooks/${encodeURIComponent(pbId)}/execute`, {
+            method: "POST",
+            body: JSON.stringify({ mode, caseId, actor: "CISO-Console" }),
+          });
+          renderPlaybookRun(res.run);
+          await loadAll();
+          showToast(`Hoàn tất ${pbId} (${mode}) trong ${safeNum(res.run?.totalDurationMs, 0)}ms.`);
+        } catch (err) {
+          showToast(`Lỗi thực thi ${pbId}: ${err.message}`);
+        }
+      });
     });
 
     el("filter-framework").addEventListener("change", () => renderComplianceTable());
+    bindEnter(el("filter-framework"), () => renderComplianceTable(), false);
 
-    el("form-decree13").addEventListener("submit", async (e) => {
+    el("form-decree13").addEventListener("submit", (e) => {
       e.preventDefault();
-      try {
-        const payload = {
-          organizationName: el("d13-org").value.trim(),
-          dpoContactRole: el("d13-dpo").value.trim(),
-          incidentTitle: el("d13-title").value.trim(),
-          estimatedAffectedSubjects: Number(el("d13-subjects").value || 0),
-          incidentSummary: el("d13-summary").value.trim(),
-        };
-        const res = await apiJson("/api/soc/compliance/decree13-notice", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        });
-        renderDecree13Notice(res.notice);
-        showToast(`Đã sinh Biểu mẫu 03 (${res.notice.noticeId}) với 0 Raw PII.`);
-      } catch (err) {
-        showToast(`Lỗi sinh Biểu mẫu 03: ${err.message}`);
-      }
+      void withBtnBusy(el("btn-generate-decree13"), async () => {
+        try {
+          const payload = {
+            organizationName: el("d13-org").value.trim(),
+            dpoContactRole: el("d13-dpo").value.trim(),
+            incidentTitle: el("d13-title").value.trim(),
+            estimatedAffectedSubjects: safeNum(el("d13-subjects").value, 0),
+            incidentSummary: el("d13-summary").value.trim(),
+          };
+          const res = await apiJson("/api/soc/compliance/decree13-notice", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+          renderDecree13Notice(res.notice);
+          showToast(`Đã sinh Biểu mẫu 03 (${safeStr(res.notice?.noticeId, "ND13")}) với 0 Raw PII.`);
+        } catch (err) {
+          showToast(`Lỗi sinh Biểu mẫu 03: ${err.message}`);
+        }
+      });
     });
+    bindEnter(el("d13-summary"), () => el("form-decree13").requestSubmit(), true);
 
     el("btn-download-decree13-md").addEventListener("click", () => {
       if (!state.lastDecree13Notice) return;
@@ -830,193 +911,259 @@
       showToast("Đã tải xuống Gói Chứng cứ Kiểm toán (.json).");
     });
 
-    el("btn-run-dr-drill").addEventListener("click", async () => {
-      const btn = el("btn-run-dr-drill");
-      btn.disabled = true;
-      try {
-        const res = await apiJson("/api/soc/dr/run-drill", { method: "POST", body: "{}" });
-        renderDrDrill(res.drill);
-        await loadDrHistory();
-        showToast(`Diễn tập DR ${res.drill.drillId}: ${res.drill.status} (RTO=${res.drill.rtoMs}ms, 100% Hash Match).`);
-      } catch (err) {
-        showToast(`Lỗi diễn tập DR: ${err.message}`);
-      } finally {
-        btn.disabled = false;
-      }
+    el("btn-run-dr-drill").addEventListener("click", () => {
+      void withBtnBusy(el("btn-run-dr-drill"), async () => {
+        try {
+          const res = await apiJson("/api/soc/dr/run-drill", { method: "POST", body: "{}" });
+          renderDrDrill(res.drill);
+          await loadDrHistory();
+          showToast(
+            `Diễn tập DR ${safeStr(res.drill?.drillId, "DR")}: ${safeStr(res.drill?.status, "PASSED")} (RTO=${safeNum(res.drill?.rtoMs, 0)}ms, 100% Hash Match).`,
+          );
+        } catch (err) {
+          showToast(`Lỗi diễn tập DR: ${err.message}`);
+        }
+      });
     });
 
-    el("btn-refresh-gate").addEventListener("click", async () => {
-      try {
-        await loadGateSummary();
-        showToast("Đã làm mới Báo cáo Pre-Demo Security Gate.");
-      } catch (err) {
-        showToast(`Lỗi làm mới Gate: ${err.message}`);
-      }
+    el("btn-refresh-gate").addEventListener("click", () => {
+      void withBtnBusy(el("btn-refresh-gate"), async () => {
+        try {
+          await loadGateSummary();
+          showToast("Đã làm mới Báo cáo Pre-Demo Security Gate.");
+        } catch (err) {
+          showToast(`Lỗi làm mới Gate: ${err.message}`);
+        }
+      });
     });
 
-    // --- TAB 5: SIEM LUCENE & CEP ---
-    el("form-lucene-query").addEventListener("submit", async (e) => {
+    // --- TAB 5: SIEM LUCENE, CEP & SIEM/CEF EXPORT ---
+    el("form-lucene-query").addEventListener("submit", (e) => {
       e.preventDefault();
-      try {
-        const res = await runLuceneQuery();
-        showToast(`Truy vấn Lucene khớp ${res.matchedCount}/${res.totalEventsScanned} sự kiện (${res.queryDurationMs}ms).`);
-      } catch (err) {
-        showToast(`Lỗi cú pháp Lucene: ${err.message}`);
-      }
+      void withBtnBusy(el("btn-lucene-run"), async () => {
+        try {
+          const res = await runLuceneQuery();
+          showToast(
+            `Truy vấn Lucene khớp ${safeNum(res.matchedCount, 0)}/${safeNum(res.totalEventsScanned, 0)} sự kiện (${safeNum(res.queryDurationMs, 0)}ms).`,
+          );
+        } catch (err) {
+          showToast(`Lỗi cú pháp Lucene: ${err.message}`);
+        }
+      });
     });
 
-    const triggerSim = async (scenario) => {
-      try {
-        const res = await apiJson("/api/soc/siem/simulate", {
-          method: "POST",
-          body: JSON.stringify({ scenario }),
-        });
-        await loadAll();
-        const fired = res.triggeredCorrelations?.[0];
-        showToast(
-          fired
-            ? `CEP ${fired.ruleId} kích hoạt! Tự mở hồ sơ SEV-1: ${fired.escalatedCaseId || "N/A"}.`
-            : `Đã nạp chuỗi mô phỏng ${scenario}.`,
-        );
-      } catch (err) {
-        showToast(`Lỗi mô phỏng ${scenario}: ${err.message}`);
-      }
+    el("form-siem-export").addEventListener("submit", (e) => {
+      e.preventDefault();
+      void withBtnBusy(el("btn-siem-export"), async () => {
+        try {
+          const fmt = el("select-siem-export-format").value || "cef";
+          const limit = Math.max(1, Math.min(500, Math.round(safeNum(el("input-siem-export-limit").value, 50))));
+          const reqOpts =
+            typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+              ? { signal: AbortSignal.timeout(12000) }
+              : {};
+          const res = await fetch(`/api/soc/siem/export?format=${encodeURIComponent(fmt)}&limit=${limit}`, reqOpts);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const text = await res.text();
+          const preview = el("siem-export-preview");
+          if (preview) {
+            preview.classList.remove("hidden");
+            preview.textContent = text.trim() || "(Chưa có sự kiện SIEM để xuất)";
+          }
+          const ext = fmt === "json" ? "json" : fmt === "cef" ? "cef" : "syslog";
+          const mime = fmt === "json" ? "application/json;charset=utf-8" : "text/plain;charset=utf-8";
+          downloadTextFile(`trustshield-siem-export.${ext}`, text, mime);
+          showToast(`Đã xuất nhật ký SIEM định dạng ${fmt.toUpperCase()} (${limit} bản ghi tối đa).`);
+        } catch (err) {
+          showToast(`Lỗi xuất SIEM: ${err.message}`);
+        }
+      });
+    });
+    bindEnter(el("select-siem-export-format"), () => el("form-siem-export").requestSubmit(), false);
+
+    const triggerSim = (scenario, btn) => {
+      void withBtnBusy(btn, async () => {
+        try {
+          const res = await apiJson("/api/soc/siem/simulate", {
+            method: "POST",
+            body: JSON.stringify({ scenario }),
+          });
+          await loadAll();
+          const fired = res.triggeredCorrelations?.[0];
+          showToast(
+            fired
+              ? `CEP ${safeStr(fired.ruleId, scenario)} kích hoạt! Tự mở hồ sơ SEV-1: ${safeStr(fired.escalatedCaseId, "N/A")}.`
+              : `Đã nạp chuỗi mô phỏng ${scenario}.`,
+          );
+        } catch (err) {
+          showToast(`Lỗi mô phỏng ${scenario}: ${err.message}`);
+        }
+      });
     };
 
-    el("btn-sim-corr01").addEventListener("click", () => void triggerSim("CORR-01"));
-    el("btn-sim-corr02").addEventListener("click", () => void triggerSim("CORR-02"));
-    el("btn-sim-corr03").addEventListener("click", () => void triggerSim("CORR-03"));
+    el("btn-sim-corr01").addEventListener("click", () => triggerSim("CORR-01", el("btn-sim-corr01")));
+    el("btn-sim-corr02").addEventListener("click", () => triggerSim("CORR-02", el("btn-sim-corr02")));
+    el("btn-sim-corr03").addEventListener("click", () => triggerSim("CORR-03", el("btn-sim-corr03")));
 
     // --- TAB 6: ENVELOPE KMS & ED25519 ---
-    el("btn-kms-rotate").addEventListener("click", async () => {
-      try {
-        const res = await apiJson("/api/soc/kms/rotate", {
-          method: "POST",
-          body: JSON.stringify({ reason: "CISO Zero-Downtime Key Rotation" }),
-        });
-        renderKmsStatus(res.status);
-        showToast(`Xoay khóa Zero-Downtime thành công: v${res.previousVersion} -> v${res.newVersion} (${res.newKeyId}).`);
-      } catch (err) {
-        showToast(`Lỗi xoay khóa KMS: ${err.message}`);
-      }
-    });
-
-    el("btn-kms-encrypt").addEventListener("click", async () => {
-      try {
-        const plaintext = el("input-kms-plaintext").value;
-        const res = await apiJson("/api/soc/kms/encrypt", {
-          method: "POST",
-          body: JSON.stringify({ plaintext }),
-        });
-        el("input-kms-envelope").value = JSON.stringify(res.envelope, null, 2);
-        el("kms-crypto-output").innerHTML = `<strong>Mã hóa AES-256-GCM thành công</strong> bằng khóa <strong>${escapeHtml(res.envelope.keyId)}</strong> (IV 96-bit, AuthTag 128-bit).`;
-      } catch (err) {
-        showToast(`Lỗi mã hóa KMS: ${err.message}`);
-      }
-    });
-
-    el("btn-kms-decrypt").addEventListener("click", async () => {
-      try {
-        const envelope = JSON.parse(el("input-kms-envelope").value);
-        const res = await apiJson("/api/soc/kms/decrypt", {
-          method: "POST",
-          body: JSON.stringify({ envelope }),
-        });
-        el("kms-crypto-output").innerHTML = `<strong>Giải mã xác thực thành công (${escapeHtml(res.keyId)}):</strong> ${escapeHtml(res.plaintext)}`;
-      } catch (err) {
-        el("kms-crypto-output").innerHTML = `<span class="status-pill pill-crit">TỪ CHỐI GIẢI MÃ</span> ${escapeHtml(err.message)}`;
-      }
-    });
-
-    el("btn-kms-reencrypt").addEventListener("click", async () => {
-      try {
-        const envelope = JSON.parse(el("input-kms-envelope").value);
-        const res = await apiJson("/api/soc/kms/reencrypt", {
-          method: "POST",
-          body: JSON.stringify({ envelope }),
-        });
-        el("input-kms-envelope").value = JSON.stringify(res.envelope, null, 2);
-        el("kms-crypto-output").innerHTML = `<strong>Re-Encrypt hoàn tất:</strong> v${res.fromVersion} &rarr; <strong>v${res.toVersion}</strong> (Zero-Downtime).`;
-      } catch (err) {
-        showToast(`Lỗi Re-Encrypt: ${err.message}`);
-      }
-    });
-
-    el("btn-ed-sign").addEventListener("click", async () => {
-      try {
-        const res = await apiJson("/api/soc/kms/sign-certificate", {
-          method: "POST",
-          body: JSON.stringify({
-            subject: "AI_DEFENSE_RELEASE_CERTIFICATE_2026",
-            payload: {
-              project: "AI Defense & Anti-Scam 2026",
-              releaseTier: "PLATINUM_CERTIFIED",
-              signedAt: new Date().toISOString(),
-              cveCount: 0,
-            },
-          }),
-        });
-        el("input-ed-cert").value = JSON.stringify(res.certificate, null, 2);
-        el("ed-verify-output").innerHTML = `<span class="status-pill pill-ok">ĐÃ KÝ ED25519</span> Cert ID: <span class="mono">${escapeHtml(res.certificate.certId)}</span> · Key: <span class="mono">${escapeHtml(res.certificate.keyFingerprint.slice(0, 16))}...</span>`;
-      } catch (err) {
-        showToast(`Lỗi ký số Ed25519: ${err.message}`);
-      }
-    });
-
-    el("btn-ed-verify").addEventListener("click", async () => {
-      try {
-        const certificate = JSON.parse(el("input-ed-cert").value);
-        const res = await apiJson("/api/soc/kms/verify-certificate", {
-          method: "POST",
-          body: JSON.stringify({ certificate }),
-        });
-        const v = res.verification;
-        el("ed-verify-output").innerHTML = v.valid
-          ? `<span class="status-pill pill-ok">CHỮ KÝ ED25519 HỢP LỆ 100%</span> ${escapeHtml(v.reason)} · Cert <span class="mono">${escapeHtml(v.certId)}</span>`
-          : `<span class="status-pill pill-crit">PHÁT HIỆN GIẢ MẠO!</span> Lý do: <strong>${escapeHtml(v.reason)}</strong> (PayloadMatch=${v.payloadSha256Matches}, SigValid=${v.signatureValid})`;
-      } catch (err) {
-        el("ed-verify-output").innerHTML = `<span class="status-pill pill-crit">LỖI XÁC MINH</span> ${escapeHtml(err.message)}`;
-      }
-    });
-
-    el("btn-ed-tamper").addEventListener("click", async () => {
-      try {
-        const cert = JSON.parse(el("input-ed-cert").value);
-        if (cert && cert.payload && typeof cert.payload === "object") {
-          cert.payload.cveCount = Number(cert.payload.cveCount || 0) + 1;
+    el("btn-kms-rotate").addEventListener("click", () => {
+      void withBtnBusy(el("btn-kms-rotate"), async () => {
+        try {
+          const reason = safeStr(el("input-kms-rotate-reason").value, "CISO Zero-Downtime Key Rotation");
+          const res = await apiJson("/api/soc/kms/rotate", {
+            method: "POST",
+            body: JSON.stringify({ reason }),
+          });
+          renderKmsStatus(res.status);
+          showToast(
+            `Xoay khóa Zero-Downtime thành công: v${safeNum(res.previousVersion, 1)} -> v${safeNum(res.newVersion, 2)} (${safeStr(res.newKeyId, "DEK")}).`,
+          );
+        } catch (err) {
+          showToast(`Lỗi xoay khóa KMS: ${err.message}`);
         }
-        el("input-ed-cert").value = JSON.stringify(cert, null, 2);
-        const res = await apiJson("/api/soc/kms/verify-certificate", {
-          method: "POST",
-          body: JSON.stringify({ certificate: cert }),
-        });
-        const v = res.verification;
-        el("ed-verify-output").innerHTML = `<span class="status-pill pill-crit">ĐÃ BẮT TRÚNG GIẢ MẠO SAU KHI LẬT 1 KÝ TỰ!</span> Lý do: <strong>${escapeHtml(v.reason)}</strong> (valid=${v.valid})`;
-        showToast("Đã kiểm chứng: sửa 1 ký tự bị Ed25519 từ chối lập tức!");
-      } catch (err) {
-        showToast(`Hãy nhấn "Ký Chứng nhận Ed25519 mới" trước: ${err.message}`);
-      }
+      });
+    });
+    bindEnter(el("input-kms-rotate-reason"), () => el("btn-kms-rotate").click(), false);
+
+    el("btn-kms-encrypt").addEventListener("click", () => {
+      void withBtnBusy(el("btn-kms-encrypt"), async () => {
+        try {
+          const plaintext = el("input-kms-plaintext").value;
+          const res = await apiJson("/api/soc/kms/encrypt", {
+            method: "POST",
+            body: JSON.stringify({ plaintext }),
+          });
+          el("input-kms-envelope").value = JSON.stringify(res.envelope, null, 2);
+          el("kms-crypto-output").innerHTML = `<strong>Mã hóa AES-256-GCM thành công</strong> bằng khóa <strong>${escapeHtml(safeStr(res.envelope?.keyId, "DEK"))}</strong> (IV 96-bit, AuthTag 128-bit).`;
+        } catch (err) {
+          showToast(`Lỗi mã hóa KMS: ${err.message}`);
+        }
+      });
+    });
+    bindEnter(el("input-kms-plaintext"), () => el("btn-kms-encrypt").click(), false);
+
+    el("btn-kms-decrypt").addEventListener("click", () => {
+      void withBtnBusy(el("btn-kms-decrypt"), async () => {
+        try {
+          const envelope = JSON.parse(el("input-kms-envelope").value);
+          const res = await apiJson("/api/soc/kms/decrypt", {
+            method: "POST",
+            body: JSON.stringify({ envelope }),
+          });
+          el("kms-crypto-output").innerHTML = `<strong>Giải mã xác thực thành công (${escapeHtml(safeStr(res.keyId, "DEK"))}):</strong> ${escapeHtml(safeStr(res.plaintext, ""))}`;
+        } catch (err) {
+          el("kms-crypto-output").innerHTML = `<span class="status-pill pill-crit">TỪ CHỐI GIẢI MÃ</span> ${escapeHtml(err.message)}`;
+        }
+      });
+    });
+    bindEnter(el("input-kms-envelope"), () => el("btn-kms-decrypt").click(), true);
+
+    el("btn-kms-reencrypt").addEventListener("click", () => {
+      void withBtnBusy(el("btn-kms-reencrypt"), async () => {
+        try {
+          const envelope = JSON.parse(el("input-kms-envelope").value);
+          const res = await apiJson("/api/soc/kms/reencrypt", {
+            method: "POST",
+            body: JSON.stringify({ envelope }),
+          });
+          el("input-kms-envelope").value = JSON.stringify(res.envelope, null, 2);
+          el("kms-crypto-output").innerHTML = `<strong>Re-Encrypt hoàn tất:</strong> v${safeNum(res.fromVersion, 1)} &rarr; <strong>v${safeNum(res.toVersion, 1)}</strong> (Zero-Downtime).`;
+        } catch (err) {
+          showToast(`Lỗi Re-Encrypt: ${err.message}`);
+        }
+      });
+    });
+
+    el("btn-ed-sign").addEventListener("click", () => {
+      void withBtnBusy(el("btn-ed-sign"), async () => {
+        try {
+          const res = await apiJson("/api/soc/kms/sign-certificate", {
+            method: "POST",
+            body: JSON.stringify({
+              subject: "AI_DEFENSE_RELEASE_CERTIFICATE_2026",
+              payload: {
+                project: "AI Defense & Anti-Scam 2026",
+                releaseTier: "PLATINUM_CERTIFIED",
+                signedAt: new Date().toISOString(),
+                cveCount: 0,
+              },
+            }),
+          });
+          el("input-ed-cert").value = JSON.stringify(res.certificate, null, 2);
+          el("ed-verify-output").innerHTML = `<span class="status-pill pill-ok">ĐÃ KÝ ED25519</span> Cert ID: <span class="mono">${escapeHtml(safeStr(res.certificate?.certId, "—"))}</span> · Key: <span class="mono">${escapeHtml(safeStr(res.certificate?.keyFingerprint, "").slice(0, 16) || "—")}...</span>`;
+        } catch (err) {
+          showToast(`Lỗi ký số Ed25519: ${err.message}`);
+        }
+      });
+    });
+
+    el("btn-ed-verify").addEventListener("click", () => {
+      void withBtnBusy(el("btn-ed-verify"), async () => {
+        try {
+          const certificate = JSON.parse(el("input-ed-cert").value);
+          const res = await apiJson("/api/soc/kms/verify-certificate", {
+            method: "POST",
+            body: JSON.stringify({ certificate }),
+          });
+          const v = res.verification || {};
+          el("ed-verify-output").innerHTML = v.valid
+            ? `<span class="status-pill pill-ok">CHỮ KÝ ED25519 HỢP LỆ 100%</span> ${escapeHtml(safeStr(v.reason, "OK"))} · Cert <span class="mono">${escapeHtml(safeStr(v.certId, "—"))}</span>`
+            : `<span class="status-pill pill-crit">PHÁT HIỆN GIẢ MẠO!</span> Lý do: <strong>${escapeHtml(safeStr(v.reason, "INVALID"))}</strong> (PayloadMatch=${Boolean(v.payloadSha256Matches)}, SigValid=${Boolean(v.signatureValid)})`;
+        } catch (err) {
+          el("ed-verify-output").innerHTML = `<span class="status-pill pill-crit">LỖI XÁC MINH</span> ${escapeHtml(err.message)}`;
+        }
+      });
+    });
+    bindEnter(el("input-ed-cert"), () => el("btn-ed-verify").click(), true);
+
+    el("btn-ed-tamper").addEventListener("click", () => {
+      void withBtnBusy(el("btn-ed-tamper"), async () => {
+        try {
+          const cert = JSON.parse(el("input-ed-cert").value);
+          if (cert && cert.payload && typeof cert.payload === "object") {
+            cert.payload.cveCount = safeNum(cert.payload.cveCount, 0) + 1;
+          }
+          el("input-ed-cert").value = JSON.stringify(cert, null, 2);
+          const res = await apiJson("/api/soc/kms/verify-certificate", {
+            method: "POST",
+            body: JSON.stringify({ certificate: cert }),
+          });
+          const v = res.verification || {};
+          el("ed-verify-output").innerHTML = `<span class="status-pill pill-crit">ĐÃ BẮT TRÚNG GIẢ MẠO SAU KHI LẬT 1 KÝ TỰ!</span> Lý do: <strong>${escapeHtml(safeStr(v.reason, "TAMPERED"))}</strong> (valid=${Boolean(v.valid)})`;
+          showToast("Đã kiểm chứng: sửa 1 ký tự bị Ed25519 từ chối lập tức!");
+        } catch (err) {
+          showToast(`Hãy nhấn "Ký Chứng nhận Ed25519 mới" trước: ${err.message}`);
+        }
+      });
     });
 
     // --- TAB 7: IAC CHECKOV & 4 BOARD GOVERNANCE DOSSIERS ---
-    el("btn-refresh-iac").addEventListener("click", async () => {
-      try {
-        const res = await apiJson("/api/soc/iac/audit");
-        renderIacAudit(res.audit);
-        showToast(`Quét IaC hoàn tất: ${res.audit.summary.passed}/${res.audit.summary.totalChecks} PASS (${res.audit.summary.compliancePct}%).`);
-      } catch (err) {
-        showToast(`Lỗi quét IaC: ${err.message}`);
-      }
+    el("btn-refresh-iac").addEventListener("click", () => {
+      void withBtnBusy(el("btn-refresh-iac"), async () => {
+        try {
+          const res = await apiJson("/api/soc/iac/audit");
+          renderIacAudit(res.audit);
+          showToast(
+            `Quét IaC hoàn tất: ${safeNum(res.audit?.summary?.passed, 0)}/${safeNum(res.audit?.summary?.totalChecks, 0)} PASS (${safeNum(res.audit?.summary?.compliancePct, 0)}%).`,
+          );
+        } catch (err) {
+          showToast(`Lỗi quét IaC: ${err.message}`);
+        }
+      });
     });
 
-    el("btn-run-sla-gate").addEventListener("click", async () => {
-      try {
-        const res = await apiJson("/api/soc/sla/synthetic");
-        renderSlaReadiness(res.report);
-        showToast(`Production Readiness Score: ${res.report.productionReadinessScore}/100 (${res.report.readinessTier}).`);
-      } catch (err) {
-        showToast(`Lỗi đo Synthetic SLA: ${err.message}`);
-      }
+    el("btn-run-sla-gate").addEventListener("click", () => {
+      void withBtnBusy(el("btn-run-sla-gate"), async () => {
+        try {
+          const res = await apiJson("/api/soc/sla/synthetic");
+          renderSlaReadiness(res.report);
+          showToast(
+            `Production Readiness Score: ${safeNum(res.report?.productionReadinessScore, 0)}/100 (${safeStr(res.report?.readinessTier, "READY")}).`,
+          );
+        } catch (err) {
+          showToast(`Lỗi đo Synthetic SLA: ${err.message}`);
+        }
+      });
     });
 
     el("governance-docs-grid").addEventListener("click", (e) => {
