@@ -73,6 +73,11 @@ import {
   type McpManifestInspectRequest,
   type RiskFusionRequest,
 } from "./phase4-client";
+import {
+  auditRagCorpusResilient,
+  engageHoneypotResilient,
+  getAttackerProfilesResilient,
+} from "./phase5-client";
 
 const PORT = Number(process.env.WEB_DASHBOARD_PORT || 3000);
 const MAX_BODY_BYTES = 6 * 1024 * 1024; // 6MB for base64 receipt images
@@ -83,6 +88,7 @@ const MIME_TYPES: Record<string, string> = {
   ".css": "text/css; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".ico": "image/x-icon",
@@ -703,6 +709,30 @@ const server = createServer(async (req, res) => {
       const body = await readJsonBody<{ textOrTx?: string }>(req);
       const result = await analyzeCryptoScamResilient({
         textOrTx: typeof body.textOrTx === "string" ? body.textOrTx : "",
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    // === PHASE 5: ACTIVE DECEPTION HONEYPOT (MITRE ATLAS) & SHA-256 MERKLE RAG AUDITOR ===
+    if (req.method === "POST" && url.pathname === "/api/defense/honeypot-engage") {
+      const body = await readJsonBody<{ prompt?: string; attackerId?: string; originCity?: string }>(req);
+      const result = await engageHoneypotResilient(body);
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "GET" && url.pathname === "/api/defense/attacker-profiles") {
+      const result = await getAttackerProfilesResilient();
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/defense/audit-rag-corpus") {
+      const body = await readJsonBody<{ simulateTamper?: boolean; tamperDocId?: string }>(req);
+      const result = await auditRagCorpusResilient({
+        simulateTamper: Boolean(body.simulateTamper),
+        tamperDocId: typeof body.tamperDocId === "string" ? body.tamperDocId : undefined,
       });
       sendJson(res, 200, result, origin);
       return;
