@@ -10,7 +10,6 @@
   if (window.__vnAiShieldLoaded) return;
   window.__vnAiShieldLoaded = true;
 
-  const BANNER_ID = "vn-ai-shield-phishing-banner";
   const TOAST_ID = "vn-ai-shield-selection-toast";
   const PASTE_GUARD_ID = "vn-ai-shield-paste-guard";
 
@@ -24,11 +23,40 @@
   const QUICK_PII_RE =
     /(?:\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,})\b|\b\d{12}\b|\b0\d{9}\b)/;
 
+  let phishingBanner = null;
+
+  /**
+   * Trang lừa đảo muốn giấu thanh cảnh báo: đặt sẵn phần tử trùng id, viết CSS ẩn nó, hoặc xóa nó khỏi trang.
+   * Vì vậy không tìm theo id, đặt thuộc tính hiển thị bằng style !important ngay trên phần tử, và gắn lại khi bị gỡ.
+   */
+  function keepVisible(banner) {
+    const pin = () => {
+      for (const [name, value] of [
+        ["display", "flex"], ["visibility", "visible"], ["opacity", "1"], ["position", "fixed"], ["top", "0"], ["left", "0"], ["right", "0"],
+        ["z-index", "2147483647"], ["transform", "none"], ["clip-path", "none"], ["filter", "none"], ["pointer-events", "auto"],
+        ["height", "auto"], ["max-height", "none"], ["width", "auto"],
+      ]) {
+        banner.style.setProperty(name, value, "important");
+      }
+    };
+    pin();
+    let restores = 0;
+    const observer = new MutationObserver(() => {
+      if (phishingBanner !== banner) return observer.disconnect();
+      if (banner.isConnected) return;
+      // Có trần để không giằng co vô hạn với mã của trang.
+      if (++restores > 50) return observer.disconnect();
+      pin();
+      document.documentElement.prepend(banner);
+    });
+    observer.observe(document.documentElement, { childList: true });
+  }
+
   function renderPhishingBanner(data) {
-    if (document.getElementById(BANNER_ID)) return;
+    phishingBanner?.remove();
 
     const banner = document.createElement("div");
-    banner.id = BANNER_ID;
+    phishingBanner = banner;
     banner.className = "vn-ai-shield-banner";
 
     const left = document.createElement("div");
@@ -59,7 +87,11 @@
     const closeBtn = document.createElement("button");
     closeBtn.className = "vn-ai-shield-btn-dismiss";
     closeBtn.textContent = "Đóng";
-    closeBtn.addEventListener("click", () => banner.remove());
+    closeBtn.addEventListener("click", (event) => {
+      if (!event.isTrusted) return; // mã của trang không tự bấm nút Đóng được
+      phishingBanner = null;
+      banner.remove();
+    });
 
     actions.appendChild(leaveBtn);
     actions.appendChild(closeBtn);
@@ -67,6 +99,7 @@
     banner.appendChild(actions);
 
     document.documentElement.prepend(banner);
+    keepVisible(banner);
   }
 
   function renderSelectionToast(selectionPreview, data) {
@@ -220,14 +253,19 @@
   }
 
   // 1. Tự động kiểm tra URL trang hiện tại + quét mã nguồn DOM Phishing Kit (v2.1)
-  const demoUrlMeta = document.querySelector('meta[name="ai-shield-demo-url"]');
+  // Thẻ demo chỉ có hiệu lực trên trang thử nghiệm ở máy này: nếu tin nó ở mọi nơi, trang lừa đảo chỉ cần khai
+  // <meta name="ai-shield-demo-url" content="https://vietcombank.com.vn"> là được coi như trang ngân hàng thật.
+  const isLocalDemo = window.location.protocol === "file:" || ["localhost", "127.0.0.1"].includes(window.location.hostname);
+  const demoUrlMeta = isLocalDemo ? document.querySelector('meta[name="ai-shield-demo-url"]') : null;
   const urlToCheck = demoUrlMeta?.getAttribute("content") || window.location.href;
 
   function checkDomForPhishingKit() {
     const hasPasswordOrOtp = Boolean(
       document.querySelector('input[type="password"], input[name*="otp" i], input[placeholder*="OTP" i], script[data-demo-phishing-kit]'),
     );
-    const htmlSnapshot = document.documentElement?.outerHTML?.slice(0, 120000) || "";
+    // Biểu mẫu và script đi trước: trang lừa đảo hay chèn hàng trăm KB chữ rác ở đầu để đẩy phần độc ra ngoài mức cắt.
+    const suspicious = [...document.querySelectorAll("title, h1, form, input, script, iframe")].map((el) => el.outerHTML.slice(0, 20_000)).join("\n");
+    const htmlSnapshot = `${suspicious.slice(0, 80_000)}\n${document.documentElement?.outerHTML ?? ""}`.slice(0, 120_000);
     const hasTelegramHint = /api\.telegram\.org\/bot|discord(?:app)?\.com\/api\/webhooks|eval\s*\(\s*atob/i.test(htmlSnapshot);
     if (!hasPasswordOrOtp && !hasTelegramHint) return;
 
@@ -237,8 +275,6 @@
         if (chrome.runtime.lastError || !domResp?.ok || !domResp.data) return;
         const d = domResp.data;
         if (d.riskScore >= 60 || d.indicators?.telegramExfilDetected) {
-          const existingBanner = document.getElementById(BANNER_ID);
-          if (existingBanner) existingBanner.remove();
           renderPhishingBanner({
             riskScore: d.riskScore,
             impersonatedBrand: d.impersonatedBrand || (d.indicators?.telegramExfilDetected ? "PHISHING KIT (TELEGRAM BOT EXFIL)" : null),

@@ -1,4 +1,5 @@
 import { resolve4, resolveMx, resolveTxt } from "node:dns/promises";
+import { BlockList, isIP } from "node:net";
 import { connect as tlsConnect } from "node:tls";
 import type { RiskLevel } from "@hackathon/contracts";
 import { CircuitBreaker, clampRiskScore, riskLevelFromScore } from "@hackathon/security-core";
@@ -22,6 +23,8 @@ export interface SsrfCheckResult {
 }
 
 const DANGEROUS_SCHEMES_RE = /^\s*(file|gopher|javascript|data|ftp|dict|ldap|ldaps|smb|jar|vbscript):/i;
+/** Danh sách cho phép: mọi giao thức dạng "xxx://" khác http và https đều bị chặn, kể cả loại chưa liệt kê ở trên. */
+const OTHER_SCHEME_RE = /^\s*(?!https?:)([a-z][a-z0-9+.-]{0,30}):\/\//i;
 
 const INTERNAL_HOSTNAMES = new Set([
   "localhost",
@@ -84,13 +87,34 @@ export function isPrivateOrReservedIpv4(octets: [number, number, number, number]
   if (a === 169 && b === 254) return { private: true, cidr: "169.254.0.0/16 (Link-Local / Cloud Metadata)" };
   if (a === 172 && b >= 16 && b <= 31) return { private: true, cidr: "172.16.0.0/12 (RFC1918 Private)" };
   if (a === 192 && b === 168) return { private: true, cidr: "192.168.0.0/16 (RFC1918 Private)" };
+  if (a === 192 && b === 0 && (octets[2] === 0 || octets[2] === 2)) return { private: true, cidr: "192.0.0.0/24, 192.0.2.0/24 (Reserved)" };
+  if (a === 198 && (b === 18 || b === 19)) return { private: true, cidr: "198.18.0.0/15 (Benchmark)" };
+  if ((a === 198 && b === 51 && octets[2] === 100) || (a === 203 && b === 0 && octets[2] === 113)) {
+    return { private: true, cidr: "198.51.100.0/24, 203.0.113.0/24 (Documentation)" };
+  }
   if (a >= 224) return { private: true, cidr: "224.0.0.0/4+ (Multicast/Reserved)" };
   return { private: false, cidr: null };
+}
+
+/**
+ * BlockList so theo giá trị địa chỉ chứ không theo cách viết, nên mọi dạng rút gọn hay viết đủ đều như nhau.
+ * Các dải mang địa chỉ IPv4 bên trong (::/96, NAT64, 6to4, Teredo) bị chặn cả dải: trang web công khai không dùng.
+ */
+const RESERVED_IPV6 = new BlockList();
+for (const [prefix, bits] of [
+  ["::", 96], ["64:ff9b::", 96], ["64:ff9b:1::", 48], ["100::", 64], ["2001::", 32], ["2001:db8::", 32], ["2002::", 16],
+  ["fc00::", 7], ["fe80::", 10], ["fec0::", 10], ["ff00::", 8],
+] as const) {
+  RESERVED_IPV6.addSubnet(prefix, bits, "ipv6");
 }
 
 function isPrivateOrReservedIpv6(rawHost: string): { private: boolean; reason: string | null } {
   const h = rawHost.replace(/^\[|\]$/g, "").toLowerCase();
   if (!h.includes(":")) return { private: false, reason: null };
+  const address = h.split("%")[0]; // bỏ tên card mạng: fe80::1%eth0
+  if (isIP(address) === 6 && RESERVED_IPV6.check(address, "ipv6")) {
+    return { private: true, reason: "IPv6 nội bộ hoặc dành riêng" };
+  }
 
   if (h === "::1" || h === "::" || /^0+:0+:0+:0+:0+:0+:0+:[01]$/.test(h)) {
     return { private: true, reason: "IPv6 Loopback / Unspecified ([::1] / [::])" };
@@ -151,6 +175,17 @@ export function checkSsrfViolation(rawInput: string): SsrfCheckResult {
     return {
       blocked: true,
       reason: `SSRF / Dangerous URI Scheme bị khóa cứng: giao thức '${scheme}://' bị cấm tuyệt đối.`,
+      normalizedIp: null,
+      dangerousScheme: scheme,
+    };
+  }
+
+  const otherScheme = trimmed.match(OTHER_SCHEME_RE);
+  if (otherScheme) {
+    const scheme = otherScheme[1].toLowerCase();
+    return {
+      blocked: true,
+      reason: `SSRF Hard-Lock: chỉ chấp nhận http và https, giao thức '${scheme}://' bị chặn.`,
       normalizedIp: null,
       dangerousScheme: scheme,
     };
@@ -355,10 +390,12 @@ async function probeLiveDnsAndTls(domain: string, isOfficialSafe: boolean): Prom
   let safeIpForTls: string | null = null;
   for (const ip of aRecords) {
     const octs = parseObfuscatedIpv4(ip);
-    if (octs && isPrivateOrReservedIpv4(octs).private) {
+    if (!octs || isPrivateOrReservedIpv4(octs).private) {
       networkScoreBonus += 95;
-      networkFlags.push(`DNS Rebinding SSRF bị chặn: '${domain}' phân giải về IP nội bộ '${ip}'!`);
+      // Không nêu địa chỉ: người lạ sẽ dùng API này để dò sơ đồ mạng nội bộ qua máy chủ DNS của ta.
+      networkFlags.push(`DNS Rebinding SSRF bị chặn: '${domain}' phân giải về địa chỉ nội bộ.`);
       safeIpForTls = null;
+      aRecords.length = 0;
       break;
     }
     if (!safeIpForTls) safeIpForTls = ip;
@@ -398,6 +435,23 @@ async function probeLiveDnsAndTls(domain: string, isOfficialSafe: boolean): Prom
   return entry;
 }
 
+const REBINDING_FLAG = "DNS Rebinding SSRF";
+
+function ssrfBlockedResponse(domain: string | null, reason: string | null): LiveDomainReputationResponse {
+  return {
+    domain,
+    verdict: "SSRF_BLOCKED",
+    riskScore: 100,
+    riskLevel: "CRITICAL",
+    ssrfBlocked: true,
+    impersonatedBrand: null,
+    networkMode: "BLOCKED_BEFORE_SOCKET",
+    dns: null,
+    tlsCertificate: null,
+    flags: [reason ?? "Chặn SSRF: địa chỉ nội bộ hoặc giao thức nguy hiểm."],
+  };
+}
+
 export async function inspectDomainLiveReputation(
   req: LiveDomainInspectRequest,
 ): Promise<LiveDomainReputationResponse> {
@@ -405,26 +459,17 @@ export async function inspectDomainLiveReputation(
 
   // 1. SSRF Hard-Lock Guard — chạy ĐẦU TIÊN trước khi chạm bất kỳ socket mạng nào!
   const ssrf = checkSsrfViolation(raw);
-  if (ssrf.blocked) {
-    return {
-      domain: extractRawHostCandidate(raw),
-      verdict: "SSRF_BLOCKED",
-      riskScore: 100,
-      riskLevel: "CRITICAL",
-      ssrfBlocked: true,
-      impersonatedBrand: null,
-      networkMode: "BLOCKED_BEFORE_SOCKET",
-      dns: null,
-      tlsCertificate: null,
-      flags: [ssrf.reason ?? "Chặn SSRF: địa chỉ nội bộ hoặc giao thức nguy hiểm."],
-    };
-  }
+  if (ssrf.blocked) return ssrfBlockedResponse(extractRawHostCandidate(raw), ssrf.reason);
 
   // 2. Phân tích Phishing nền tảng (31 thương hiệu VN, Punycode, Subdomain, Redirect)
   const base = analyzePhishingUrl(raw);
   const domain = base.domain;
   const flags = [...base.flags];
   let score = base.riskScore;
+
+  // Tên miền sắp tra cứu được bóc ra từ một đoạn chữ, nên có thể khác chuỗi vừa kiểm tra ở bước 1.
+  const extracted = domain ? checkSsrfViolation(domain) : null;
+  if (extracted?.blocked) return ssrfBlockedResponse(domain, extracted.reason);
 
   const shouldProbeLive = Boolean(req.liveNetworkCheck) && req.offlineMode !== true && Boolean(domain);
   if (!shouldProbeLive || !domain) {
@@ -447,8 +492,10 @@ export async function inspectDomainLiveReputation(
   if (cached && cached.expiresAt > Date.now()) {
     const mergedScore = clampRiskScore(score + cached.networkScoreBonus);
     const mergedFlags = Array.from(new Set([...flags, ...cached.networkFlags]));
-    const verdict =
-      base.verdict === "OFFICIAL_SAFE" && cached.networkScoreBonus === 0
+    const rebinding = cached.networkFlags.some((f) => f.includes(REBINDING_FLAG));
+    const verdict = rebinding
+      ? "SSRF_BLOCKED"
+      : base.verdict === "OFFICIAL_SAFE" && cached.networkScoreBonus === 0
         ? "OFFICIAL_SAFE"
         : mergedScore >= 60
           ? "DANGEROUS_PHISHING"
@@ -460,7 +507,7 @@ export async function inspectDomainLiveReputation(
       verdict,
       riskScore: mergedScore,
       riskLevel: riskLevelFromScore(mergedScore),
-      ssrfBlocked: false,
+      ssrfBlocked: rebinding,
       impersonatedBrand: base.impersonatedBrand,
       networkMode: "CACHE_HIT",
       dns: cached.dns,
@@ -493,7 +540,7 @@ export async function inspectDomainLiveReputation(
   const mergedScore = clampRiskScore(score + live.networkScoreBonus);
   const mergedFlags = Array.from(new Set([...flags, ...live.networkFlags]));
   const verdict =
-    live.networkFlags.some((f) => f.includes("DNS Rebinding SSRF"))
+    live.networkFlags.some((f) => f.includes(REBINDING_FLAG))
       ? "SSRF_BLOCKED"
       : base.verdict === "OFFICIAL_SAFE" && live.networkScoreBonus === 0
         ? "OFFICIAL_SAFE"

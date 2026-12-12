@@ -117,7 +117,7 @@ function extractHostsFromText(text: string, explicitUrl?: string): string[] {
   const candidates = new Set<string>();
   if (explicitUrl?.trim()) candidates.add(explicitUrl.trim());
   for (const m of text.match(/https?:\/\/[^\s"'<>]+/gi) ?? []) candidates.add(m);
-  for (const m of text.match(/\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\b/gi) ?? []) {
+  for (const m of text.match(/(?<![a-z0-9.-])[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){1,10}/gi) ?? []) {
     if (/(binance|okx|bybit|coinbase|metamask|trustwallet|exness|mt5|usdt|forex)/i.test(m)) {
       candidates.add(`https://${m}`);
     }

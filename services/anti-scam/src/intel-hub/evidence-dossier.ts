@@ -81,6 +81,7 @@ export interface EvidenceDossier {
 }
 
 const MAX_TEXT = 10_000;
+const MAX_NAME = 100;
 const MAX_INDICATORS = 20;
 
 const LEGAL_BASIS: DossierContent["legalBasis"] = [
@@ -169,6 +170,8 @@ export function createEvidenceDossier(req: EvidenceDossierRequest, now: Date = n
   for (const field of ["victim", "message", "phishing", "receipt", "transfer"] as const) assertObject(req[field], field);
 
   const victimName = readOptionalText(req.victim?.fullName, "victim.fullName");
+  // Tên được dựng thành biểu thức tìm kiếm để che trong toàn hồ sơ, nên phải ngắn.
+  if (victimName && victimName.length > MAX_NAME) throw new IntelInputError("INVALID_FIELD", `Trường 'victim.fullName' dài quá ${MAX_NAME} ký tự.`);
   const maskPii = buildMasker(victimName);
   const clean = (text: string) => defang(maskPii(text));
   const createdAt = now.toISOString();

@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { canonicalJson } from "@hackathon/security-core";
 import { IntelInputError } from "./community-threat-registry";
+import { STATE_DIR } from "./atomic-file";
 import { getGuardianAuditChain } from "./guardian-escrow";
 import { SealedLog } from "./sealed-log";
 
@@ -118,7 +119,7 @@ export interface VerifyProofResponse {
   sealedAt: string | null;
 }
 
-const log = new SealedLog("MERKLE_NOTARY", "notary");
+const log = new SealedLog("MERKLE_NOTARY", "notary", "REJECT");
 
 const leafData = (record: unknown, salt: string) => Buffer.from(canonicalJson({ record, salt }), "utf8");
 
@@ -193,7 +194,5 @@ export function verifyProof(req: VerifyProofRequest): VerifyProofResponse {
 
 export const getNotaryLog = () => log.entries;
 
-const DEFAULT_FILE = fileURLToPath(new URL("../../.cache/merkle-notary.json", import.meta.url));
-
 /** Giữ danh sách gốc cây qua restart. Chỉ server gọi; gọi lại là vô hại. */
-export const enableNotaryPersistence = (file: string = DEFAULT_FILE) => log.enable(file, new Date());
+export const enableNotaryPersistence = (file: string = join(STATE_DIR, "merkle-notary.json")) => log.enable(file, new Date());

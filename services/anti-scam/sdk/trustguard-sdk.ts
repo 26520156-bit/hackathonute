@@ -5,6 +5,9 @@
  *   const guard = TrustGuardSDK.init({ apiBase: "http://localhost:4002", appId: "viettrust-digibank" });
  *   const decision = await guard.preTransferGuard({ amountVnd: 9800000, recipientAccount: "220***9900", note: "..." });
  *   if (decision.verdict !== "ALLOW") showCoolingOffShield(decision);
+ *
+ * Token do SDK chạy trong trình duyệt ký KHÔNG phải bằng chứng cho Core Banking: người dùng trang đó đọc được khóa.
+ * Core Banking phải tự gọi SDK này ở máy chủ của mình với signingKey bí mật, hoặc tự gọi lại API kiểm tra.
  */
 
 export type GuardVerdict = "ALLOW" | "WARN" | "HOLD_COOLING_OFF" | "BLOCK";
@@ -13,6 +16,7 @@ export type GuardRiskLevel = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
 export interface TrustGuardInitOptions {
   apiBase?: string;
   appId?: string;
+  /** Bỏ trống thì dùng khóa ngẫu nhiên, chỉ kiểm được token do chính phiên này tạo ra. Không bao giờ đặt khóa thật trong mã trình duyệt. */
   signingKey?: string;
   coolingOffSeconds?: number;
   timeoutMs?: number;
@@ -67,9 +71,35 @@ export function canonicalizeJson(value: unknown): string {
   return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalizeJson(obj[k])}`).join(",")}}`;
 }
 
+const toHex = (bytes: Uint8Array): string => Array.from(bytes).map((x) => x.toString(16).padStart(2, "0")).join("");
+
 /** Pure-JS SHA-256 (FIPS 180-4) — hoạt động đồng nhất trên cả Browser (HTTP/HTTPS) và Node.js */
-export function sha256HexPortable(message: string): string {
-  const bytes = new TextEncoder().encode(message);
+export const sha256HexPortable = (message: string): string => toHex(sha256Bytes(new TextEncoder().encode(message)));
+
+/** HMAC-SHA256 (RFC 2104). */
+export function hmacSha256Hex(key: string, message: string): string {
+  const encoder = new TextEncoder();
+  const rawKey = encoder.encode(key);
+  const block = new Uint8Array(64);
+  block.set(rawKey.length > 64 ? sha256Bytes(rawKey) : rawKey);
+  const body = encoder.encode(message);
+  const inner = new Uint8Array(64 + body.length);
+  inner.set(block.map((b) => b ^ 0x36));
+  inner.set(body, 64);
+  const outer = new Uint8Array(96);
+  outer.set(block.map((b) => b ^ 0x5c));
+  outer.set(sha256Bytes(inner), 64);
+  return toHex(sha256Bytes(outer));
+}
+
+/** So hết chuỗi rồi mới kết luận, để thời gian chạy không cho biết đã đúng tới ký tự nào. */
+function equalConstantTime(a: string, b: string): boolean {
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i % (b.length || 1));
+  return diff === 0;
+}
+
+function sha256Bytes(bytes: Uint8Array): Uint8Array {
   const K = new Uint32Array([
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
     0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -119,7 +149,10 @@ export function sha256HexPortable(message: string): string {
     H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
   }
 
-  return Array.from(H).map((x) => x.toString(16).padStart(8, "0")).join("");
+  const out = new Uint8Array(32);
+  const outView = new DataView(out.buffer);
+  H.forEach((word, i) => outView.setUint32(i * 4, word, false));
+  return out;
 }
 
 function toRiskLevel(score: number): GuardRiskLevel {
@@ -139,7 +172,7 @@ export class TrustGuardSDK {
   private constructor(opts: TrustGuardInitOptions = {}) {
     this.apiBase = (opts.apiBase ?? "http://localhost:4002").replace(/\/$/, "");
     this.appId = opts.appId ?? "vn-banking-host";
-    this.signingKey = opts.signingKey ?? "TRUSTGUARD_VN_2026_DEMO_KEY";
+    this.signingKey = opts.signingKey ?? toHex(crypto.getRandomValues(new Uint8Array(32)));
     this.coolingOffSeconds = opts.coolingOffSeconds ?? 15;
     this.timeoutMs = opts.timeoutMs ?? 2500;
   }
@@ -179,7 +212,7 @@ export class TrustGuardSDK {
     };
 
     const canonicalPayload = canonicalizeJson(coreObj);
-    const signatureSha256 = sha256HexPortable(`${canonicalPayload}|${this.signingKey}`);
+    const signatureSha256 = hmacSha256Hex(this.signingKey, canonicalPayload);
 
     return {
       version: "TG-1.0",
@@ -197,10 +230,14 @@ export class TrustGuardSDK {
     };
   }
 
-  verifyDecisionToken(token: SignedDecisionToken): boolean {
-    if (!token || !token.canonicalPayload || !token.signatureSha256) return false;
-    const expected = sha256HexPortable(`${token.canonicalPayload}|${this.signingKey}`);
-    return expected === token.signatureSha256;
+  /** Chữ ký chỉ phủ canonicalPayload, nên các trường bên ngoài phải khớp với nó: nếu không, sửa token.verdict là qua mặt được. */
+  verifyDecisionToken(token: SignedDecisionToken, now: number = Date.now()): boolean {
+    if (typeof token?.canonicalPayload !== "string" || typeof token.signatureSha256 !== "string") return false;
+    if (!equalConstantTime(hmacSha256Hex(this.signingKey, token.canonicalPayload), token.signatureSha256)) return false;
+    const signed = JSON.parse(token.canonicalPayload) as Record<string, unknown>;
+    const { canonicalPayload: _payload, signatureSha256: _signature, ...visible } = token;
+    const matches = Object.entries(visible).every(([key, value]) => signed[key] === value);
+    return matches && signed.appId === this.appId && "verdict" in visible && now < Date.parse(String(signed.expiresAt));
   }
 
   private async postJson<T>(path: string, body: Record<string, unknown>): Promise<T | null> {
@@ -285,6 +322,12 @@ export class TrustGuardSDK {
       }
     }
 
+    // Máy chủ không trả lời thì chưa biết gì về giao dịch, không được báo là an toàn.
+    if ((combinedText && (!msgData || !cryptoData)) || (ctx.recipientAccount && !graphData)) {
+      score = Math.max(score, 28);
+      reasons.push("Chưa kiểm tra được đầy đủ vì không kết nối được TrustGuard. Hãy xác minh người nhận trước khi chuyển.");
+    }
+
     const riskScore = Math.min(100, Math.max(0, Math.round(score)));
     const riskLevel = toRiskLevel(riskScore);
     const verdict: GuardVerdict =
@@ -317,7 +360,9 @@ export class TrustGuardSDK {
     const urgentAdvice =
       riskScore >= 50
         ? "LÁ CHẮN CHUYỂN KHOẢN ĐÃ KÍCH HOẠT: Dừng giao dịch trong 15 giây để kiểm chứng lại người nhận qua cuộc gọi thoại trực tiếp!"
-        : "Giao dịch không phát hiện dấu hiệu lừa đảo hoặc liên đới mạng lưới Mule.";
+        : riskScore >= 28
+          ? "CẢNH BÁO: Hãy gọi điện xác minh người nhận trước khi chuyển."
+          : "Chưa phát hiện dấu hiệu lừa đảo hoặc liên đới mạng lưới Mule.";
 
     return {
       verdict,
@@ -353,7 +398,7 @@ export class TrustGuardSDK {
       payload,
     );
     const score = typeof analysis?.suspicionScore === "number" ? analysis.suspicionScore : 0;
-    const verdict: GuardVerdict = score >= 55 ? "BLOCK" : score >= 25 ? "WARN" : "ALLOW";
+    const verdict: GuardVerdict = score >= 55 ? "BLOCK" : score >= 25 || !analysis ? "WARN" : "ALLOW";
     const decisionToken = this.createSignedDecisionToken({
       action: "RECEIPT_INSPECT",
       verdict,
@@ -374,7 +419,7 @@ export class TrustGuardSDK {
       { qrPayload },
     );
     const score = typeof analysis?.riskScore === "number" ? analysis.riskScore : 0;
-    const verdict: GuardVerdict = score >= 60 ? "BLOCK" : score >= 28 ? "WARN" : "ALLOW";
+    const verdict: GuardVerdict = score >= 60 ? "BLOCK" : score >= 28 || !analysis ? "WARN" : "ALLOW";
     const decisionToken = this.createSignedDecisionToken({
       action: "VIETQR_INSPECT",
       verdict,

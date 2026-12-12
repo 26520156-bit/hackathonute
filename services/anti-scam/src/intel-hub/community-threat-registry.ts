@@ -1,6 +1,6 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { readFileSync, renameSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import type { RiskLevel, ScamCategory } from "@hackathon/contracts";
 import {
   OFFICIAL_VN_DOMAINS,
@@ -11,7 +11,7 @@ import {
   riskLevelFromScore,
   sha256HexSync,
 } from "@hackathon/security-core";
-import { writeFileAtomic } from "./atomic-file";
+import { STATE_DIR, THREAT_CACHE_FILE, writeFileAtomic } from "./atomic-file";
 
 /**
  * Kho Tình báo Lừa đảo Cộng đồng ẩn danh (Nghị định 13/2023/NĐ-CP).
@@ -85,7 +85,33 @@ interface IntelRecord {
 }
 
 // Không gian SĐT/STK nhỏ nên SHA-256 trần bị dò ngược được; pepper bí mật chặn việc đó.
-const PEPPER = process.env.INTEL_HASH_PEPPER || "demo-only-pepper";
+const DEMO_PEPPER = "demo-only-pepper";
+const PLACEHOLDER_PEPPER = "change-me-long-random-pepper-for-decree13-threat-intel"; // giá trị mẫu trong .env.example
+
+/** Pepper công khai trong mã nguồn thì ai cũng dò ngược được SĐT, STK và giả được dấu niêm phong của nhật ký. */
+function loadPepper(): string {
+  const configured = process.env.INTEL_HASH_PEPPER?.trim();
+  if (configured && configured !== PLACEHOLDER_PEPPER) return configured;
+  if (process.env.NODE_ENV !== "production") return configured || DEMO_PEPPER;
+
+  // Production thiếu cấu hình: tự sinh một lần và giữ lại, vì đổi pepper là mất khả năng đối chiếu dữ liệu cũ.
+  const file = join(STATE_DIR, "intel-pepper");
+  try {
+    const saved = readFileSync(file, "utf8").trim();
+    if (/^[0-9a-f]{64}$/.test(saved)) return saved;
+  } catch {
+    // Chưa có file: tạo mới bên dưới.
+  }
+  const generated = randomBytes(32).toString("hex");
+  try {
+    writeFileAtomic(file, generated, true);
+  } catch {
+    console.warn("[intel-hub] INTEL_HASH_PEPPER chưa đặt và không lưu được pepper tự sinh: dữ liệu tình báo chỉ dùng được trong phiên này.");
+  }
+  return generated;
+}
+
+const PEPPER = loadPepper();
 /** Dấu niêm phong có khóa cho file trên đĩa: không biết pepper thì không tính lại được. */
 export const keyedSeal = (label: string, text: string) =>
   createHmac("sha256", PEPPER).update(`${label}|${text}`).digest("hex");
@@ -412,7 +438,6 @@ for (const [kind, value, category, reports, confidence, firstSeen, lastSeen, not
   });
 }
 
-const DEFAULT_CACHE_FILE = fileURLToPath(new URL("../../.local-threat-cache.json", import.meta.url));
 const SAVE_DELAY_MS = 250;
 
 let cacheFile: string | null = null;
@@ -423,7 +448,7 @@ let saveWarned = false;
  * Nạp báo cáo cộng đồng đã lưu và bật tự động lưu. Chỉ server gọi hàm này,
  * để import module (self-test, script) không đọc/ghi dữ liệu demo. Gọi lại là vô hại.
  */
-export function enableRegistryPersistence(file: string = DEFAULT_CACHE_FILE): void {
+export function enableRegistryPersistence(file: string = THREAT_CACHE_FILE): void {
   if (cacheFile !== null) return;
   cacheFile = file;
   process.once("exit", flushRegistry);

@@ -21,6 +21,13 @@ const VN_BANK_HOTLINES_15 = [
   ["ZaloPay", "1900 545436"],
 ];
 
+/** Ghép phần tử từ chữ thuần: kết quả phân tích trích lại nội dung người dùng dán vào, nên không được coi là HTML. */
+function elem(tag, ...children) {
+  const node = document.createElement(tag);
+  node.append(...children);
+  return node;
+}
+
 // 1. Theme (v2.0 mặc định Light Mode sáng ấm + Dark dịu + Cao tuổi) & Navigation
 document.querySelectorAll(".mode-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -60,7 +67,7 @@ const sseFeed = document.getElementById("sse-feed");
 const sseStatus = document.getElementById("sse-status");
 function prependSseEvent(evt) {
   if (!sseFeed) return;
-  if (sseFeed.querySelector("p")) sseFeed.innerHTML = "";
+  if (sseFeed.querySelector("p")) sseFeed.replaceChildren();
   const item = document.createElement("div");
   item.className = "sse-item";
   item.textContent = `🚨 [${evt.category}] Risk ${evt.riskScore}/100 — ${evt.summary}`;
@@ -113,7 +120,7 @@ document.getElementById("btn-nlp-scan").addEventListener("click", async () => {
     const json = await res.json();
     const d = json.data;
     const cls = d.riskScore >= 60 ? "danger" : d.riskScore >= 28 ? "warn" : "safe";
-    out.innerHTML = "";
+    out.replaceChildren();
     const box = document.createElement("div");
     box.className = `result-panel ${cls}`;
 
@@ -220,7 +227,7 @@ function makeSampleCopyMoveRgba() {
 function renderForensicsResult(title, score, verdict, signals, isCopyMove) {
   const out = document.getElementById("forensics-output");
   const cls = score >= 55 ? "danger" : score >= 25 ? "warn" : "safe";
-  out.innerHTML = "";
+  out.replaceChildren();
   const box = document.createElement("div");
   box.className = `result-panel ${cls}`;
   const h = document.createElement("strong");
@@ -367,13 +374,13 @@ document.getElementById("btn-start-call").addEventListener("click", async () => 
   });
   const d = (await r.json()).data;
   const chRoot = document.getElementById("deepfake-challenges");
-  chRoot.innerHTML = "";
+  chRoot.replaceChildren();
   const h = document.createElement("h2");
   h.textContent = `🛡️ 3 Thử Thách Phá Deepfake (Risk ${d.riskScore}/100 • Xác suất AI ${d.deepfakeProbability}%)`;
   chRoot.appendChild(h);
   (d.livenessChallenges || []).forEach((c) => {
     const p = document.createElement("p");
-    p.innerHTML = `<strong>${c.title}</strong><br/>${c.instruction}`;
+    p.append(elem("strong", c.title), elem("br"), c.instruction);
     chRoot.appendChild(p);
   });
 });
@@ -387,7 +394,7 @@ async function loadDojo() {
     const r = await fetch("/api/v1/scam/omega/dojo/scenarios");
     const data = (await r.json()).data;
     prog.textContent = `Đã nạp ${data.count} tình huống thực chiến VN 2026 — Chọn đáp án rồi bấm Chấm Điểm!`;
-    container.innerHTML = "";
+    container.replaceChildren();
     data.scenarios.forEach((s, idx) => {
       const box = document.createElement("div");
       box.style.marginBottom = "12px";
@@ -428,10 +435,15 @@ document.getElementById("btn-grade-dojo").addEventListener("click", async () => 
   });
   const d = (await r.json()).data;
   const root = document.getElementById("dojo-result");
-  root.innerHTML = "";
+  root.replaceChildren();
   const panel = document.createElement("div");
   panel.className = `result-panel ${d.immunityScore >= 75 ? "safe" : "warn"}`;
-  panel.innerHTML = `<strong>${d.rankTitle}</strong><br/>Điểm Miễn Dịch Lừa Đảo: <b>${d.immunityScore}/100</b> (${d.correctCount}/${d.totalAnswered} câu đúng)<br/><small style="font-family:monospace;word-break:break-all;">Chứng nhận số: ${d.certificate.certificateId}<br/>SHA-256: ${d.certificate.certificateSha256}</small>`;
+  const cert = elem("small", `Chứng nhận số: ${d.certificate.certificateId}`, elem("br"), `SHA-256: ${d.certificate.certificateSha256}`);
+  cert.style.cssText = "font-family:monospace;word-break:break-all;";
+  panel.append(
+    elem("strong", d.rankTitle), elem("br"), "Điểm Miễn Dịch Lừa Đảo: ", elem("b", `${d.immunityScore}/100`),
+    ` (${d.correctCount}/${d.totalAnswered} câu đúng)`, elem("br"), cert,
+  );
   root.appendChild(panel);
 });
 
@@ -479,10 +491,10 @@ document.getElementById("btn-pwa-cod").addEventListener("click", async () => {
   });
   const d = (await r.json()).data;
   const cls = d.riskScore >= 60 ? "danger" : d.riskScore >= 28 ? "warn" : "safe";
-  out.innerHTML = "";
+  out.replaceChildren();
   const box = document.createElement("div");
   box.className = `result-panel ${cls}`;
-  box.innerHTML = `<strong>${d.verdict} (${d.riskScore}/100 • ${d.scamType})</strong><br/>${(d.redFlags && d.redFlags[0]) || d.urgentAdvice}`;
+  box.append(elem("strong", `${d.verdict} (${d.riskScore}/100 • ${d.scamType})`), elem("br"), (d.redFlags && d.redFlags[0]) || d.urgentAdvice);
   out.appendChild(box);
 });
 
@@ -562,10 +574,14 @@ async function runWavDspAnalysis(fileName, wavBase64) {
   }
   const d = j.data;
   const cls = d.syntheticProbability >= 65 ? "danger" : d.syntheticProbability >= 35 ? "warn" : "safe";
-  out.innerHTML = "";
+  out.replaceChildren();
   const box = document.createElement("div");
   box.className = `result-panel ${cls}`;
-  box.innerHTML = `<strong>${d.verdict} (AI Clone: ${d.syntheticProbability}%)</strong><br/>HF Drop: ${d.acousticMetrics.hfCutoffDropDb ?? "N/A"} dB | Zero-Silence: ${Math.round(d.acousticMetrics.zeroNoiseSilenceRatio * 100)}% | Jitter: ${d.acousticMetrics.pitchJitterPct ?? "N/A"}%<br/>${d.urgentAdvice}`;
+  box.append(
+    elem("strong", `${d.verdict} (AI Clone: ${d.syntheticProbability}%)`), elem("br"),
+    `HF Drop: ${d.acousticMetrics.hfCutoffDropDb ?? "N/A"} dB | Zero-Silence: ${Math.round(d.acousticMetrics.zeroNoiseSilenceRatio * 100)}% | Jitter: ${d.acousticMetrics.pitchJitterPct ?? "N/A"}%`,
+    elem("br"), d.urgentAdvice,
+  );
   out.appendChild(box);
   drawFftSpectrum(d.spectrumBands, d.syntheticProbability);
 }

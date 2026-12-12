@@ -580,7 +580,7 @@ export function classifyVietnameseScamNlp(req: NlpClassifyRequest): NlpClassifyR
   const urls: string[] = Array.from(
     new Set([
       ...(deob.cleanedText.match(/https?:\/\/[^\s"'<>]+/gi) ?? []),
-      ...(deob.asciiFoldedText.match(/\b[a-z0-9-]+\.(?:top|xyz|click|icu|vip|apk)\b/gi) ?? []),
+      ...(deob.asciiFoldedText.match(/(?<![a-z0-9-])[a-z0-9-]{1,63}\.(?:top|xyz|click|icu|vip|apk)\b/gi) ?? []),
     ]),
   );
   for (const u of urls) {

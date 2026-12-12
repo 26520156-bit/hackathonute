@@ -164,7 +164,7 @@ function extractPdfInfoField(latinText: string, fieldName: string): string | nul
 
 function extractXmpTag(utf8Text: string, tagNames: string[]): string | null {
   for (const tag of tagNames) {
-    const re = new RegExp(`<${tag}[^>]*>([^<]{1,200})<\\/${tag}>`, "i");
+    const re = new RegExp(`<${tag}[^<>]{0,300}>([^<]{1,200})<\\/${tag}>`, "i");
     const m = utf8Text.match(re);
     if (m?.[1]?.trim()) return m[1].trim();
   }
@@ -206,10 +206,22 @@ function extractTextFromDecompressedStreams(buf: Buffer): { text: string; stream
   let streamCount = 0;
   let totalDecompressed = 0;
 
-  const streamRe = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
-  let match: RegExpExecArray | null;
-  while ((match = streamRe.exec(latin)) !== null && streamCount < MAX_STREAMS && totalDecompressed < MAX_TOTAL_BYTES) {
-    const rawStreamBytes = Buffer.from(match[1], "latin1");
+  // Tìm bằng indexOf: biểu thức "stream ... endstream" quét lại tới cuối tệp từ mỗi chữ "stream" không có cặp.
+  const MAX_SCANNED = 2_000;
+  let cursor = 0;
+  for (let scanned = 0; scanned < MAX_SCANNED && streamCount < MAX_STREAMS && totalDecompressed < MAX_TOTAL_BYTES; scanned++) {
+    const keyword = latin.indexOf("stream", cursor);
+    if (keyword < 0) break;
+    const afterKeyword = keyword + "stream".length;
+    const start = latin.startsWith("\r\n", afterKeyword) ? afterKeyword + 2 : latin[afterKeyword] === "\n" ? afterKeyword + 1 : -1;
+    if (start < 0) {
+      cursor = afterKeyword;
+      continue;
+    }
+    const end = latin.indexOf("\nendstream", start);
+    if (end < 0) break;
+    cursor = end + "\nendstream".length;
+    const rawStreamBytes = buf.subarray(start, latin[end - 1] === "\r" ? end - 1 : end);
     if (rawStreamBytes.length === 0 || rawStreamBytes.length > 512_000) continue;
     // Try zlib inflate for FlateDecode streams
     if (rawStreamBytes[0] === 0x78) {

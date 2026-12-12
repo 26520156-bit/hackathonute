@@ -20,7 +20,6 @@ import {
   buildSafeClientError,
   checkRateLimit,
   getHttpsRedirectUrl,
-  getRealClientIp,
   HttpSecurityError,
   isOriginAllowed,
   isScannerProbePath,
@@ -28,7 +27,10 @@ import {
   parseJsonObjectBody,
   readLimitedBody,
   validateUploadMagicBytes,
+  verifyAdminAuthorization,
 } from "@hackathon/security-core";
+import { assertTrustedWrite, clientIpOf, htmlHeaders, parseRequestUrl } from "./hardening/http-guard.js";
+import { validateBody } from "./hardening/request-schema.js";
 import { analyzeMessageAndVoice } from "./engines/message-voice-radar.js";
 import { analyzePhishingUrl } from "./engines/phishing-domain-intel.js";
 import { analyzeReceiptForensics, inspectVietQr } from "./engines/vision-receipt-forensics.js";
@@ -189,9 +191,18 @@ function trackTelemetry(params: {
   prodTelemetryWal.record(params);
 }
 
-function parseJsonBody<T extends object>(rawBody: string): T {
-  return parseJsonObjectBody<T>(rawBody);
+function parseJsonBody<T extends object>(rawBody: string, pathname: string): T {
+  return validateBody(pathname, parseJsonObjectBody<T>(rawBody));
 }
+
+/** Nhóm thao tác nhạy cảm hoặc tốn tài nguyên có hạn mức riêng, thấp hơn hạn mức chung. */
+function rateLimitFor(pathname: string): { bucket: string; limit: number } {
+  if (pathname.startsWith("/api/v1/scam/intel/guardian/")) return { bucket: "anti-scam-guardian", limit: 30 };
+  if (pathname === "/api/v1/scam/prod/inspect-domain-live") return { bucket: "anti-scam-live-dns", limit: 30 };
+  if (isUploadPath(pathname)) return { bucket: "anti-scam-upload", limit: 30 };
+  return { bucket: "anti-scam-api", limit: 90 };
+}
+
 
 type IntelHubModule = {
   handleIntelHubRequest?: (
@@ -211,7 +222,7 @@ type IntelHubModule = {
   ) => Promise<boolean | void> | boolean | void;
 };
 
-const server = createServer(async (req, res) => {
+async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const started = performance.now();
   const secHeaders = buildCorsAndSecurityHeaders(req.headers.origin);
 
@@ -222,6 +233,21 @@ const server = createServer(async (req, res) => {
       ...extraHeaders,
     });
     res.end(JSON.stringify(payload));
+  };
+
+  const sendError = (err: unknown) => {
+    const safe = buildSafeClientError(err);
+    sendJson(safe.statusCode, {
+      success: false,
+      error: { code: safe.code, message: safe.message },
+      meta: {
+        requestId: crypto.randomUUID(),
+        service: "anti-scam",
+        latencyMs: Math.round(performance.now() - started),
+        engine: "deterministic-rules-fallback",
+        timestamp: new Date().toISOString(),
+      },
+    });
   };
 
   // 0. Production HTTPS Redirect
@@ -250,8 +276,16 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  const parsedUrl = new URL(req.url ?? "/", `http://localhost:${PORT}`);
+  let parsedUrl: URL;
+  try {
+    parsedUrl = parseRequestUrl(req.url);
+    assertTrustedWrite(req);
+  } catch (err) {
+    sendError(err);
+    return;
+  }
   const pathname = parsedUrl.pathname;
+  const clientIp = clientIpOf(req);
 
   if (isScannerProbePath(pathname)) {
     res.writeHead(403, secHeaders).end("Forbidden");
@@ -266,7 +300,8 @@ const server = createServer(async (req, res) => {
         service: "anti-scam",
         owner: "M3-Quan",
         port: PORT,
-        geminiEnabled: Boolean(process.env.GEMINI_API_KEY?.trim()),
+        // Cấu hình nội bộ không lộ ra ngoài ở production.
+        ...(process.env.NODE_ENV === "production" ? {} : { geminiEnabled: Boolean(process.env.GEMINI_API_KEY?.trim()) }),
         sseSubscribers: getSseClientCount(),
         endpoints: [
           "POST /api/v1/scam/analyze-message",
@@ -313,7 +348,7 @@ const server = createServer(async (req, res) => {
 
   if (req.method === "GET" && pathname === "/sdk/demo-bank") {
     const html = readFileSync(resolve(SDK_DIR, "demo-bank-host.html"), "utf8");
-    res.writeHead(200, { "content-type": "text/html; charset=utf-8", ...secHeaders });
+    res.writeHead(200, htmlHeaders(html, secHeaders));
     res.end(html);
     return;
   }
@@ -328,7 +363,7 @@ const server = createServer(async (req, res) => {
   // TrustShield VN Mobile Super-App PWA (GET /mobile & static assets)
   if (req.method === "GET" && (pathname === "/mobile" || pathname === "/mobile/")) {
     const html = readFileSync(resolve(MOBILE_PWA_DIR, "index.html"), "utf8");
-    res.writeHead(200, { "content-type": "text/html; charset=utf-8", ...secHeaders });
+    res.writeHead(200, htmlHeaders(html, secHeaders));
     res.end(html);
     return;
   }
@@ -351,6 +386,15 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // Số liệu vận hành: mở ở máy dev, cần token quản trị ở production.
+  if (pathname === "/metrics") {
+    const admin = verifyAdminAuthorization(req.headers);
+    if (!admin.authorized) {
+      sendError(new HttpSecurityError(admin.statusCode ?? 403, admin.code ?? "FORBIDDEN", admin.message ?? "Cần quyền quản trị."));
+      return;
+    }
+  }
+
   // Production Ops: OpenAPI 3.1 (/openapi.json), Interactive Explorer (/docs), Prometheus (/metrics)
   if (req.method === "GET" && pathname === "/openapi.json") {
     res.writeHead(200, { "content-type": "application/json; charset=utf-8", ...secHeaders });
@@ -358,8 +402,9 @@ const server = createServer(async (req, res) => {
     return;
   }
   if (req.method === "GET" && (pathname === "/docs" || pathname === "/docs/")) {
-    res.writeHead(200, { "content-type": "text/html; charset=utf-8", ...secHeaders });
-    res.end(renderInteractiveDocsHtml());
+    const html = renderInteractiveDocsHtml();
+    res.writeHead(200, htmlHeaders(html, secHeaders));
+    res.end(html);
     return;
   }
   if (req.method === "GET" && pathname === "/metrics") {
@@ -369,17 +414,14 @@ const server = createServer(async (req, res) => {
   }
 
   if (req.method === "GET" && pathname === "/api/v1/scam/stream") {
-    attachSseClient(req, res, secHeaders);
+    if (!attachSseClient(req, res, secHeaders, clientIp)) {
+      sendError(new HttpSecurityError(429, "TOO_MANY_STREAMS", "Đã đạt số luồng sự kiện tối đa, hãy đóng bớt tab rồi thử lại."));
+    }
     return;
   }
 
   // Sliding-window Rate Limit
-  const clientIp = getRealClientIp(req.headers) ?? req.socket.remoteAddress ?? "127.0.0.1";
-  const rate = checkRateLimit(clientIp, {
-    bucket: pathname.startsWith("/api/v1/scam/analyze-receipt") ? "anti-scam-receipt" : "anti-scam-api",
-    limit: pathname.startsWith("/api/v1/scam/analyze-receipt") ? 30 : 90,
-    windowMs: 60_000,
-  });
+  const rate = checkRateLimit(clientIp, { ...rateLimitFor(pathname), windowMs: 60_000 });
 
   if (!rate.allowed) {
     sendJson(
@@ -492,7 +534,7 @@ const server = createServer(async (req, res) => {
   try {
     // 1. POST /api/v1/scam/analyze-message
     if (req.method === "POST" && pathname === "/api/v1/scam/analyze-message") {
-      const body = parseJsonBody<ScamMessageAnalyzeRequest>(rawBody);
+      const body = parseJsonBody<ScamMessageAnalyzeRequest>(rawBody, pathname);
       const result = await analyzeMessageAndVoice({
         text: typeof body.text === "string" ? body.text : "",
         channel: body.channel ?? "SMS",
@@ -544,7 +586,7 @@ const server = createServer(async (req, res) => {
 
     // 2. POST /api/v1/scam/analyze-url
     if (req.method === "POST" && pathname === "/api/v1/scam/analyze-url") {
-      const body = parseJsonBody<PhishingUrlAnalyzeRequest>(rawBody);
+      const body = parseJsonBody<PhishingUrlAnalyzeRequest>(rawBody, pathname);
       const data: PhishingUrlAnalyzeResponse = analyzePhishingUrl(
         typeof body.urlOrText === "string" ? body.urlOrText : "",
       );
@@ -593,7 +635,7 @@ const server = createServer(async (req, res) => {
 
     // 3. POST /api/v1/scam/analyze-receipt
     if (req.method === "POST" && pathname === "/api/v1/scam/analyze-receipt") {
-      const body = parseJsonBody<ReceiptForensicsRequest>(rawBody);
+      const body = parseJsonBody<ReceiptForensicsRequest>(rawBody, pathname);
       const magicCheck = validateUploadMagicBytes({
         base64: body.imageBase64,
         mimeType: body.mimeType,
@@ -668,7 +710,7 @@ const server = createServer(async (req, res) => {
 
     // 4. POST /api/v1/scam/inspect-vietqr
     if (req.method === "POST" && pathname === "/api/v1/scam/inspect-vietqr") {
-      const body = parseJsonBody<VietQrInspectRequest>(rawBody);
+      const body = parseJsonBody<VietQrInspectRequest>(rawBody, pathname);
       const data: VietQrInspectResponse = inspectVietQr({
         qrPayload: typeof body.qrPayload === "string" ? body.qrPayload : "",
       });
@@ -718,7 +760,7 @@ const server = createServer(async (req, res) => {
 
     // 5. POST /api/v1/scam/analyze-deepfake-call
     if (req.method === "POST" && pathname === "/api/v1/scam/analyze-deepfake-call") {
-      const body = parseJsonBody<DeepfakeCallAnalyzeRequest>(rawBody);
+      const body = parseJsonBody<DeepfakeCallAnalyzeRequest>(rawBody, pathname);
       const data: DeepfakeCallAnalyzeResponse = analyzeDeepfakeCall(body);
       const latencyMs = Math.round(performance.now() - started);
       const auditHash = recordAudit("DEEPFAKE_CALL_ANALYZED", {
@@ -764,7 +806,7 @@ const server = createServer(async (req, res) => {
 
     // 6. POST /api/v1/scam/analyze-apk
     if (req.method === "POST" && pathname === "/api/v1/scam/analyze-apk") {
-      const body = parseJsonBody<ApkMalwareAnalyzeRequest>(rawBody);
+      const body = parseJsonBody<ApkMalwareAnalyzeRequest>(rawBody, pathname);
       const data: ApkMalwareAnalyzeResponse = analyzeApkMalware(body);
       const latencyMs = Math.round(performance.now() - started);
       const auditHash = recordAudit("APK_MALWARE_ANALYZED", {
@@ -846,7 +888,7 @@ const server = createServer(async (req, res) => {
 
     // 9. POST /api/v1/scam/format-bot-reply
     if (req.method === "POST" && pathname === "/api/v1/scam/format-bot-reply") {
-      const body = parseJsonBody<BotAlertFormatRequest>(rawBody);
+      const body = parseJsonBody<BotAlertFormatRequest>(rawBody, pathname);
       const data: BotAlertFormatResponse = formatBotAlert(body);
       sendJson<BotAlertFormatResponse>(200, {
         success: true,
@@ -864,7 +906,7 @@ const server = createServer(async (req, res) => {
 
     // 10. POST /api/v1/scam/analyze-receipt-deep (12-Bank Receipt Template + Pixel ELA)
     if (req.method === "POST" && pathname === "/api/v1/scam/analyze-receipt-deep") {
-      const body = parseJsonBody<DeepReceiptAnalyzeRequest>(rawBody);
+      const body = parseJsonBody<DeepReceiptAnalyzeRequest>(rawBody, pathname);
       const magicCheck = validateUploadMagicBytes({
         base64: body.imageBase64,
         mimeType: body.mimeType,
@@ -941,7 +983,7 @@ const server = createServer(async (req, res) => {
 
     // 11. POST /api/v1/scam/graph/investigate (BFS Multi-Hop & Mule Ring Risk Propagation)
     if (req.method === "POST" && pathname === "/api/v1/scam/graph/investigate") {
-      const body = parseJsonBody<GraphInvestigateRequest>(rawBody);
+      const body = parseJsonBody<GraphInvestigateRequest>(rawBody, pathname);
       const data: GraphInvestigateResponse = investigateScamGraph({
         query: typeof body.query === "string" ? body.query : "",
         maxHops: body.maxHops,
@@ -1006,7 +1048,7 @@ const server = createServer(async (req, res) => {
 
     // 13. POST /api/v1/scam/analyze-crypto-scam (Pig-Butchering / Forex / Web3 Drainer)
     if (req.method === "POST" && pathname === "/api/v1/scam/analyze-crypto-scam") {
-      const body = parseJsonBody<CryptoScamAnalyzeRequest>(rawBody);
+      const body = parseJsonBody<CryptoScamAnalyzeRequest>(rawBody, pathname);
       const data: CryptoScamAnalyzeResponse = analyzeCryptoScam(body);
       const latencyMs = Math.round(performance.now() - started);
       const blocked = data.verdict === "BLOCK";
@@ -1052,7 +1094,7 @@ const server = createServer(async (req, res) => {
 
     // 14. POST /api/v1/scam/analyze-email (BEC CEO Fraud & SPF/DKIM/DMARC Forensics)
     if (req.method === "POST" && pathname === "/api/v1/scam/analyze-email") {
-      const body = parseJsonBody<BecEmailAnalyzeRequest>(rawBody);
+      const body = parseJsonBody<BecEmailAnalyzeRequest>(rawBody, pathname);
       const data: BecEmailAnalyzeResponse = analyzeBecEmail(body);
       const latencyMs = Math.round(performance.now() - started);
       const blocked = data.verdict === "BLOCK";
@@ -1099,7 +1141,7 @@ const server = createServer(async (req, res) => {
 
     // 15. POST /api/v1/scam/analyze-html-dom (HTML/DOM Phishing Kit & Telegram Exfil Detector)
     if (req.method === "POST" && pathname === "/api/v1/scam/analyze-html-dom") {
-      const body = parseJsonBody<HtmlDomAnalyzeRequest>(rawBody);
+      const body = parseJsonBody<HtmlDomAnalyzeRequest>(rawBody, pathname);
       const data: HtmlDomAnalyzeResponse = analyzeHtmlPhishingDom({
         url: typeof body.url === "string" ? body.url : undefined,
         htmlSnapshot: typeof body.htmlSnapshot === "string" ? body.htmlSnapshot : "",
@@ -1148,7 +1190,7 @@ const server = createServer(async (req, res) => {
 
     // 16. POST /api/v1/scam/omega/binary-forensics (JPEG DQT + PNG IEND/LSB + Copy-Move 8x8)
     if (req.method === "POST" && pathname === "/api/v1/scam/omega/binary-forensics") {
-      const body = parseJsonBody<BinaryForensicsRequest>(rawBody);
+      const body = parseJsonBody<BinaryForensicsRequest>(rawBody, pathname);
       const data: BinaryForensicsResponse = analyzeBinaryForensics(body);
       const latencyMs = Math.round(performance.now() - started);
       const blocked = data.verdict === "HIGH_FORGERY_RISK";
@@ -1194,7 +1236,7 @@ const server = createServer(async (req, res) => {
 
     // 17. POST /api/v1/scam/omega/nlp-classify (10-Layer VN Deobfuscator + 200-Sample NLP)
     if (req.method === "POST" && pathname === "/api/v1/scam/omega/nlp-classify") {
-      const body = parseJsonBody<NlpClassifyRequest>(rawBody);
+      const body = parseJsonBody<NlpClassifyRequest>(rawBody, pathname);
       const data: NlpClassifyResponse = classifyVietnameseScamNlp({
         text: typeof body.text === "string" ? body.text : "",
       });
@@ -1285,7 +1327,7 @@ const server = createServer(async (req, res) => {
 
     // 20. POST /api/v1/scam/omega/dojo/grade
     if (req.method === "POST" && pathname === "/api/v1/scam/omega/dojo/grade") {
-      const body = parseJsonBody<DojoGradeRequest>(rawBody);
+      const body = parseJsonBody<DojoGradeRequest>(rawBody, pathname);
       const data: DojoGradeResponse = gradeDojoSubmission(body);
       sendJson<DojoGradeResponse>(200, {
         success: true,
@@ -1304,7 +1346,7 @@ const server = createServer(async (req, res) => {
 
     // 21. POST /api/v1/scam/prod/analyze-audio-wav (Pure-TS WAV PCM + Radix-2 FFT Deepfake DSP)
     if (req.method === "POST" && pathname === "/api/v1/scam/prod/analyze-audio-wav") {
-      const body = parseJsonBody<AudioWavAnalyzeRequest>(rawBody);
+      const body = parseJsonBody<AudioWavAnalyzeRequest>(rawBody, pathname);
       const data: AudioDeepfakeDspResponse = analyzeAudioDeepfakeWav({
         fileName: typeof body.fileName === "string" ? body.fileName : "voice.wav",
         wavBase64: typeof body.wavBase64 === "string" ? body.wavBase64 : "",
@@ -1352,7 +1394,7 @@ const server = createServer(async (req, res) => {
 
     // 22. POST /api/v1/scam/prod/inspect-domain-live (Live DNS/TLS X.509 + SSRF Hard-Lock)
     if (req.method === "POST" && pathname === "/api/v1/scam/prod/inspect-domain-live") {
-      const body = parseJsonBody<LiveDomainInspectRequest>(rawBody);
+      const body = parseJsonBody<LiveDomainInspectRequest>(rawBody, pathname);
       const data: LiveDomainReputationResponse = await inspectDomainLiveReputation({
         urlOrDomain: typeof body.urlOrDomain === "string" ? body.urlOrDomain : "",
         liveNetworkCheck: Boolean(body.liveNetworkCheck),
@@ -1403,7 +1445,7 @@ const server = createServer(async (req, res) => {
 
     // 23. POST /api/v1/scam/prod/verify-ecommerce (VN E-Commerce & Shipper COD Fraud Shield)
     if (req.method === "POST" && pathname === "/api/v1/scam/prod/verify-ecommerce") {
-      const body = parseJsonBody<EcommerceVerifyRequest>(rawBody);
+      const body = parseJsonBody<EcommerceVerifyRequest>(rawBody, pathname);
       const data: EcommerceVerifyResponse = verifyEcommerceAndCod(body);
       const latencyMs = Math.round(performance.now() - started);
       const blocked = data.verdict === "BLOCK";
@@ -1449,7 +1491,7 @@ const server = createServer(async (req, res) => {
 
     // 24. POST /api/v1/scam/v2/analyze-pdf-document (Fake Police Summons / Court Order PDF Binary Forensics)
     if (req.method === "POST" && pathname === "/api/v1/scam/v2/analyze-pdf-document") {
-      const body = parseJsonBody<PdfSummonsForensicsRequest>(rawBody);
+      const body = parseJsonBody<PdfSummonsForensicsRequest>(rawBody, pathname);
       const data: PdfSummonsForensicsResult = analyzePdfSummonsRequest(body);
       const latencyMs = Math.round(performance.now() - started);
       const blocked = data.verdict === "HIGH_FORGERY_RISK";
@@ -1497,7 +1539,7 @@ const server = createServer(async (req, res) => {
 
     // 25. POST /api/v1/scam/v2/verify-cccd-logic (63-Province CCCD Math Validator — Zero-Storage Decree 13)
     if (req.method === "POST" && pathname === "/api/v1/scam/v2/verify-cccd-logic") {
-      const body = parseJsonBody<CccdVerifyRequest>(rawBody);
+      const body = parseJsonBody<CccdVerifyRequest>(rawBody, pathname);
       const data: CccdMathValidationResult = verifyCccdMathLogic(body);
       const latencyMs = Math.round(performance.now() - started);
       const blocked = data.verdict === "INVALID_OR_FABRICATED_CCCD";
@@ -1544,7 +1586,7 @@ const server = createServer(async (req, res) => {
 
     // 26. POST /api/v1/scam/v3/correlate-killchain (Multimodal 5-Stage Kill-Chain Correlator + BLHS Evidence Bundle)
     if (req.method === "POST" && pathname === "/api/v1/scam/v3/correlate-killchain") {
-      const body = parseJsonBody<MultimodalKillChainRequest>(rawBody);
+      const body = parseJsonBody<MultimodalKillChainRequest>(rawBody, pathname);
       const data: MultimodalKillChainResponse = correlateMultimodalKillChain(body);
       const latencyMs = Math.round(performance.now() - started);
       const blocked = data.verdict === "CRITICAL_MULTIMODAL_KILLCHAIN";
@@ -1578,7 +1620,7 @@ const server = createServer(async (req, res) => {
 
     // 27. POST /api/v1/scam/v3/inspect-brand-55 (57-Brand & Gov Portal Homoglyph Matrix)
     if (req.method === "POST" && pathname === "/api/v1/scam/v3/inspect-brand-55") {
-      const body = parseJsonBody<{ urlOrDomain?: string }>(rawBody);
+      const body = parseJsonBody<{ urlOrDomain?: string }>(rawBody, pathname);
       const data: BrandHomoglyphInspectResult = inspectVnBrand55Homoglyph(
         typeof body.urlOrDomain === "string" ? body.urlOrDomain : "",
       );
@@ -1682,7 +1724,25 @@ const server = createServer(async (req, res) => {
       },
     });
   }
+}
+
+const server = createServer((req, res) => {
+  // Lỗi lọt ra khỏi hàm async sẽ dừng cả tiến trình, nên đây là chốt chặn cuối.
+  handleRequest(req, res).catch((err) => {
+    logStructuredSecurityEvent("ERROR", "anti-scam", "UNCAUGHT_HANDLER_ERROR", { errorName: err instanceof Error ? err.name : typeof err });
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+    const safe = buildSafeClientError(err);
+    res.writeHead(safe.statusCode, { "content-type": "application/json; charset=utf-8", ...buildCorsAndSecurityHeaders() });
+    res.end(JSON.stringify({ success: false, error: { code: safe.code, message: safe.message } }));
+  });
 });
+
+// Client gửi nhỏ giọt (slowloris) không giữ được kết nối lâu. Luồng SSE không bị ảnh hưởng: body của nó đã nhận xong.
+server.headersTimeout = 10_000;
+server.requestTimeout = 30_000;
 
 export { server };
 

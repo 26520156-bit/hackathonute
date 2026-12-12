@@ -224,7 +224,7 @@ function extractCandidateUrl(rawInput: string): string | null {
   const trimmed = rawInput.trim();
   const urlMatch = trimmed.match(/https?:\/\/[^\s"'<>]+/i);
   if (urlMatch) return urlMatch[0];
-  const bareMatch = trimmed.match(/\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s"'<>]*)?/i);
+  const bareMatch = trimmed.match(/(?<![a-z0-9-])(?:[a-z0-9-]{1,63}\.){1,10}[a-z]{2,24}(?:\/[^\s"'<>]*)?/i);
   if (bareMatch) return `https://${bareMatch[0]}`;
   return null;
 }

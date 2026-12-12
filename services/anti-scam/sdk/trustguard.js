@@ -1,6 +1,9 @@
 /**
  * TrustGuard Embeddable Banking SDK v1.0 (Browser UMD Bundle)
  * Served directly at GET /sdk/trustguard.js on Port 4002.
+ *
+ * Token ký ở đây chỉ để chính trang này phát hiện bị sửa trong phiên. Core Banking không được tin nó:
+ * ai mở trang cũng chạy được mã này. Máy chủ ngân hàng phải tự gọi API kiểm tra (xem trustguard-sdk.ts).
  */
 (function (globalScope) {
   "use strict";
@@ -12,8 +15,30 @@
     return "{" + keys.map(function (k) { return JSON.stringify(k) + ":" + canonicalizeJson(value[k]); }).join(",") + "}";
   }
 
+  function toHex(bytes) {
+    return Array.from(bytes).map(function (x) { return x.toString(16).padStart(2, "0"); }).join("");
+  }
+
   function sha256Hex(message) {
-    var bytes = new TextEncoder().encode(message);
+    return toHex(sha256Bytes(new TextEncoder().encode(message)));
+  }
+
+  function hmacSha256Hex(key, message) {
+    var encoder = new TextEncoder();
+    var rawKey = encoder.encode(key);
+    var block = new Uint8Array(64);
+    block.set(rawKey.length > 64 ? sha256Bytes(rawKey) : rawKey);
+    var body = encoder.encode(message);
+    var inner = new Uint8Array(64 + body.length);
+    inner.set(block.map(function (b) { return b ^ 0x36; }));
+    inner.set(body, 64);
+    var outer = new Uint8Array(96);
+    outer.set(block.map(function (b) { return b ^ 0x5c; }));
+    outer.set(sha256Bytes(inner), 64);
+    return toHex(sha256Bytes(outer));
+  }
+
+  function sha256Bytes(bytes) {
     var K = new Uint32Array([
       0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
       0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -61,7 +86,10 @@
       H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
       H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
     }
-    return Array.from(H).map(function (x) { return x.toString(16).padStart(8, "0"); }).join("");
+    var out = new Uint8Array(32);
+    var outView = new DataView(out.buffer);
+    H.forEach(function (word, i) { outView.setUint32(i * 4, word, false); });
+    return out;
   }
 
   function toRiskLevel(score) {
@@ -75,8 +103,9 @@
     opts = opts || {};
     this.apiBase = (opts.apiBase || (typeof location !== "undefined" ? location.origin : "http://localhost:4002")).replace(/\/$/, "");
     this.appId = opts.appId || "viettrust-digibank";
-    this.signingKey = opts.signingKey || "TRUSTGUARD_VN_2026_DEMO_KEY";
+    this.signingKey = toHex(crypto.getRandomValues(new Uint8Array(32)));
     this.coolingOffSeconds = opts.coolingOffSeconds || 15;
+    this.timeoutMs = opts.timeoutMs || 4000;
   }
 
   TrustGuardClient.prototype.postJson = async function (path, body) {
@@ -84,6 +113,7 @@
       var res = await fetch(this.apiBase + path, {
         method: "POST",
         headers: { "content-type": "application/json" },
+        signal: AbortSignal.timeout(this.timeoutMs),
         body: JSON.stringify(body)
       });
       if (!res.ok) return null;
@@ -113,11 +143,19 @@
       expiresAt: new Date(now + 120000).toISOString()
     };
     var canonicalPayload = canonicalizeJson(coreObj);
-    var signatureSha256 = sha256Hex(canonicalPayload + "|" + this.signingKey);
+    var signatureSha256 = hmacSha256Hex(this.signingKey, canonicalPayload);
     return Object.assign({}, coreObj, {
       canonicalPayload: canonicalPayload,
       signatureSha256: signatureSha256
     });
+  };
+
+  /** Các trường hiển thị phải khớp với phần đã ký, nếu không sửa token.verdict là qua mặt được. */
+  TrustGuardClient.prototype.verifyDecisionToken = function (token) {
+    if (!token || typeof token.canonicalPayload !== "string") return false;
+    if (hmacSha256Hex(this.signingKey, token.canonicalPayload) !== token.signatureSha256) return false;
+    var signed = JSON.parse(token.canonicalPayload);
+    return Object.keys(signed).every(function (key) { return token[key] === signed[key]; }) && Date.now() < Date.parse(signed.expiresAt);
   };
 
   TrustGuardClient.prototype.preTransferGuard = async function (ctx) {
@@ -151,6 +189,12 @@
       reasons.push("Số tiền " + ctx.amountVnd.toLocaleString("vi-VN") + "đ sát ngưỡng 10 triệu — dấu hiệu chia nhỏ né sinh trắc học QĐ 2345/QĐ-NHNN.");
     }
 
+    // Máy chủ không trả lời thì chưa biết gì về giao dịch, không được báo là an toàn.
+    if ((combinedText && (!msgData || !cryptoData)) || (ctx.recipientAccount && !graphData)) {
+      score = Math.max(score, 28);
+      reasons.push("Chưa kiểm tra được đầy đủ vì không kết nối được TrustGuard. Hãy xác minh người nhận trước khi chuyển.");
+    }
+
     var riskScore = Math.min(100, Math.max(0, Math.round(score)));
     var riskLevel = toRiskLevel(riskScore);
     var verdict = riskScore >= 80 ? "BLOCK" : riskScore >= 50 ? "HOLD_COOLING_OFF" : riskScore >= 28 ? "WARN" : "ALLOW";
@@ -178,7 +222,9 @@
       matchedCampaigns: matchedCampaigns,
       urgentAdvice: riskScore >= 50
         ? "LÁ CHẮN CHUYỂN KHOẢN ĐÃ KÍCH HOẠT: Tạm giữ 15 giây để kiểm chứng người nhận qua cuộc gọi thoại trực tiếp!"
-        : "Giao dịch an toàn — chưa phát hiện kịch bản lừa đảo hay liên đới Mule Ring.",
+        : riskScore >= 28
+          ? "CẢNH BÁO: Hãy gọi điện xác minh người nhận trước khi chuyển."
+          : "Chưa phát hiện kịch bản lừa đảo hay liên đới Mule Ring.",
       decisionToken: token
     };
   };
@@ -201,7 +247,7 @@
       analysis: analysis,
       decisionToken: this.createSignedDecisionToken({
         action: "RECEIPT_INSPECT",
-        verdict: score >= 55 ? "BLOCK" : score >= 25 ? "WARN" : "ALLOW",
+        verdict: score >= 55 ? "BLOCK" : score >= 25 || !analysis ? "WARN" : "ALLOW",
         riskScore: score,
         riskLevel: toRiskLevel(score),
         coolingOffSec: 0,
@@ -217,7 +263,7 @@
       analysis: analysis,
       decisionToken: this.createSignedDecisionToken({
         action: "VIETQR_INSPECT",
-        verdict: score >= 60 ? "BLOCK" : score >= 28 ? "WARN" : "ALLOW",
+        verdict: score >= 60 ? "BLOCK" : score >= 28 || !analysis ? "WARN" : "ALLOW",
         riskScore: score,
         riskLevel: toRiskLevel(score),
         coolingOffSec: 0,

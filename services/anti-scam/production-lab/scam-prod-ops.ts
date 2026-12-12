@@ -1,6 +1,6 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { STATE_DIR } from "../src/intel-hub/atomic-file";
 
 /**
  * MÁY 3 (QUÂN) — PRODUCTION LAB #4: PRODUCTION OPS (OPENAPI 3.1 /docs, PROMETHEUS /metrics & CRASH-SAFE WAL)
@@ -32,10 +32,10 @@ export interface WalStateSnapshot {
   latencyBuckets: Record<string, number>;
 }
 
-const DEFAULT_WAL_PATH = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  "../.cache/scam-telemetry-wal.jsonl",
-);
+const DEFAULT_WAL_PATH = join(STATE_DIR, "scam-telemetry-wal.jsonl");
+
+/** Đủ khoảng 60.000 yêu cầu. Vượt mức thì chuyển sang tệp .1 (chỉ giữ một bản cũ) để đĩa và lúc khởi động không quá tải. */
+const MAX_WAL_BYTES = 10 * 1024 * 1024;
 
 const LATENCY_BUCKET_BOUNDS = [5, 10, 25, 50, 100, 250, 500, 1000] as const;
 
@@ -144,6 +144,7 @@ export class ScamTelemetryWal {
 
     try {
       mkdirSync(dirname(this.walPath), { recursive: true });
+      if (existsSync(this.walPath) && statSync(this.walPath).size > MAX_WAL_BYTES) renameSync(this.walPath, `${this.walPath}.1`);
       appendFileSync(this.walPath, `${JSON.stringify(entry)}\n`, "utf8");
     } catch {
       // Không làm gián đoạn request nếu disk I/O gặp lỗi
@@ -465,9 +466,9 @@ export function renderInteractiveDocsHtml(): string {
   </header>
   <main id="root">Đang tải đặc tả OpenAPI 3.1.0...</main>
   <script>
-    fetch("/openapi.json").then(r => r.json()).then(spec => {
+    fetch(location.pathname.replace(/\\/docs\\/?$/, "/openapi.json")).then(r => r.json()).then(spec => {
       const root = document.getElementById("root");
-      root.innerHTML = "";
+      root.replaceChildren();
       for (const [path, methods] of Object.entries(spec.paths)) {
         for (const [method, info] of Object.entries(methods)) {
           const card = document.createElement("div");
@@ -475,10 +476,17 @@ export function renderInteractiveDocsHtml(): string {
           const head = document.createElement("div");
           head.className = "ep-head";
           const sample = info.requestBody?.content?.["application/json"]?.example;
-          head.innerHTML = '<span class="method m-' + method + '">' + method + '</span>' +
-            '<span class="path">' + path + '</span>' +
-            '<span class="tag">' + (info.tags?.[0] || "API") + '</span>' +
-            '<div class="summary">' + (info.summary || "") + '</div>';
+          for (const [tag, cls, text] of [
+            ["span", "method m-" + method, method],
+            ["span", "path", path],
+            ["span", "tag", info.tags?.[0] || "API"],
+            ["div", "summary", info.summary || ""],
+          ]) {
+            const el = document.createElement(tag);
+            el.className = cls;
+            el.textContent = text;
+            head.append(el);
+          }
           const body = document.createElement("div");
           body.className = "ep-body";
           let ta = null;

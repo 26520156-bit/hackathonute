@@ -337,7 +337,7 @@ async function callGeminiVisionReceiptOcr(
   if (!apiKey || !cleanBase64) return null;
 
   const model = process.env.GEMINI_VISION_MODEL?.trim() || "gemini-2.5-flash";
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
   const prompt = [
     "Bạn là chuyên gia pháp y hình ảnh biên lai chuyển khoản ngân hàng Việt Nam.",
@@ -358,7 +358,9 @@ async function callGeminiVisionReceiptOcr(
 
   const res = await fetch(endpoint, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    // Khóa đặt trong header: URL hay bị ghi lại ở proxy, log và thông báo lỗi.
+    headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+    redirect: "error",
     signal: AbortSignal.timeout(GEMINI_VISION_TIMEOUT_MS),
     body: JSON.stringify({
       contents: [

@@ -322,7 +322,7 @@
       <div class="panel">
         <h2>Bảng Kiểm Định Chữ Ký SHA-256 Decision Token</h2>
         <p>
-          Mỗi quyết định chặn/duyệt của <strong>TrustGuard SDK</strong> đều được ký băm mật mã <code>SHA-256(canonicalJson(payload) | signingKey)</code> để Core Banking xác thực chống sửa điểm rủi ro từ client.
+          Mỗi quyết định chặn/duyệt của <strong>TrustGuard SDK</strong> đều được ký <code>HMAC-SHA256(khóa phiên, canonicalJson(payload))</code> để phát hiện sửa điểm rủi ro trong phiên. Khóa sinh ngẫu nhiên mỗi lần mở trang, không nằm trong mã nguồn. Core Banking phải tự gọi API kiểm tra ở máy chủ, không tin token do trình duyệt gửi lên.
         </p>
 
         <pre class="code">// Tích hợp vào App Ngân hàng / Ví Điện tử chỉ với 3 dòng code:
@@ -352,11 +352,9 @@ await guard.onBeforeTransferConfirm(transferPayload, {
 
     <script src="/sdk/trustguard.js"></script>
     <script>
-      const SIGNING_KEY = "TRUSTGUARD_VN_2026_DEMO_KEY";
       const guard = TrustGuardSDK.init({
         apiBase: window.location.origin,
-        appId: "viettrust-digibank",
-        signingKey: SIGNING_KEY
+        appId: "viettrust-digibank"
       });
 
       let activeScenario = "police";
@@ -407,8 +405,7 @@ await guard.onBeforeTransferConfirm(transferPayload, {
         currentToken = token;
         tamperBtn.disabled = !token;
         if (!token) return;
-        const expected = TrustGuardSDK.sha256Hex(token.canonicalPayload + "|" + SIGNING_KEY);
-        const valid = expected === token.signatureSha256;
+        const valid = guard.verifyDecisionToken(token);
 
         document.getElementById("vt-id").textContent = token.decisionId;
         document.getElementById("vt-verdict").textContent = `${token.action} -> ${token.verdict}`;
@@ -417,11 +414,11 @@ await guard.onBeforeTransferConfirm(transferPayload, {
         document.getElementById("vt-payload").textContent = token.canonicalPayload;
 
         if (valid) {
-          verifyPill.textContent = "✅ CHỮ KÝ HỢP LỆ (SHA-256 VERIFIED)";
+          verifyPill.textContent = "✅ CHỮ KÝ HỢP LỆ (HMAC-SHA256 VERIFIED)";
           verifyPill.className = "status-pill status-ok";
         } else {
           verifyPill.textContent = tampered
-            ? "🚨 PHÁT HIỆN GIẢ MẠO CHỮ KÝ! (riskScore bị sửa lén -> Core Banking TỪ CHỐI)"
+            ? "🚨 PHÁT HIỆN GIẢ MẠO CHỮ KÝ! (riskScore bị sửa lén -> token bị TỪ CHỐI)"
             : "🚨 CHỮ KÝ KHÔNG HỢP LỆ!";
           verifyPill.className = "status-pill status-bad";
         }
@@ -461,7 +458,7 @@ await guard.onBeforeTransferConfirm(transferPayload, {
       function openShieldModal(titleText, verdict, riskScore, riskLevel, coolingSec, reasons, token) {
         titleEl.textContent = titleText;
         subEl.textContent = `Verdict: ${verdict} • Risk: ${riskScore}/100 (${riskLevel})`;
-        reasonsEl.innerHTML = "";
+        reasonsEl.replaceChildren();
         (reasons || []).slice(0, 4).forEach((r) => {
           const li = document.createElement("li");
           li.textContent = r;
@@ -548,7 +545,8 @@ await guard.onBeforeTransferConfirm(transferPayload, {
             );
           },
           onApproved: (decision) => {
-            logEl.textContent = "✅ GIAO DỊCH AN TOÀN!\n\n" + JSON.stringify(decision, null, 2);
+            const title = decision.verdict === "WARN" ? "⚠️ " + decision.urgentAdvice : "✅ CHƯA PHÁT HIỆN DẤU HIỆU LỪA ĐẢO";
+            logEl.textContent = title + "\n\n" + JSON.stringify(decision, null, 2);
             renderTokenVerifier(decision.decisionToken);
           }
         });

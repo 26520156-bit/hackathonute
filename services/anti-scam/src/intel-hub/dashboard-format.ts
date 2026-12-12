@@ -288,7 +288,16 @@ const FUSION_SUMMARY: Record<ActionVerdict, string> = {
 const geoPoint = (latitude?: number, longitude?: number): GeoPoint | undefined =>
   latitude === undefined || longitude === undefined ? undefined : { latitude, longitude };
 
+const FUSION_NUMBERS = [
+  "amountVnd", "dailyCumulativeVnd", "hourOfDay", "prevLat", "prevLng", "currLat", "currLng", "elapsedMinutes", "recentTransferCount15m",
+] as const;
+
 export function riskFusionForDashboard(req: DashboardFusionRequest, now: Date = new Date()): DashboardFusionResponse {
+  for (const field of FUSION_NUMBERS) {
+    if (req[field] !== undefined && req[field] !== null && typeof req[field] !== "number") {
+      throw new IntelInputError("INVALID_FIELD", `Trường '${field}' phải là số.`);
+    }
+  }
   const dayMs = 86_400_000;
   const vnMidnight = Math.floor((now.getTime() + VN_UTC_OFFSET_MS) / dayMs) * dayMs - VN_UTC_OFFSET_MS;
   const hour = req.hourOfDay;
@@ -413,7 +422,7 @@ export function guardianChallengeForDashboard(
       throw new IntelInputError("TOO_MANY_CHALLENGES", "Hệ thống đang có quá nhiều phiên chờ duyệt, vui lòng thử lại sau.");
     }
     dashboardTokens.set(challenge.challengeId, { token: created.challengeToken!, expiresAt: Date.parse(challenge.expiresAt) });
-    const phone = req.guardianPhone ? tryLookup(String(req.guardianPhone), "PHONE")?.maskedValue : undefined;
+    const phone = typeof req.guardianPhone === "string" ? tryLookup(req.guardianPhone, "PHONE")?.maskedValue : undefined;
     return {
       status: "COOLING_OFF",
       ok: true,

@@ -8,6 +8,36 @@ const AI_DEFENSE_BASE = "http://localhost:4001";
 const CONTEXT_MENU_ID = "vn-ai-shield-scan-selection";
 const IMAGE_CONTEXT_MENU_ID = "vn-ai-shield-scan-image";
 
+const MAX_IMAGE_BYTES = 2_000_000;
+
+/** Chặn địa chỉ mạng nội bộ: trang web có thể đặt <img> trỏ vào router hay máy in để nhờ extension tải hộ. */
+function isPrivateHost(hostname) {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (host.includes(":")) return true; // IPv6 viết thẳng: ảnh trên web không dùng, chặn cả loại
+  if (host === "localhost" || /\.(localhost|local|internal|lan|home|corp)$/.test(host) || !host.includes(".")) return true;
+  const ip = host.match(/^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/); // URL() đã đổi mọi dạng thập phân, hex về dạng này
+  if (!ip) return false;
+  const [a, b] = [Number(ip[1]), Number(ip[2])];
+  return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+}
+
+/** Đọc ảnh tới mức trần rồi dừng, để một tệp khổng lồ không làm treo trình duyệt. */
+async function readCapped(resp) {
+  const chunks = [];
+  let total = 0;
+  for (const reader = resp.body.getReader(); ; ) {
+    const { done, value } = await reader.read();
+    if (done) return new Uint8Array(await new Blob(chunks).arrayBuffer());
+    total += value.length;
+    if (total > MAX_IMAGE_BYTES) {
+      await reader.cancel();
+      throw new Error("image too large");
+    }
+    chunks.push(value);
+  }
+}
+
 const OFFICIAL_SAFE_DOMAINS = [
   "vietcombank.com.vn",
   "vietinbank.vn",
@@ -311,13 +341,19 @@ async function inspectImageFromUrl(srcUrl) {
     } else if (/^https?:\/\//i.test(srcUrl)) {
       const urlObj = new URL(srcUrl);
       fileName = urlObj.pathname.split("/").pop() || "web-image.jpg";
-      const resp = await fetch(srcUrl, { signal: AbortSignal.timeout(3000) });
-      if (resp.ok) {
-        mimeType = resp.headers.get("content-type") || mimeType;
-        const buf = new Uint8Array(await resp.arrayBuffer());
+      if (isPrivateHost(urlObj.hostname)) throw new Error("private host");
+      const resp = await fetch(srcUrl, {
+        signal: AbortSignal.timeout(3000),
+        credentials: "omit", // không gửi cookie đăng nhập của người dùng
+        referrerPolicy: "no-referrer",
+        redirect: "error", // chuyển hướng có thể dẫn vào mạng nội bộ sau khi đã kiểm tra
+      });
+      const type = (resp.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+      if (resp.ok && /^image\/(jpeg|png|webp)$/.test(type)) {
+        mimeType = type;
+        const buf = await readCapped(resp);
         let bin = "";
-        const lim = Math.min(buf.length, 2_000_000);
-        for (let i = 0; i < lim; i++) bin += String.fromCharCode(buf[i]);
+        for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
         imageBase64 = btoa(bin);
       }
     }
@@ -392,7 +428,7 @@ async function verifyEcommerceWithEngine(payload) {
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (!tab?.id) return;
   if (info.menuItemId === CONTEXT_MENU_ID && info.selectionText) {
-    const result = await analyzeMessageWithEngine(info.selectionText, "WEB");
+    const result = await analyzeMessageWithEngine(info.selectionText.slice(0, 10_000), "WEB");
     chrome.tabs.sendMessage(tab.id, {
       type: "SCAM_SELECTION_RESULT",
       selectionPreview: info.selectionText.slice(0, 120),
@@ -410,31 +446,39 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   }
 });
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  if (!msg || typeof msg.type !== "string") return false;
+/** Tiến trình của một trang bị chiếm quyền có thể gửi tin giả danh content script: cắt độ dài và ép kiểu mọi trường. */
+const text = (value, max) => (typeof value === "string" ? value.slice(0, max) : "");
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (sender.id !== chrome.runtime.id || !msg || typeof msg.type !== "string") return false;
 
   if (msg.type === "ANALYZE_URL") {
-    analyzeUrlWithEngine(msg.url).then((data) => sendResponse({ ok: true, data }));
+    analyzeUrlWithEngine(text(msg.url, 4096)).then((data) => sendResponse({ ok: true, data }));
     return true;
   }
   if (msg.type === "ANALYZE_MESSAGE") {
-    analyzeMessageWithEngine(msg.text, msg.channel || "WEB").then((data) => sendResponse({ ok: true, data }));
+    analyzeMessageWithEngine(text(msg.text, 10_000), "WEB").then((data) => sendResponse({ ok: true, data }));
     return true;
   }
   if (msg.type === "INSPECT_PII") {
-    inspectPiiWithDefense(msg.prompt).then((data) => sendResponse({ ok: true, data }));
+    inspectPiiWithDefense(text(msg.prompt, 20_000)).then((data) => sendResponse({ ok: true, data }));
     return true;
   }
   if (msg.type === "ANALYZE_HTML_DOM") {
-    analyzeHtmlDomWithEngine(msg.url, msg.htmlSnapshot).then((data) => sendResponse({ ok: true, data }));
+    analyzeHtmlDomWithEngine(text(msg.url, 4096), text(msg.htmlSnapshot, 120_000)).then((data) => sendResponse({ ok: true, data }));
     return true;
   }
   if (msg.type === "INSPECT_DOMAIN_LIVE") {
-    inspectDomainLiveWithEngine(msg.urlOrDomain, msg.liveNetworkCheck !== false).then((data) => sendResponse({ ok: true, data }));
+    inspectDomainLiveWithEngine(text(msg.urlOrDomain, 4096), msg.liveNetworkCheck !== false).then((data) => sendResponse({ ok: true, data }));
     return true;
   }
   if (msg.type === "VERIFY_ECOMMERCE") {
-    verifyEcommerceWithEngine(msg.payload || {}).then((data) => sendResponse({ ok: true, data }));
+    const payload = {
+      trackingCode: text(msg.payload?.trackingCode, 100),
+      messageText: text(msg.payload?.messageText, 10_000),
+      carrier: text(msg.payload?.carrier, 30) || "AUTO",
+    };
+    verifyEcommerceWithEngine(payload).then((data) => sendResponse({ ok: true, data }));
     return true;
   }
   return false;

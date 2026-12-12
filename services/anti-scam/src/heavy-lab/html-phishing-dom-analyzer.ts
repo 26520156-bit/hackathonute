@@ -45,24 +45,30 @@ export interface HtmlDomAnalyzeResponse {
 }
 
 const TELEGRAM_BOT_EXFIL_RE =
-  /https?:\/\/api\.telegram\.org\/bot[A-Za-z0-9:_-]+\/(?:sendMessage|sendDocument|sendPhoto)/gi;
-const TELEGRAM_SPLIT_HINT_RE = /api\.telegram\.org.*(?:sendMessage|sendDocument|chat_id)/is;
-const DISCORD_WEBHOOK_RE = /https?:\/\/(?:discord|discordapp)\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+/gi;
+  /https?:\/\/api\.telegram\.org\/bot[A-Za-z0-9:_-]{1,120}\/(?:sendMessage|sendDocument|sendPhoto)/gi;
+const TELEGRAM_CALL_RE = /sendMessage|sendDocument|chat_id/i;
+
+/** Tên máy chủ Telegram rồi tới lệnh gửi, có thể cách nhau bao xa tùy ý: tìm hai bước để không chạy theo bình phương độ dài. */
+function hasSplitTelegramCall(html: string): boolean {
+  const host = html.search(/api\.telegram\.org/i);
+  return host >= 0 && TELEGRAM_CALL_RE.test(html.slice(host));
+}
+const DISCORD_WEBHOOK_RE = /https?:\/\/(?:discord|discordapp)\.com\/api\/webhooks\/\d{1,30}\/[A-Za-z0-9_-]{1,200}/gi;
 
 const CREDENTIAL_INPUT_RE =
-  /<input\b[^>]*(?:type\s*=\s*["']?password["']?|(?:name|id|placeholder)\s*=\s*["'][^"']*(?:password|passwd|otp|mã\s*otp|pin|cvv|cccd|cmnd|matkhau|sothe|card)[^"']*["'])[^>]*>/gi;
+  /<input\b[^>]{0,1000}?(?:type\s*=\s*["']?password["']?|(?:name|id|placeholder)\s*=\s*["'][^"']{0,200}(?:password|passwd|otp|mã\s*otp|pin|cvv|cccd|cmnd|matkhau|sothe|card)[^"']{0,200}["'])[^>]{0,1000}>/gi;
 
 const OBFUSCATED_JS_RE =
   /(?:eval\s*\(\s*atob\s*\(|Function\s*\(\s*atob\s*\(|String\.fromCharCode\s*\((?:\s*\d+\s*,){4,}|document\.write\s*\(\s*unescape\s*\(|(?:\\x[0-9a-f]{2}){8,})/i;
 
 const HIDDEN_IFRAME_RE =
-  /<iframe\b[^>]*(?:opacity\s*:\s*0(?:\D|$)|display\s*:\s*none|visibility\s*:\s*hidden|width\s*=\s*["']?0["']?|height\s*=\s*["']?0["']?)[^>]*>/i;
+  /<iframe\b[^>]{0,1000}?(?:opacity\s*:\s*0(?:\D|$)|display\s*:\s*none|visibility\s*:\s*hidden|width\s*=\s*["']?0["']?|height\s*=\s*["']?0["']?)[^>]{0,1000}>/i;
 
 const FAKE_COUNTDOWN_RE =
   /(?:setInterval|countdown|timer|demNguoc)[\s\S]{0,600}(?:khóa tài khoản|đình chỉ|hết hạn sau|tự động khóa|bị khóa vĩnh viễn|account suspended)/i;
 
 function extractTitle(html: string): string | null {
-  const m = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const m = html.match(/<title[^>]{0,200}>([\s\S]{0,500}?)<\/title>/i);
   return m ? m[1].replace(/\s+/g, " ").trim().slice(0, 140) : null;
 }
 
@@ -102,7 +108,7 @@ export function analyzeHtmlPhishingDom(req: HtmlDomAnalyzeRequest): HtmlDomAnaly
 
   // 1. Bắt mã JavaScript tuồn mật khẩu/OTP về Telegram Bot của hacker
   const tgMatches = html.match(TELEGRAM_BOT_EXFIL_RE) ?? [];
-  const telegramExfilDetected = tgMatches.length > 0 || TELEGRAM_SPLIT_HINT_RE.test(html);
+  const telegramExfilDetected = tgMatches.length > 0 || hasSplitTelegramCall(html);
   if (telegramExfilDetected) {
     score = Math.max(score, 96);
     setKit("TELEGRAM_EXFIL_PHISHING_KIT", 96);
@@ -130,7 +136,7 @@ export function analyzeHtmlPhishingDom(req: HtmlDomAnalyzeRequest): HtmlDomAnaly
   }
 
   // 3. Nhận diện thương hiệu VN trong <title> / <h1> & đối chiếu với tên miền trang + <form action>
-  const headingMatch = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+  const headingMatch = html.match(/<h1[^>]{0,500}>([\s\S]{0,2000}?)<\/h1>/i);
   const visibleBrandText = `${pageTitle ?? ""} ${headingMatch ? headingMatch[1] : ""}`.toLowerCase();
   let impersonatedBrand: string | null = null;
   let officialDomainsForBrand: readonly string[] = [];
@@ -154,7 +160,7 @@ export function analyzeHtmlPhishingDom(req: HtmlDomAnalyzeRequest): HtmlDomAnaly
   const credInputs = html.match(CREDENTIAL_INPUT_RE) ?? [];
   const credentialFormDetected = credInputs.length > 0;
 
-  const formActionMatches = Array.from(html.matchAll(/<form\b[^>]*\baction\s*=\s*["']([^"']+)["']/gi));
+  const formActionMatches = Array.from(html.matchAll(/<form\b[^>]{0,1000}?\baction\s*=\s*["']([^"']{1,2000})["']/gi));
   for (const m of formActionMatches) {
     const actionUrl = m[1].trim();
     if (/^https?:\/\//i.test(actionUrl)) {

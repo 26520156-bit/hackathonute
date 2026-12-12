@@ -206,7 +206,7 @@ async function callGeminiMessageAnalyzer(
   if (!apiKey) return null;
 
   const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
   const prompt = [
     "Bạn là chuyên gia chống lừa đảo tài chính tại Việt Nam.",
@@ -219,7 +219,9 @@ async function callGeminiMessageAnalyzer(
 
   const res = await fetch(endpoint, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    // Khóa đặt trong header: URL hay bị ghi lại ở proxy, log và thông báo lỗi.
+    headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+    redirect: "error",
     signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
     body: JSON.stringify({
       contents: [{ role: "user", parts: [{ text: prompt }] }],
@@ -370,10 +372,8 @@ export async function analyzeMessageAndVoice(
   const verdict: ActionVerdict =
     floored.finalScore >= 60 ? "BLOCK" : floored.finalScore >= 28 ? "WARN" : "ALLOW";
 
-  const urgentAdvice =
-    floored.finalScore >= 60
-      ? buildUrgentAdvice(primaryCategory, floored.finalScore)
-      : aiResult?.urgentAdvice?.trim() || buildUrgentAdvice(primaryCategory, floored.finalScore);
+  // Lời khuyên luôn lấy từ bộ câu cố định: tin nhắn độc có thể xui mô hình viết "an toàn, cứ chuyển tiền".
+  const urgentAdvice = buildUrgentAdvice(primaryCategory, floored.finalScore);
 
   return {
     data: {

@@ -1,9 +1,8 @@
 import { createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { type AuditChainEntry, canonicalJson, sha256HexSync } from "@hackathon/security-core";
-import { writeFileAtomic } from "./atomic-file";
+import { STATE_DIR, writeFileAtomic } from "./atomic-file";
 import { IntelInputError, lookupIndicator } from "./community-threat-registry";
 import { type RiskFusionRequest, type RiskFusionResponse, assessRiskFusion } from "./risk-fusion-engine";
 import { SealedLog } from "./sealed-log";
@@ -95,6 +94,9 @@ const MAX_PIN_FAILURES = 3;
 const PIN_LOCKOUT_MS = 5 * 60_000;
 const PANIC_LOCK_MS = 24 * 3_600_000;
 const PIN_RE = /^\d{6}$/;
+/** Số tài khoản là chuỗi tùy ý, nên người lạ tạo được vô số mục: các bảng trong RAM phải có trần. */
+const MAX_TRACKED_ACCOUNTS = 20_000;
+const FAILURE_MEMORY_MS = 60 * 60_000;
 
 // Khóa mới mỗi lần chạy: sau restart mọi token cũ vô hiệu, nên mất tập nonce trong RAM không mở đường cho replay.
 const SIGNING_KEY = randomBytes(32);
@@ -113,8 +115,16 @@ type PinScope = "DECIDE" | "PANIC";
 
 // shortcut: trạng thái dành cho một tiến trình, chuyển sang DB khi chạy nhiều instance.
 const pinRecords = new Map<string, PinRecord>();
-const pinFailures = new Map<string, { count: number; lockedUntil: number }>();
+const pinFailures = new Map<string, { count: number; lockedUntil: number; lastAt: number }>();
 const consumedNonces = new Map<string, number>();
+const tooMany = () => new IntelInputError("REGISTRY_FULL", "Hệ thống giám hộ đang quá tải, vui lòng thử lại sau.");
+
+/** Chỉ bỏ các mục đã hết hiệu lực. Không bỏ mục đang khóa: nếu không, làm đầy bảng sẽ xóa được bộ đếm PIN sai. */
+function makeRoom<V>(table: Map<string, V>, key: string, isExpired: (value: V) => boolean): void {
+  if (table.has(key) || table.size < MAX_TRACKED_ACCOUNTS) return;
+  for (const [k, value] of table) if (isExpired(value)) table.delete(k);
+  if (table.size >= MAX_TRACKED_ACCOUNTS) throw tooMany();
+}
 const panicLocks = new Map<string, number>();
 const auditLog = new SealedLog("GUARDIAN_AUDIT", "guardian");
 
@@ -200,6 +210,7 @@ function verifyPin(accountHash: string, pin: unknown, now: Date, scope: PinScope
     });
   }
   if (state && state.lockedUntil > 0) state = undefined;
+  makeRoom(pinFailures, key, (f) => f.lockedUntil <= at && f.lastAt + FAILURE_MEMORY_MS <= at);
 
   if (pinMatches(accountHash, pin)) {
     pinFailures.delete(key);
@@ -208,7 +219,7 @@ function verifyPin(accountHash: string, pin: unknown, now: Date, scope: PinScope
 
   const count = (state?.count ?? 0) + 1;
   const lockedOut = count >= MAX_PIN_FAILURES;
-  pinFailures.set(key, { count, lockedUntil: lockedOut ? at + PIN_LOCKOUT_MS : 0 });
+  pinFailures.set(key, { count, lockedUntil: lockedOut ? at + PIN_LOCKOUT_MS : 0, lastAt: at });
   audit(lockedOut ? "GUARDIAN_PIN_LOCKED" : "GUARDIAN_PIN_FAILED", accountHash, now, { attempt: count, scope });
   if (lockedOut) {
     const frozen = scope === "PANIC";
@@ -240,6 +251,7 @@ function assertNotPanicLocked(accountHash: string, now: Date): void {
 
 /** Không bao giờ rút ngắn khóa đang có. */
 function freezeAccount(accountHash: string, until: number): string {
+  makeRoom(panicLocks, accountHash, (lockedUntil) => lockedUntil <= Date.now());
   const effective = Math.max(until, panicLocks.get(accountHash) ?? 0);
   panicLocks.set(accountHash, effective);
   saveState("locks");
@@ -356,6 +368,10 @@ export function panicLockUnregisteredAccount(protectedAccount: string, now: Date
   if (pinRecords.has(account.hash) || pinStoreBroken) {
     throw new IntelInputError("PIN_REQUIRED", "Tài khoản này đã đăng ký người giám hộ, cần nhập PIN để khóa khẩn cấp.");
   }
+  // Ở production, chỉ biết số tài khoản mà đóng băng được 24 giờ là lỗ hổng chứ không phải tiện ích demo.
+  if (process.env.NODE_ENV === "production" && process.env.GUARDIAN_ALLOW_PINLESS_PANIC !== "1") {
+    throw new IntelInputError("PIN_REQUIRED", "Cần nhập PIN người giám hộ để khóa khẩn cấp.");
+  }
   return {
     accountMasked: account.masked,
     panicLockedUntil: activatePanicLock(account.hash, now),
@@ -380,8 +396,6 @@ export function assessGuardedRiskFusion(
       };
 }
 
-// Thư mục .cache/ đã nằm trong .gitignore.
-const DEFAULT_STATE_DIR = fileURLToPath(new URL("../../.cache", import.meta.url));
 const STATE_FILES = {
   locks: "guardian-panic-locks.json",
   pins: "guardian-pins.json",
@@ -444,7 +458,7 @@ function loadPins(): void {
 }
 
 /** Nạp khóa khẩn cấp, PIN và nhật ký đã lưu rồi bật tự động lưu. Chỉ server gọi; gọi lại là vô hại. */
-export function enableGuardianPersistence(dir: string = DEFAULT_STATE_DIR): void {
+export function enableGuardianPersistence(dir: string = STATE_DIR): void {
   if (stateDir !== null) return;
   stateDir = dir;
   getSharedPin();

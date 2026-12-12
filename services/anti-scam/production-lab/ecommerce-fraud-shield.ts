@@ -237,7 +237,7 @@ export function verifyEcommerceAndCod(req: EcommerceVerifyRequest): EcommerceVer
   const candidateUrls = new Set<string>();
   if (trackingUrl) candidateUrls.add(trackingUrl);
   for (const m of normText.match(/https?:\/\/[^\s"'<>]+/gi) ?? []) candidateUrls.add(m);
-  for (const m of normText.match(/\b[a-z0-9-]+\.(?:xyz|top|click|icu|vip|shop)\b/gi) ?? []) {
+  for (const m of normText.match(/(?<![a-z0-9-])[a-z0-9-]{1,63}\.(?:xyz|top|click|icu|vip|shop)\b/gi) ?? []) {
     candidateUrls.add(`https://${m}`);
   }
 
