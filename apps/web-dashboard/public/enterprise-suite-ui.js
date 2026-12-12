@@ -25,12 +25,17 @@
     return res.json();
   }
 
-  function setBadge(id, meta) {
+  function setBadge(id, envOrMeta) {
+    if (typeof window.renderSourceBadge === "function") {
+      window.renderSourceBadge(id, envOrMeta, ":4001");
+      return;
+    }
     const el = $(id);
-    if (!el || !meta) return;
-    const isFb = meta.engine === "deterministic-rules-fallback";
-    el.className = `engine-badge ${isFb ? "fallback" : "live"}`;
-    el.textContent = isFb ? `⚡ Local Fallback · ${meta.latencyMs}ms` : `✓ Live M2 · ${meta.latencyMs}ms`;
+    if (!el || !envOrMeta) return;
+    const isLive = envOrMeta.viaLiveService === true || envOrMeta.service === "ai-defense";
+    const ms = envOrMeta.meta?.latencyMs ?? envOrMeta.latencyMs ?? 1;
+    el.className = `engine-badge ${isLive ? "live" : "fallback"}`;
+    el.textContent = isLive ? `● LIVE BACKEND (:4001) · ${ms}ms` : `⚡ LOCAL FALLBACK · ${ms}ms`;
   }
 
   // ========================================================================

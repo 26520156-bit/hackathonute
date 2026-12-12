@@ -46,6 +46,7 @@
     $("socTabCore").classList.toggle("active", tab === "core");
     $("socTabSuite4")?.classList.toggle("active", tab === "suite4");
     $("socTabHoneypot")?.classList.toggle("active", tab === "honeypot");
+    $("socTabNextgen")?.classList.toggle("active", tab === "nextgen");
     $("socTabAgent").classList.toggle("active", tab === "agent");
     $("socTabPolicy").classList.toggle("active", tab === "policy");
     $("socTabRedteam")?.classList.toggle("active", tab === "redteam");
@@ -65,20 +66,38 @@
     $("tabGraph")?.classList.toggle("active", tab === "graph");
     $("tabVoice")?.classList.toggle("active", tab === "voice");
     $("tabSuper")?.classList.toggle("active", tab === "super");
+    $("tabBec")?.classList.toggle("active", tab === "bec");
   }
 
-  function updateEngineBadge(elId, meta) {
+  function renderSourceBadge(elId, envelopeOrMeta, fallbackPort = "") {
     const el = $(elId);
-    if (!el || !meta) return;
-    const isFallback = meta.engine === "deterministic-rules-fallback";
-    el.className = `engine-badge ${isFallback ? "fallback" : "live"}`;
-    el.textContent = isFallback
-      ? `⚡ Local Fallback Engine · ${meta.latencyMs}ms`
-      : `✓ Live Service (${meta.service}) · ${meta.latencyMs}ms`;
+    if (!el || !envelopeOrMeta) return;
+    const isEnvelope = typeof envelopeOrMeta === "object" && "meta" in envelopeOrMeta;
+    const meta = isEnvelope ? envelopeOrMeta.meta : envelopeOrMeta;
+    const viaLive = isEnvelope
+      ? envelopeOrMeta.viaLiveService === true ||
+        meta?.service === "ai-defense" ||
+        meta?.service === "anti-scam"
+      : meta?.service === "ai-defense" || meta?.service === "anti-scam";
+    const portLabel =
+      (isEnvelope && envelopeOrMeta.upstreamTarget) ||
+      (meta?.service === "ai-defense" ? ":4001" : meta?.service === "anti-scam" ? ":4002" : fallbackPort);
+    const ms = meta?.latencyMs ?? 1;
 
-    if (isFallback) {
-      $("pillFallback").classList.remove("hidden");
+    el.className = `engine-badge ${viaLive ? "live" : "fallback"}`;
+    el.textContent = viaLive
+      ? `● LIVE BACKEND (${portLabel}) · ${ms}ms`
+      : `⚡ LOCAL FALLBACK · ${ms}ms`;
+
+    if (!viaLive) {
+      $("pillFallback")?.classList.remove("hidden");
     }
+  }
+
+  window.renderSourceBadge = renderSourceBadge;
+
+  function updateEngineBadge(elId, metaOrEnvelope) {
+    renderSourceBadge(elId, metaOrEnvelope);
   }
 
   function verdictTone(verdict) {
@@ -105,21 +124,33 @@
   // ========================================================================
   async function refreshSystemStatus() {
     try {
-      const res = await fetch("/api/system/status");
-      const json = await res.json();
+      const [statusRes, matrixRes] = await Promise.all([
+        fetch("/api/system/status"),
+        fetch("/api/health-matrix"),
+      ]);
+      const json = await statusRes.json();
+      const matrix = await matrixRes.json();
       if (!json.success) return;
 
-      const { upstream, telemetry } = json;
-      const m2Online = Boolean(upstream?.aiDefense?.online);
-      const m3Online = Boolean(upstream?.antiScam?.online);
+      const m2 = matrix?.services?.m2 ?? json.upstream?.aiDefense;
+      const m3 = matrix?.services?.m3 ?? json.upstream?.antiScam;
+      const m2Online = Boolean(m2?.online);
+      const m3Online = Boolean(m3?.online);
 
       $("pillM2").className = `status-pill ${m2Online ? "online" : "offline"}`;
-      $("pillM2").innerHTML = `<span class="led"></span> M2 :4001 ${m2Online ? `(${upstream.aiDefense.latencyMs}ms)` : "Fallback"}`;
+      $("pillM2").innerHTML = `<span class="led"></span> M2 AI-Defense :4001 ${m2Online ? `(${m2.latencyMs}ms)` : "Fallback"}`;
 
       $("pillM3").className = `status-pill ${m3Online ? "online" : "offline"}`;
-      $("pillM3").innerHTML = `<span class="led"></span> M3 :4002 ${m3Online ? `(${upstream.antiScam.latencyMs}ms)` : "Fallback"}`;
+      $("pillM3").innerHTML = `<span class="led"></span> M3 Anti-Scam :4002 ${m3Online ? `(${m3.latencyMs}ms)` : "Fallback"}`;
+
+      if ($("pillM4")) {
+        $("pillM4").className = "status-pill online";
+        $("pillM4").innerHTML = `<span class="led"></span> M4 Portal :3000`;
+      }
 
       $("pillFallback").classList.toggle("hidden", m2Online && m3Online);
+
+      const { telemetry } = json;
 
       if (telemetry) {
         $("kpiTotal").textContent = String(telemetry.totalRequests);
@@ -144,7 +175,7 @@
       .map((entry) => {
         const verdict = String(entry.summary?.verdict ?? "ALLOW");
         const tone = verdictTone(verdict);
-        const engine = entry.summary?.engine === "deterministic-rules-fallback" ? "Local Fallback" : "Live LLM";
+        const engine = entry.summary?.fallback === false ? "LIVE BACKEND" : "LOCAL FALLBACK";
         const latency = entry.summary?.latencyMs ?? 0;
         return `
           <tr>
