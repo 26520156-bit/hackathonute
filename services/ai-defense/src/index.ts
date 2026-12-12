@@ -1,125 +1,410 @@
-import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { fileURLToPath } from "node:url";
 import type {
   ApiEnvelope,
   LlmGatewayInspectRequest,
   LlmGatewayInspectResponse,
+  LlmOutputGuardRequest,
+  LlmOutputGuardResponse,
   RagFactCheckRequest,
   RagFactCheckResponse,
 } from "@hackathon/contracts";
 import {
   buildCorsAndSecurityHeaders,
-  redactPiiForLlm,
-  scanPromptInjectionBaseline,
+  checkRateLimit,
+  generateCanaryToken,
+  getRealClientIp,
+  inspectLlmOutputSafety,
+  isScannerProbePath,
 } from "@hackathon/security-core";
+import { getAuditLogSnapshot, recordAuditEvent, type AuditLogSnapshot } from "./audit-store";
+import { inspectPromptMultiLayer } from "./prompt-firewall";
+import { factCheckClaimWithRag, getRagKnowledgeBaseSize } from "./rag-fact-checker";
 
 /**
  * MÁY 2 (NHÂN) — AI DEFENSE SERVICE (Port 4001)
- * 1. POST /api/v1/defense/inspect-prompt : LLM Firewall (Chặn Prompt Injection + Che PII)
- * 2. POST /api/v1/defense/fact-check     : RAG Fact-Checker chống tin giả / chính sách giả mạo
+ * 1. POST /api/v1/defense/inspect-prompt : LLM Firewall đa tầng (OWASP LLM01 + PII NĐ13 + Gemini/CircuitBreaker)
+ * 2. POST /api/v1/defense/fact-check     : RAG Fact-Checker 26+ văn bản chính thống VN (BM25 + Anti-Poisoning)
+ * 3. POST /api/v1/defense/guard-output   : Output Guard (Canary Token Leak + Markdown Image Exfil + PII Output Filter)
+ * 4. GET  /api/v1/defense/audit-log      : Chuỗi băm kiểm toán bất biến SHA-256 cho Dashboard SOC
  */
 
 const PORT = Number(process.env.AI_DEFENSE_PORT || 4001);
+const RATE_LIMIT_PER_MIN = 60;
+const MAX_BODY_BYTES = 1_048_576; // 1MB
 
-const VERIFIED_KNOWLEDGE_BASE = [
-  {
-    sourceId: "BCA-2026-01",
-    title: "Cảnh báo Bộ Công An về VNeID & Làm việc qua điện thoại",
-    url: "https://bocongan.gov.vn",
-    snippet: "Cơ quan Công an, Viện kiểm sát KHÔNG làm việc qua điện thoại/video call để yêu cầu chuyển tiền xác minh và KHÔNG gửi link cài đặt file .APK.",
-  },
-  {
-    sourceId: "NHNN-TT50-2024",
-    title: "Thông tư 50/2024/TT-NHNN & QĐ 2345 về Bảo mật Ngân hàng trực tuyến",
-    url: "https://sbv.gov.vn",
-    snippet: "Ngân hàng không bao giờ gửi tin nhắn chứa đường link yêu cầu khách hàng đăng nhập, cung cấp mã OTP hoặc mật khẩu để nâng cấp sinh trắc học.",
-  },
-];
+// Canary token mặc định của phiên chạy AI Defense (có thể truyền riêng qua request.canaryToken)
+const SERVICE_CANARY_TOKEN = generateCanaryToken("CANARY-AID2026");
 
-const server = createServer(async (req, res) => {
-  const started = performance.now();
-  const secHeaders = buildCorsAndSecurityHeaders(req.headers.origin);
-  if (req.method === "OPTIONS") {
-    res.writeHead(204, secHeaders).end();
-    return;
-  }
-  const sendJson = <T>(status: number, payload: ApiEnvelope<T>) => {
-    res.writeHead(status, { "content-type": "application/json; charset=utf-8", ...secHeaders });
-    res.end(JSON.stringify(payload));
-  };
+async function readJsonBody<T>(req: IncomingMessage): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
 
-  if (req.method === "GET" && req.url === "/health") {
-    res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify({ ok: true, service: "ai-defense", owner: "M2-Nhan" }));
-    return;
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    totalBytes += buf.length;
+    if (totalBytes > MAX_BODY_BYTES) {
+      return { ok: false, error: "Payload exceeds 1MB limit" };
+    }
+    chunks.push(buf);
   }
 
-  let rawBody = "";
-  for await (const chunk of req) rawBody += chunk;
+  const raw = Buffer.concat(chunks).toString("utf8").trim();
+  if (!raw) return { ok: true, data: {} as T };
 
-  if (req.method === "POST" && req.url === "/api/v1/defense/inspect-prompt") {
-    const body = JSON.parse(rawBody || "{}") as LlmGatewayInspectRequest;
-    const injection = scanPromptInjectionBaseline(body.prompt ?? "");
-    const pii = redactPiiForLlm(body.prompt ?? "");
+  try {
+    return { ok: true, data: JSON.parse(raw) as T };
+  } catch {
+    return { ok: false, error: "Invalid JSON request body" };
+  }
+}
 
-    const data: LlmGatewayInspectResponse = {
-      verdict: injection.verdict === "ALLOW" && pii.entities.length > 0 ? "SANITIZE" : injection.verdict,
-      riskScore: injection.riskScore,
-      riskLevel: injection.riskLevel,
-      attackType: injection.attackType,
-      sanitizedPrompt: pii.sanitizedText,
-      piiDetected: pii.entities,
-      matchedRules: injection.matchedRules,
-      safeResponseOverride:
-        injection.verdict === "BLOCK"
-          ? "Yêu cầu đã bị chặn bởi AI Defense Gateway do vi phạm chính sách an toàn (Prompt Injection / Exfiltration)."
-          : undefined,
+export function createAiDefenseServer(): Server {
+  return createServer(async (req: IncomingMessage, res: ServerResponse) => {
+    const started = performance.now();
+    const requestId = randomUUID();
+    const secHeaders = buildCorsAndSecurityHeaders(req.headers.origin);
+
+    const sendEnvelope = <T>(
+      status: number,
+      payload: ApiEnvelope<T>,
+      extraHeaders?: Record<string, string>,
+    ) => {
+      res.writeHead(status, {
+        "content-type": "application/json; charset=utf-8",
+        ...secHeaders,
+        ...extraHeaders,
+      });
+      res.end(JSON.stringify(payload));
     };
 
-    sendJson(200, {
-      success: true,
-      data,
-      meta: {
-        requestId: crypto.randomUUID(),
-        service: "ai-defense",
-        latencyMs: Math.round(performance.now() - started),
-        engine: "deterministic-rules-fallback",
-        timestamp: new Date().toISOString(),
-      },
+    // 1. Xử lý CORS Preflight OPTIONS
+    if (req.method === "OPTIONS") {
+      res.writeHead(204, secHeaders).end();
+      return;
+    }
+
+    const parsedUrl = new URL(req.url ?? "/", "http://localhost");
+    const pathname = parsedUrl.pathname;
+
+    // 2. Chặn Scanner Probe Paths (/.env, /.git, /wp-admin, ...)
+    if (isScannerProbePath(pathname)) {
+      recordAuditEvent("SCANNER_PROBE_BLOCKED", {
+        path: pathname.slice(0, 64),
+        verdict: "BLOCK",
+      });
+      sendEnvelope(403, {
+        success: false,
+        error: { code: "FORBIDDEN_PROBE", message: "Access denied by Edge Protection" },
+        meta: {
+          requestId,
+          service: "ai-defense",
+          latencyMs: Math.round(performance.now() - started),
+          engine: "deterministic-rules-fallback",
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 3. Health Check (không tiêu tốn rate limit)
+    if (req.method === "GET" && pathname === "/health") {
+      res.writeHead(200, { "content-type": "application/json; charset=utf-8", ...secHeaders });
+      res.end(
+        JSON.stringify({
+          ok: true,
+          service: "ai-defense",
+          owner: "M2-Nhan",
+          port: PORT,
+          knowledgeBaseDocs: getRagKnowledgeBaseSize(),
+          geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+          rateLimitPerMin: RATE_LIMIT_PER_MIN,
+          timestamp: new Date().toISOString(),
+        }),
+      );
+      return;
+    }
+
+    // 4. Sliding-Window Rate Limit (60 req/phút/IP)
+    const clientIp = getRealClientIp(req.headers) ?? req.socket.remoteAddress ?? "127.0.0.1";
+    const rateVerdict = checkRateLimit(clientIp, {
+      bucket: "ai-defense-api",
+      limit: RATE_LIMIT_PER_MIN,
+      windowMs: 60_000,
     });
-    return;
-  }
-
-  if (req.method === "POST" && req.url === "/api/v1/defense/fact-check") {
-    const body = JSON.parse(rawBody || "{}") as RagFactCheckRequest;
-    const claimLower = (body.claim ?? "").toLowerCase();
-    const isScamClaim = /(công an yêu cầu chuyển tiền|cài vneid qua link apk|ngân hàng xin mã otp)/i.test(claimLower);
-
-    const data: RagFactCheckResponse = {
-      verdict: isScamClaim ? "VERIFIED_FALSE_SCAM" : "UNVERIFIED",
-      confidenceScore: isScamClaim ? 96 : 50,
-      explanation: isScamClaim
-        ? "Đối chiếu nguồn chính thống Bộ Công An & NHNN: Đây là kịch bản giả mạo 100%."
-        : "Cần tích hợp thêm Vector DB RAG ở nhánh feat/m2-ai-defense để kiểm chứng chuyên sâu.",
-      citations: VERIFIED_KNOWLEDGE_BASE.map((item) => ({ ...item, confidence: 0.95 })),
+    const rateHeaders: Record<string, string> = {
+      "X-RateLimit-Limit": String(rateVerdict.limit),
+      "X-RateLimit-Remaining": String(rateVerdict.remaining),
     };
 
-    sendJson(200, {
-      success: true,
-      data,
-      meta: {
-        requestId: crypto.randomUUID(),
-        service: "ai-defense",
-        latencyMs: Math.round(performance.now() - started),
-        engine: "deterministic-rules-fallback",
-        timestamp: new Date().toISOString(),
+    if (!rateVerdict.allowed) {
+      const auditEntry = recordAuditEvent("RATE_LIMIT_EXCEEDED", {
+        path: pathname,
+        verdict: "BLOCK",
+        retryAfterSec: rateVerdict.retryAfterSec,
+      });
+      sendEnvelope(
+        429,
+        {
+          success: false,
+          error: {
+            code: "RATE_LIMIT_EXCEEDED",
+            message: `Too many requests. Retry after ${rateVerdict.retryAfterSec}s.`,
+          },
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs: Math.round(performance.now() - started),
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        { ...rateHeaders, "Retry-After": String(rateVerdict.retryAfterSec) },
+      );
+      return;
+    }
+
+    // 5. POST /api/v1/defense/inspect-prompt
+    if (req.method === "POST" && pathname === "/api/v1/defense/inspect-prompt") {
+      const parsed = await readJsonBody<LlmGatewayInspectRequest>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const outcome = await inspectPromptMultiLayer(parsed.data);
+      const auditEntry = recordAuditEvent("PROMPT_INSPECT", {
+        verdict: outcome.response.verdict,
+        riskScore: outcome.response.riskScore,
+        riskLevel: outcome.response.riskLevel,
+        attackType: outcome.response.attackType,
+        piiCount: outcome.response.piiDetected.length,
+        mode: parsed.data.mode ?? "ENTERPRISE_STRICT",
+        engine: outcome.engine,
+      });
+
+      sendEnvelope<LlmGatewayInspectResponse>(
+        200,
+        {
+          success: true,
+          data: outcome.response,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs: Math.round(performance.now() - started),
+            engine: outcome.engine,
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 6. POST /api/v1/defense/fact-check
+    if (req.method === "POST" && pathname === "/api/v1/defense/fact-check") {
+      const parsed = await readJsonBody<RagFactCheckRequest>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const outcome = await factCheckClaimWithRag(parsed.data);
+      const auditEntry = recordAuditEvent("RAG_FACT_CHECK", {
+        verdict: outcome.response.verdict,
+        confidenceScore: outcome.response.confidenceScore,
+        citationsCount: outcome.response.citations.length,
+        domain: parsed.data.domain ?? "GENERAL",
+        engine: outcome.engine,
+      });
+
+      sendEnvelope<RagFactCheckResponse>(
+        200,
+        {
+          success: true,
+          data: outcome.response,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs: Math.round(performance.now() - started),
+            engine: outcome.engine,
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 7. POST /api/v1/defense/guard-output
+    if (req.method === "POST" && pathname === "/api/v1/defense/guard-output") {
+      const parsed = await readJsonBody<LlmOutputGuardRequest>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const rawOutput = typeof parsed.data.rawOutput === "string" ? parsed.data.rawOutput : "";
+      const activeCanary = parsed.data.canaryToken?.trim() || SERVICE_CANARY_TOKEN;
+      const guarded = inspectLlmOutputSafety(rawOutput, activeCanary);
+
+      const data: LlmOutputGuardResponse = {
+        verdict: guarded.verdict,
+        riskLevel: guarded.riskLevel,
+        canaryLeaked: guarded.canaryLeaked,
+        markdownExfilBlocked: guarded.markdownExfilBlocked,
+        piiRedactedInOutput: guarded.piiRedactedInOutput,
+        safeOutputText: guarded.safeOutputText,
+      };
+
+      const auditEntry = recordAuditEvent("OUTPUT_GUARD", {
+        verdict: data.verdict,
+        riskLevel: data.riskLevel,
+        canaryLeaked: data.canaryLeaked,
+        markdownExfilBlocked: data.markdownExfilBlocked,
+        piiRedactedCount: data.piiRedactedInOutput.length,
+      });
+
+      sendEnvelope<LlmOutputGuardResponse>(
+        200,
+        {
+          success: true,
+          data,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs: Math.round(performance.now() - started),
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 8. GET /api/v1/defense/canary — cấp phát Canary Token cho System Prompt
+    if (req.method === "GET" && pathname === "/api/v1/defense/canary") {
+      sendEnvelope(
+        200,
+        {
+          success: true,
+          data: {
+            canaryToken: generateCanaryToken("CANARY-AID2026"),
+            serviceDefaultCanaryHint: `${SERVICE_CANARY_TOKEN.slice(0, 14)}***`,
+          },
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs: Math.round(performance.now() - started),
+            engine: "deterministic-rules-fallback",
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 9. GET /api/v1/defense/audit-log — Chuỗi băm bất biến & kết quả verifyAuditChain cho SOC
+    if (req.method === "GET" && pathname === "/api/v1/defense/audit-log") {
+      const limitParam = Number(parsedUrl.searchParams.get("limit") || "100");
+      const snapshot = getAuditLogSnapshot(Number.isFinite(limitParam) ? limitParam : 100);
+
+      sendEnvelope<AuditLogSnapshot>(
+        200,
+        {
+          success: true,
+          data: snapshot,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs: Math.round(performance.now() - started),
+            engine: "deterministic-rules-fallback",
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 10. 404 Not Found
+    sendEnvelope(
+      404,
+      {
+        success: false,
+        error: { code: "NOT_FOUND", message: `Route ${req.method} ${pathname} not found` },
+        meta: {
+          requestId,
+          service: "ai-defense",
+          latencyMs: Math.round(performance.now() - started),
+          engine: "deterministic-rules-fallback",
+          timestamp: new Date().toISOString(),
+        },
       },
-    });
-    return;
-  }
+      rateHeaders,
+    );
+  });
+}
 
-  res.writeHead(404).end("Not Found");
-});
+// Chỉ tự động lắng nghe cổng khi chạy trực tiếp file này (không tự listen khi import vào self-test)
+const isMainModule =
+  process.argv[1] !== undefined &&
+  fileURLToPath(import.meta.url).toLowerCase() === process.argv[1].toLowerCase();
 
-server.listen(PORT, () => {
-  console.log(`[M2 - AI Defense] Listening on http://localhost:${PORT}`);
-});
+if (isMainModule) {
+  const server = createAiDefenseServer();
+  server.listen(PORT, () => {
+    console.log(
+      `[M2 - AI Defense] Listening on http://localhost:${PORT} (KB=${getRagKnowledgeBaseSize()} docs, RateLimit=${RATE_LIMIT_PER_MIN}/min)`,
+    );
+  });
+}
