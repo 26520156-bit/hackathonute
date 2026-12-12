@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TrustShield.ai — Video Hướng Dẫn Toàn Bộ Tính Năng (Thuyết Minh Tiếng Việt · 20 Chương)</title>
+  <style>
+    :root {
+      --bg: #080d18;
+      --panel: #0f172a;
+      --panel-2: #131f37;
+      --ink: #f8fafc;
+      --muted: #94a3b8;
+      --border: rgba(148, 163, 184, 0.2);
+      --accent: #3b82f6;
+      --ok: #10b981;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.5;
+    }
+    header {
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      background: #0b1222;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: var(--accent);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 14px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 750;
+    }
+    .brand p {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 13px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .btn:hover { border-color: rgba(148, 163, 184, 0.45); }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.65fr) minmax(320px, 0.95fr);
+      gap: 18px;
+      padding: 18px 24px 36px;
+      max-width: 1580px;
+      margin: 0 auto;
+    }
+    @media (max-width: 1020px) {
+      .layout { grid-template-columns: 1fr; padding: 14px; }
+    }
+    .stage-col {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .video-shell {
+      background: #000;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    video {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000;
+    }
+    .now-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+    }
+    .now-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(59, 130, 246, 0.16);
+      color: #93c5fd;
+    }
+    .now-card h2 {
+      margin: 4px 0 12px;
+      font-size: 20px;
+      line-height: 1.3;
+    }
+    .trio {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 780px) {
+      .trio { grid-template-columns: 1fr; }
+    }
+    .box {
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 12px 14px;
+    }
+    .box h3 {
+      margin: 0 0 8px;
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .box.when h3 { color: var(--amber); }
+    .box.steps h3 { color: #60a5fa; }
+    .box.how h3 { color: #34d399; }
+    .box ul {
+      margin: 0;
+      padding-left: 16px;
+      font-size: 13.5px;
+      color: #cbd5e1;
+    }
+    .box li { margin-bottom: 6px; }
+    .chapters-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      display: flex;
+      flex-direction: column;
+      max-height: calc(100vh - 110px);
+      overflow: hidden;
+    }
+    .chapters-head {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .chapters-head h2 {
+      margin: 0;
+      font-size: 15.5px;
+    }
+    .search-box {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 13.5px;
+    }
+    .chapters-list {
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ch-item {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 10px 12px;
+      color: var(--ink);
+      cursor: pointer;
+      display: grid;
+      grid-template-columns: 46px 1fr;
+      gap: 10px;
+      align-items: start;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+    .ch-item:hover {
+      background: rgba(59, 130, 246, 0.08);
+      border-color: rgba(59, 130, 246, 0.25);
+    }
+    .ch-item.active {
+      background: rgba(59, 130, 246, 0.18);
+      border-color: rgba(59, 130, 246, 0.6);
+    }
+    .ch-time {
+      font-family: "Cascadia Code", Consolas, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: #93c5fd;
+      padding-top: 2px;
+    }
+    .ch-sec {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .ch-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      margin-top: 2px;
+      color: #f1f5f9;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">TS</div>
+      <div>
+        <h1>TrustShield.ai — Video Hướng Dẫn Toàn Bộ Tính Năng (Thuyết Minh Tiếng Việt)</h1>
+        <p>Full HD 1920×1080 · 20 Chương · Khi nào dùng · Thao tác từng bước · Cách vận hành</p>
+      </div>
+    </div>
+    <div class="actions">
+      <a class="btn" href="../index.html">← Cổng Pitch Kit</a>
+      <a class="btn" href="./LOI_THOAI_THUYET_MINH_DAY_DU.md">Đọc Lời Thoại (.md)</a>
+      <a class="btn" href="./TrustShield_Full_Guide_Narrated_VI.srt" download>Tải Phụ Đề (.srt)</a>
+      <a class="btn btn-primary" href="./TrustShield_Full_Guide_Narrated_VI.mp4" download>Tải Video MP4 (Full HD)</a>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="stage-col">
+      <div class="video-shell">
+        <video id="vid" controls preload="metadata" playsinline src="./TrustShield_Full_Guide_Narrated_VI.mp4"></video>
+      </div>
+
+      <article class="now-card" id="nowCard">
+        <div class="now-meta">
+          <span class="pill" id="nowPill">CHƯƠNG 01 / 20 · TỔNG QUAN HỆ THỐNG</span>
+          <span style="font-size:12.5px;color:#94a3b8" id="nowTime">00:00 – 00:35</span>
+        </div>
+        <h2 id="nowTitle">TrustShield AI — Siêu Ứng Dụng 15-Trong-1 Phòng Chống Lừa Đảo</h2>
+        <div class="trio">
+          <div class="box when">
+            <h3>Khi nào nên dùng</h3>
+            <ul id="nowWhen"></ul>
+          </div>
+          <div class="box steps">
+            <h3>Cách thao tác</h3>
+            <ul id="nowSteps"></ul>
+          </div>
+          <div class="box how">
+            <h3>Cách vận hành</h3>
+            <ul id="nowHow"></ul>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <aside class="chapters-panel">
+      <div class="chapters-head">
+        <h2>Mục Lục 20 Chương (Bấm để tua ngay)</h2>
+        <input id="chSearch" class="search-box" type="search" placeholder="Tìm nhanh: cccd, bill, vietqr, a05, firewall, iphone..." />
+      </div>
+      <div class="chapters-list" id="chList"></div>
+    </aside>
+  </main>
+
+  <script>
+    (async () => {
+      const vid = document.getElementById("vid");
+      const chList = document.getElementById("chList");
+      const chSearch = document.getElementById("chSearch");
+      const nowPill = document.getElementById("nowPill");
+      const nowTime = document.getElementById("nowTime");
+      const nowTitle = document.getElementById("nowTitle");
+      const nowWhen = document.getElementById("nowWhen");
+      const nowSteps = document.getElementById("nowSteps");
+      const nowHow = document.getElementById("nowHow");
+
+      let chapters = [];
+      try {
+        const res = await fetch("./narrated_chapters.json");
+        chapters = await res.json();
+      } catch (e) {
+        chList.innerHTML = '<p style="padding:12px;color:#fca5a5">Hãy mở trang này qua HTTP server (ví dụ: http://localhost:3000/pitch-kit/video/narrated-player.html) hoặc mở trực tiếp file TrustShield_Full_Guide_Narrated_VI.mp4.</p>';
+        return;
+      }
+
+      const fmt = (sec) => {
+        const s = Math.max(0, Math.floor(sec));
+        return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+      };
+
+      let activeId = "";
+      function renderNow(ch) {
+        if (!ch || ch.id === activeId) return;
+        activeId = ch.id;
+        nowPill.textContent = `CHƯƠNG ${ch.id} / ${String(chapters.length).padStart(2, "0")} · ${ch.section}`;
+        nowTime.textContent = `${fmt(ch.startSec)} – ${fmt(ch.endSec)}`;
+        nowTitle.textContent = ch.title;
+        const fill = (el, items) => {
+          el.innerHTML = "";
+          for (const txt of items || []) {
+            const li = document.createElement("li");
+            li.textContent = txt;
+            el.appendChild(li);
+          }
+        };
+        fill(nowWhen, ch.when);
+        fill(nowSteps, ch.steps);
+        fill(nowHow, ch.how);
+        for (const btn of chList.querySelectorAll(".ch-item")) {
+          btn.classList.toggle("active", btn.dataset.id === ch.id);
+        }
+      }
+
+      function renderList(filter = "") {
+        const q = filter.trim().toLowerCase();
+        chList.innerHTML = "";
+        for (const ch of chapters) {
+          const hay = [ch.id, ch.section, ch.title, ...(ch.when || []), ...(ch.steps || []), ...(ch.how || [])].join(" ").toLowerCase();
+          if (q && !hay.includes(q)) continue;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "ch-item" + (ch.id === activeId ? " active" : "");
+          btn.dataset.id = ch.id;
+          btn.innerHTML = `<div class="ch-time">${ch.timeLabel}</div><div><div class="ch-sec">Chương ${ch.id} · ${ch.section}</div><div class="ch-title">${ch.title}</div></div>`;
+          btn.addEventListener("click", () => {
+            vid.currentTime = ch.startSec + 0.05;
+            vid.play().catch(() => {});
+            renderNow(ch);
+          });
+          chList.appendChild(btn);
+        }
+      }
+
+      renderList();
+      if (chapters.length) renderNow(chapters[0]);
+
+      chSearch.addEventListener("input", () => renderList(chSearch.value));
+      vid.addEventListener("timeupdate", () => {
+        const t = vid.currentTime;
+        const match = chapters.find((c) => t >= c.startSec && t < c.endSec) || chapters[chapters.length - 1];
+        if (match) renderNow(match);
+      });
+    })();
+  </script>
+</body>
+</html>

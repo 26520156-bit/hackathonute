@@ -1,0 +1,422 @@
+[
+  {
+    "id": "01",
+    "section": "TỔNG QUAN HỆ THỐNG",
+    "title": "TrustShield AI — Siêu Ứng Dụng 15-Trong-1 Phòng Chống Lừa Đảo",
+    "startSec": 0.0,
+    "endSec": 35.52,
+    "timeLabel": "00:00",
+    "when": [
+      "Dùng hằng ngày cho người dân, gia đình, hộ kinh doanh và đội an ninh doanh nghiệp.",
+      "Bảo vệ toàn diện trước lừa đảo công nghệ cao, giả mạo AI và tấn công mô hình ngôn ngữ."
+    ],
+    "steps": [
+      "1. Truy cập duy nhất một đường dẫn: hackathonute.vercel.app.",
+      "2. Chọn chế độ Người dân hoặc Doanh nghiệp ngay trên thanh đầu trang.",
+      "3. Cài thành App trên iPhone hoặc Android để dùng 1 chạm cả khi mất mạng."
+    ],
+    "how": [
+      "Hợp thể 14 dịch vụ nội bộ cùng TrustPay AI nguyên bản trên một cổng bảo mật.",
+      "Kết hợp AI thật (Claude Haiku 5.5) với sàn luật tức thì dưới 5 mili giây, không bao giờ hạ mức rủi ro."
+    ]
+  },
+  {
+    "id": "02",
+    "section": "LÀM QUEN GIAO DIỆN",
+    "title": "Sidebar 4 Nhóm, Tìm Nhanh, Hướng Dẫn 3 Tab & Khóa AI Dùng Chung",
+    "startSec": 35.52,
+    "endSec": 75.93,
+    "timeLabel": "00:35",
+    "when": [
+      "Khi bạn mới mở ứng dụng lần đầu, chưa biết tình huống mình gặp nên dùng công cụ nào.",
+      "Khi muốn chuyển đổi nhanh Sáng/Tối, tiếng Việt/Anh, hoặc nạp khóa AI cá nhân."
+    ],
+    "steps": [
+      "1. Bấm nút Hướng dẫn để chọn đúng tình huống thực tế và nhảy thẳng vào công cụ.",
+      "2. Gõ từ khóa như otp, bill, a05 vào ô Tìm nhanh bên trái rồi ấn Enter.",
+      "3. Bấm Khóa AI ở thanh trên cùng: hệ thống đã gắn sẵn Claude thật, hoặc dán khóa riêng 1 lần dùng cho cả 15 tính năng."
+    ],
+    "how": [
+      "32 màn hình gom gọn vào 4 nhóm thu gọn, tự mở nhóm đang dùng nên nhìn 3 giây là hiểu.",
+      "Khóa AI lưu an toàn trong phiên trình duyệt và đồng bộ tức thì tới mọi dịch vụ qua BroadcastChannel."
+    ]
+  },
+  {
+    "id": "03",
+    "section": "APP ĐIỆN THOẠI PWA",
+    "title": "Cài App iPhone/Android, Khiên Nhập Liệu ALLOW/DENY & Danh Bạ Offline",
+    "startSec": 75.93,
+    "endSec": 120.87,
+    "timeLabel": "01:15",
+    "when": [
+      "Dùng trên điện thoại khi đi đường, nhận tin nhắn bất ngờ hoặc khi mất kết nối mạng.",
+      "Khi muốn hệ thống tự động dừng lại hỏi xác nhận trước lúc bạn gửi CCCD, hộ chiếu, OTP."
+    ],
+    "steps": [
+      "1. Bấm Tải App: Android cài 1 chạm, iPhone chọn Chia sẻ rồi Thêm vào màn hình chính.",
+      "2. Mở Khiên nhập liệu ở cuối menu -> bấm Cho phép (ALLOW) để kích hoạt lá chắn dữ liệu cá nhân.",
+      "3. Khi mất mạng, mở App vẫn hiện sẵn danh bạ khẩn cấp 113, 156, Cục A05 và 15 ngân hàng."
+    ],
+    "how": [
+      "Tối ưu tai thỏ và Dynamic Island iPhone, thanh điều hướng 5 nút ở đáy luôn trong tầm ngón cái.",
+      "Khiên nhập liệu mặc định tắt, chỉ kiểm tra cục bộ khi bạn cấp quyền ALLOW và đòi Quét mặt hoặc mã PIN."
+    ]
+  },
+  {
+    "id": "04",
+    "section": "NGƯỜI DÂN · NHÓM 1",
+    "title": "Quét Tin Nhắn Lừa Đảo, Đường Link Giả Mạo & Giải Mã Chữ Viết Lách",
+    "startSec": 120.87,
+    "endSec": 158.14,
+    "timeLabel": "02:00",
+    "when": [
+      "Ngay khi nhận tin nhắn Zalo, SMS, Telegram đòi mã OTP, hối chuyển tiền gấp hoặc gửi link lạ.",
+      "Khi kẻ gian cố tình chèn dấu chấm, đổi chữ thành số để né bộ lọc như c.0.n.g 4.n."
+    ],
+    "steps": [
+      "1. Vào Tin nhắn và link lừa đảo -> chọn đúng tab Tin nhắn, Đường link hoặc Chữ viết lách.",
+      "2. Dán nội dung nghi ngờ (tuyệt đối không bấm mở link lạ) rồi bấm Kiểm tra.",
+      "3. Đọc kết luận Đỏ/Vàng/Xanh, lý do cụ thể và việc cần làm ngay ở khung bên phải."
+    ],
+    "how": [
+      "Chuẩn hóa 10 tầng ký tự ẩn, đồng hình Cyrillic, teencode tiếng Việt và phân loại bằng NLP kết hợp AI Claude.",
+      "Đối chiếu tên miền với danh sách ngân hàng và cổng dịch vụ công chính thức, chặn báo oan câu đời thường."
+    ]
+  },
+  {
+    "id": "05",
+    "section": "NGƯỜI DÂN · NHÓM 1",
+    "title": "Giám Định Ảnh Biên Lai Chuyển Khoản Giả & Kiểm Tra Mã VietQR",
+    "startSec": 158.14,
+    "endSec": 196.08,
+    "timeLabel": "02:38",
+    "when": [
+      "Khi người mua gửi ảnh chụp màn hình đã chuyển khoản nhưng tài khoản bạn chưa thấy tiền về.",
+      "Trước khi quét mã QR thanh toán dán tại quầy công cộng nghi bị kẻ gian dán đè."
+    ],
+    "steps": [
+      "1. Vào Ảnh biên lai và mã QR -> tải ảnh biên lai từ máy hoặc chọn tab Mã VietQR.",
+      "2. Bấm phân tích để xem bản đồ nhiệt sai số ELA và kết quả kiểm tra mã chuẩn CRC-16.",
+      "3. Nếu thấy dấu vết chỉnh sửa Photoshop hoặc mã QR chứa link tải tệp độc hại, từ chối giao hàng ngay."
+    ],
+    "how": [
+      "Phân tích nhị phân cấu trúc JPEG, bảng lượng tử DQT, vùng sao chép số 0, siêu dữ liệu EXIF và bản đồ nhiệt ELA.",
+      "Giải mã cấu trúc EMVCo VietQR, kiểm tra chữ ký CRC-16 và chặn các mã Quishing dẫn tới tệp A P K."
+    ]
+  },
+  {
+    "id": "06",
+    "section": "NGƯỜI DÂN · NHÓM 1",
+    "title": "Phòng Vệ Cuộc Gọi Deepfake & Trợ Lý AI Hỏi-Đáp Cấp Cứu Lừa Đảo",
+    "startSec": 196.08,
+    "endSec": 232.98,
+    "timeLabel": "03:16",
+    "when": [
+      "Khi bạn vừa lỡ chuyển tiền cho kẻ lừa đảo, hoảng loạn cần hướng dẫn khóa tài khoản gấp.",
+      "Khi có bất kỳ thắc mắc nào về tin nhắn, cuộc gọi video nghi ghép mặt Deepfake hay luật pháp."
+    ],
+    "steps": [
+      "1. Bấm Trợ lý AI ở thanh trên cùng hoặc nhóm Kiểm tra nhanh.",
+      "2. Gõ tự nhiên tình huống đang gặp (hoặc bấm câu hỏi gợi ý) rồi nhấn Enter.",
+      "3. Làm theo quy trình cấp cứu từng bước, bấm gọi tổng đài ngân hàng thật và tải mẫu đơn trình báo."
+    ],
+    "how": [
+      "Trợ lý AI tự động điều phối gọi chéo các công cụ quét tin nhắn, kiểm tra link, tra cứu việc làm và kho luật 91/2025.",
+      "Với tình huống khẩn cấp mất tiền, luôn khóa cứng quy trình cứu hộ và số tổng đài đã đối chiếu, không để AI trả lời sai."
+    ]
+  },
+  {
+    "id": "07",
+    "section": "NGƯỜI DÂN · NHÓM 2",
+    "title": "Ghi Âm Cuộc Gọi AI Thời Gian Thực & Chống Lừa Đảo Việc Làm (Job Scam)",
+    "startSec": 232.98,
+    "endSec": 270.89,
+    "timeLabel": "03:52",
+    "when": [
+      "Đang nghe cuộc gọi lạ xưng Công an, Viện kiểm sát, Ngân hàng hoặc người thân mượn tiền gấp.",
+      "Khi nhận tin tuyển dụng việc nhẹ lương cao, cộng tác viên làm nhiệm vụ chuyển khoản nhận hoa hồng."
+    ],
+    "steps": [
+      "1. Mở Ghi âm cuộc gọi AI và Job Scam -> chọn chế độ Micro ngoài (bật loa ngoài) hoặc Âm thanh trên máy.",
+      "2. Bấm bắt đầu ghi âm: đồng hồ rủi ro cập nhật liên tục theo lời nói và phổ âm thanh.",
+      "3. Với tin tuyển dụng, dán nội dung vào thẻ Job Scam rồi nhấn kiểm tra để nhận diện 12 chiêu trò việc làm ảo."
+    ],
+    "how": [
+      "Kết hợp phân tích phổ tần số FFT phát hiện cắt dải tần của giọng nói nhân tạo AI với mô hình phân tích lời thoại leo thang.",
+      "Bộ máy Job Scam kiểm tra 12 dấu hiệu lừa đảo tuyển dụng phổ biến tại Việt Nam kết hợp AI suy luận."
+    ]
+  },
+  {
+    "id": "08",
+    "section": "NGƯỜI DÂN · NHÓM 2",
+    "title": "Canh Màn Hình Live (ALLOW/DENY), Quét Mặt · PIN, Extension & Host Agent",
+    "startSec": 270.89,
+    "endSec": 310.37,
+    "timeLabel": "04:30",
+    "when": [
+      "Trước khi đăng nhập trang ngân hàng, VNeID hoặc khi có người lạ yêu cầu chia sẻ màn hình.",
+      "Khi muốn được cảnh báo ngay cả lúc đang thao tác trên một tab khác hay đang chạy UltraViewer, AnyDesk."
+    ],
+    "steps": [
+      "1. Vào Canh màn hình, khuôn mặt và PIN -> bấm ALLOW để cấp quyền (tắt thu hồi bất cứ lúc nào).",
+      "2. Bấm Bắt đầu quay màn hình, chọn tab cần bảo vệ và bật cửa sổ nổi PiP cùng Thông báo hệ thống.",
+      "3. Thiết lập Quét khuôn mặt (điện thoại) hoặc Mã PIN kèm khôi phục (máy tính); có thể tải thêm Extension Chrome tại đây."
+    ],
+    "how": [
+      "Chụp khung hình sắc nét 1280 pixel gửi AI Vision đọc biểu mẫu định danh/mật khẩu và phát cảnh báo xuyên tab bằng chuông, giọng nói và cửa sổ nổi.",
+      "Kèm tiện ích Chrome Extension cảnh báo trực tiếp dưới ô CCCD và Host Agent phát hiện UltraViewer/AnyDesk trên máy tính."
+    ]
+  },
+  {
+    "id": "09",
+    "section": "NGƯỜI DÂN · NHÓM 2",
+    "title": "TrustPay AI Nguyên Bản, POS Hộ Kinh Doanh & Người Giám Hộ Gia Đình",
+    "startSec": 310.37,
+    "endSec": 353.03,
+    "timeLabel": "05:10",
+    "when": [
+      "Chủ quán ăn, cửa hàng cần chống khách đưa ảnh bill giả và nghe loa báo tiền về tự động.",
+      "Gia đình muốn bảo vệ cha mẹ lớn tuổi khi chuyển khoản lớn hoặc di chuyển bất thường."
+    ],
+    "steps": [
+      "1. Tại POS Chống bill giả: nhập số tiền rồi nhấn Enter để tạo đơn VietQR, theo dõi tín hiệu IPN và loa đọc số dư.",
+      "2. Mở TrustPay AI ngay trên menu để dùng ví kiểm tra giao dịch an toàn nguyên bản.",
+      "3. Tại Người giám hộ và XAI: kiểm tra 7 yếu tố giải thích rủi ro, đặt mã PIN giám hộ và nút khóa khẩn cấp 24 giờ."
+    ],
+    "how": [
+      "POS Shield chống phát lại mã giao dịch cũ, kiểm tra sai lệch số tiền và phát loa xác nhận biến động số dư.",
+      "Người giám hộ tính toán vận tốc di chuyển bất thường qua công thức Haversine trên 800 km/h và chặn brute-force sau 3 lần sai PIN."
+    ]
+  },
+  {
+    "id": "10",
+    "section": "NGƯỜI DÂN · NHÓM 3",
+    "title": "Kiểm Tra Email BEC, Web Giả Mạo, Mã Độc File APK & Lừa Đảo Crypto Web3",
+    "startSec": 353.03,
+    "endSec": 392.87,
+    "timeLabel": "05:53",
+    "when": [
+      "Khi nhận email hóa đơn, thư công ty yêu cầu đổi tài khoản thụ hưởng hoặc đính kèm tệp lạ .pdf.exe.",
+      "Khi bị dụ tải tệp .apk giả VNeID, Tổng cục Thuế hoặc ký hợp đồng thông minh đầu tư tiền ảo."
+    ],
+    "steps": [
+      "1. Vào Email và web giả -> dán tiêu đề, nội dung email hoặc mã HTML trang web nghi ngờ rồi bấm kiểm tra.",
+      "2. Vào Mã độc APK và crypto -> nhập tên gói/quyền ứng dụng Android hoặc dữ liệu giao dịch ví Web3.",
+      "3. Xem danh sách quyền nguy hiểm như đọc SMS OTP, trợ năng Accessibility hoặc lệnh rút sạch ví."
+    ],
+    "how": [
+      "Phân tích xác thực thư SPF/DKIM, bóc tách từng dòng HTML gửi trộm OTP về bot Telegram.",
+      "Giải mã chuỗi tấn công 4 tầng của mã độc Android và phát hiện hàm approve không giới hạn của ví Web3."
+    ]
+  },
+  {
+    "id": "11",
+    "section": "NGƯỜI DÂN · NHÓM 3",
+    "title": "Đồ Thị Đường Dây Tài Khoản Rác (Mule Ring) & Niêm Phong Mật Mã",
+    "startSec": 392.87,
+    "endSec": 428.02,
+    "timeLabel": "06:32",
+    "when": [
+      "Khi muốn truy vết xem một số tài khoản nghi ngờ có nằm trong đường dây rửa tiền có tổ chức hay không.",
+      "Khi cần đối chiếu danh sách đen giữa nhiều ngân hàng mà vẫn bảo mật tuyệt đối dữ liệu cá nhân."
+    ],
+    "steps": [
+      "1. Mở Đồ thị và mật mã -> bấm truy vết chiến dịch để xem mạng lưới liên kết tài khoản, SĐT và thiết bị.",
+      "2. Bấm Cô lập cụm tài khoản rác để phong tỏa nhanh cả đường dây.",
+      "3. Thử thẻ Chứng minh Merkle và Bloom PSI để kiểm chứng tính toàn vẹn bằng chứng không lộ PII."
+    ],
+    "how": [
+      "Dùng thuật toán tìm kiếm theo chiều rộng BFS phát hiện mô hình gom tiền, chia nhỏ và rửa dòng tiền.",
+      "Ứng dụng cây Merkle chuẩn RFC 6962 phát hiện sửa đổi chỉ 1 bit và bộ lọc Bloom PSI 256-bit không chia sẻ số thô."
+    ]
+  },
+  {
+    "id": "12",
+    "section": "NGƯỜI DÂN · NHÓM 4",
+    "title": "Tra Cứu Số Lạ (Kiểm Định Kho Số VN) & Pháp Lý VN · Tạo Đơn Tố Giác A05",
+    "startSec": 428.02,
+    "endSec": 474.03,
+    "timeLabel": "07:08",
+    "when": [
+      "Trước khi chuyển tiền cho số tài khoản lạ hoặc khi có số điện thoại khả nghi gọi đến.",
+      "Khi đã bị lừa đảo và cần soạn bộ đơn tố giác chuẩn pháp lý Việt Nam để nộp cơ quan Công an."
+    ],
+    "steps": [
+      "1. Vào Tra cứu và hồ sơ A05 -> nhập số điện thoại hoặc STK rồi nhấn Enter.",
+      "2. Hệ thống kiểm định ngay số có thật theo quy hoạch Bộ TT&TT (vd 0123456789 báo đầu số cũ đã thu hồi) và đối chiếu kho báo cáo ẩn danh.",
+      "3. Vào Pháp lý VN và đơn A05 -> điền thông tin sự việc, nhấn Enter để xuất, sao chép hoặc tải hồ sơ JSON niêm phong SHA-256."
+    ],
+    "how": [
+      "Tích hợp bảng quy hoạch 63 mã vùng cố định, đầu số di động 10 số, đầu số quốc tế và thuật toán chống số giả lập.",
+      "Cập nhật trọn bộ Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15, QĐ 2345/QĐ-NHNN và Bộ luật Hình sự Điều 174, 290."
+    ]
+  },
+  {
+    "id": "13",
+    "section": "NGƯỜI DÂN · NHÓM 4",
+    "title": "Học Viện 60 Kịch Bản Lừa Đảo, Chứng Chỉ Ed25519 & Luyện Phản Xạ Dojo",
+    "startSec": 474.03,
+    "endSec": 508.85,
+    "timeLabel": "07:54",
+    "when": [
+      "Dùng cho gia đình, trường học, nhân viên mới luyện kỹ năng nhận diện chiêu trò lừa đảo thực tế.",
+      "Khi cần chế độ chữ to dễ đọc riêng cho ông bà, cha mẹ cao tuổi tập phản xạ an toàn."
+    ],
+    "steps": [
+      "1. Mở Học viện 60 kịch bản -> gõ từ khóa tìm chủ đề rồi nhấn Enter hoặc bật chế độ người cao tuổi.",
+      "2. Chọn phương án xử lý trong từng tình huống thực tế và đọc giải thích chi tiết từ AI Coach.",
+      "3. Hoàn thành bài luyện -> nhập tên và nhấn Enter để cấp chứng chỉ số Ed25519 có thể xác minh chống giả mạo."
+    ],
+    "how": [
+      "Kho 60 kịch bản lừa đảo 2026 tại Việt Nam kèm đấu trường phản xạ Dojo chấm điểm tức thì.",
+      "Chứng chỉ được ký mật mã đường cong elliptic Ed25519; sửa dù chỉ 1 ký tự tên hoặc điểm sẽ bị báo giả mạo ngay."
+    ]
+  },
+  {
+    "id": "14",
+    "section": "NGƯỜI DÂN · NHÓM 4",
+    "title": "Bot Zalo, Telegram, Meta Messenger & Chặn SMS Trạm BTS Giả Mạo",
+    "startSec": 508.85,
+    "endSec": 547.74,
+    "timeLabel": "08:28",
+    "when": [
+      "Khi người thân nhận tin nhắn đáng ngờ trên Zalo, Telegram, Facebook Messenger hoặc SMS giả tên ngân hàng.",
+      "Khi muốn nối nhóm Vòng Tay Gia Đình để tin lừa đảo trên máy cha mẹ tự động báo động sang máy con."
+    ],
+    "steps": [
+      "1. Mở Bot Telegram, Zalo và SMS giả -> chọn tab Vòng tay gia đình, Fake BTS SMS/Messenger hoặc Slack/Discord.",
+      "2. Nhập tên người gửi, nội dung tin nhắn hoặc chọn mẫu thử nhanh rồi ấn phím Enter để quét tức thì.",
+      "3. Ngoài ra có thể bấm Chat thử với bot Zalo, Telegram ở góc dưới thanh trái để thử trực tiếp mọi lúc."
+    ],
+    "how": [
+      "Phân tích sóng 2G GSM, kiểm tra danh sách Brandname nhà mạng chính thức và chữ HOA khẩn cấp dưới 5 mili giây.",
+      "Xác thực chữ ký HMAC cho webhook đa nền tảng và kích hoạt cảnh báo liên hoàn tới máy người giám hộ."
+    ]
+  },
+  {
+    "id": "15",
+    "section": "NGƯỜI DÂN · NHÓM 4",
+    "title": "Siêu Ứng Dụng Mobile PWA (/mobile) & Ngân Hàng Mẫu Gắn TrustGuard SDK",
+    "startSec": 547.74,
+    "endSec": 592.83,
+    "timeLabel": "09:07",
+    "when": [
+      "Dùng giao diện di động tinh gọn 5 màn hình khi cần thao tác cực nhanh trên điện thoại.",
+      "Dành cho ngân hàng, ví điện tử muốn xem cách tích hợp lá chắn chặn chuyển khoản chỉ bằng 3 dòng code."
+    ],
+    "steps": [
+      "1. Vào App điện thoại và SDK ngân hàng -> thẻ Mobile PWA có sẵn SOS, Teencode, Bill Lab, Deepfake WAV và Dojo.",
+      "2. Sang thẻ Ngân hàng mẫu gắn SDK -> bấm xác nhận chuyển tiền kịch bản giả Công an hoặc lệnh trên 20 triệu.",
+      "3. Chờ đếm ngược 15 giây -> thử bấm Vẫn tiếp tục để xem bước xác nhận 2 và thử bấm Tamper Test để xem Core Banking từ chối chữ ký giả."
+    ],
+    "how": [
+      "TrustGuard SDK sinh Decision Token ký băm SHA-256 gắn chặt số tiền, tài khoản nhận và mức rủi ro.",
+      "Nếu kẻ gian sửa lén kết quả rủi ro ở phía máy khách, Core Banking phát hiện lệch chữ ký và từ chối tuyệt đối."
+    ]
+  },
+  {
+    "id": "16",
+    "section": "DOANH NGHIỆP · NHÓM 1",
+    "title": "Tường Lửa LLM, Kiểm Chứng RAG & Cổng Bảo Vệ AI Agent / MCP",
+    "startSec": 592.83,
+    "endSec": 639.64,
+    "timeLabel": "09:52",
+    "when": [
+      "Khi doanh nghiệp triển khai Chatbot AI, trợ lý nội bộ hoặc kết nối AI Agent qua giao thức MCP.",
+      "Cần chặn Prompt Injection tiếng Việt/Anh, chống lộ System Prompt, chống đầu độc tài liệu RAG và lệnh gọi tool độc hại."
+    ],
+    "steps": [
+      "1. Chuyển sang chế độ Doanh nghiệp -> mở Tường lửa LLM và che PII -> nhập câu lệnh cần kiểm tra rồi bấm Quét.",
+      "2. Mở Kiểm chứng RAG để phát hiện tài liệu bị chèn lệnh ẩn và ảo giác sai lệch số liệu.",
+      "3. Mở MCP Security Gateway -> bấm mô phỏng Shell RCE, SSRF, Tool Poisoning hoặc dán JSON-RPC rồi nhấn Enter."
+    ],
+    "how": [
+      "Chuẩn hóa cả tiếng Việt có dấu, không dấu và ký tự ẩn; chặn cứng các câu chiếm vai hacker mũ đen hay đòi hướng dẫn tấn công đạt 100/100.",
+      "Ghim băm SHA-256 cho MCP manifest phát hiện đổi lén mô tả công cụ (Rug-Pull) và chặn truy cập IP nội bộ."
+    ]
+  },
+  {
+    "id": "17",
+    "section": "DOANH NGHIỆP · NHÓM 2",
+    "title": "Quét DLP 16 Lớp Dữ Liệu, Két Mã Hóa AES-256, Code SAST & Chính Sách Động",
+    "startSec": 639.64,
+    "endSec": 684.07,
+    "timeLabel": "10:39",
+    "when": [
+      "Khi nhân viên sắp dán hợp đồng, bảng lương, CCCD hay khóa API vào công cụ AI bên ngoài.",
+      "Khi lập trình viên cần rà soát lỗ hổng bảo mật trong mã nguồn do AI sinh ra trước khi đưa lên sản phẩm."
+    ],
+    "steps": [
+      "1. Mở Quét DLP và két AES-256 -> dán văn bản cần kiểm tra để tự động ẩn danh 16 lớp dữ liệu nhạy cảm.",
+      "2. Thử mã hóa và giải mã an toàn bằng két AES-256-GCM ngay trên giao diện.",
+      "3. Mở Kiểm định code để phát hiện SQL Injection, RCE, tên gói giả mạo và điều chỉnh ngưỡng chặn tại Chính sách động."
+    ],
+    "how": [
+      "Tuân thủ Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15: che thông tin nhạy cảm trước khi dữ liệu chạm tới mô hình AI.",
+      "Phát hiện sâu AI đa tác tử Morris II, tấn công Confused Deputy và rà soát lỗ hổng bảo mật tĩnh trên mã nguồn."
+    ]
+  },
+  {
+    "id": "18",
+    "section": "DOANH NGHIỆP · NHÓM 3",
+    "title": "Giám Sát SOC, Màn Hình War-Room, Đấu Trường Red-Team & Bản Đồ Vệ Tinh ESA 10m",
+    "startSec": 684.07,
+    "endSec": 721.74,
+    "timeLabel": "11:24",
+    "when": [
+      "Khi đội vận hành an ninh cần theo dõi bức tranh tấn công toàn cảnh theo thời gian thực hoặc trình diễn phòng chỉ huy.",
+      "Khi cần chủ động tấn công giả lập hệ thống AI của mình theo chuẩn OWASP trước khi mở cho khách hàng."
+    ],
+    "steps": [
+      "1. Mở Bản đồ ESA 10m và Sandbox -> chọn lớp ảnh vệ tinh, gõ địa danh như Hà Nội, TP.HCM rồi nhấn Enter để định vị sự cố.",
+      "2. Mở Đấu trường Red-Team -> bấm chạy diễn tập tự động để chấm điểm phòng thủ 10 nhóm OWASP LLM.",
+      "3. Bấm Công cụ demo -> Màn hình War-Room (hoặc Alt + W) để mở trung tâm chỉ huy toàn màn hình."
+    ],
+    "how": [
+      "Bản đồ tích hợp lớp phủ mặt đất vệ tinh ESA WorldCover độ phân giải 10 mét kèm tính khoảng cách địa lý bất thường.",
+      "Đấu trường Red-Team tự động bắn hàng loạt biến thể jailbreak, rò rỉ dữ liệu và xuất báo cáo tuân thủ tức thì."
+    ]
+  },
+  {
+    "id": "19",
+    "section": "DOANH NGHIỆP · NHÓM 4",
+    "title": "SOC Ops SIEM/KMS, Bẫy Honeypot, Sàn Tình Báo TAXII 2.1 & Cổng OpenAPI",
+    "startSec": 721.74,
+    "endSec": 760.55,
+    "timeLabel": "12:01",
+    "when": [
+      "Khi cần quản lý hồ sơ sự cố, xuất nhật ký chuẩn SIEM Syslog/CEF và xoay vòng khóa mã hóa KMS.",
+      "Khi doanh nghiệp và ngân hàng muốn chia sẻ chỉ báo mối đe dọa IoC theo chuẩn quốc tế STIX/TAXII 2.1."
+    ],
+    "steps": [
+      "1. Mở SOC Ops và SIEM/KMS -> lọc sự cố theo mức độ, nhấn Enter để tìm kiếm, xuất log CEF hoặc xoay khóa KMS.",
+      "2. Mở Honeypot để theo dõi kẻ tấn công mắc bẫy khóa API giả lập (MITRE ATLAS).",
+      "3. Mở Sàn tình báo TAXII 2.1 để tra cứu, bỏ phiếu xác thực IoC và tải gói chuẩn STIX 2.1 JSON, hoặc xem tài liệu tích hợp tại Cổng OpenAPI."
+    ],
+    "how": [
+      "SOC Ops thực thi phân quyền quản trị chặt chẽ (chặn quyền thường bằng mã 403), ghi nhật ký kiểm toán không thể chối bỏ.",
+      "TAXII 2.1 hỗ trợ đồng thuận đa tổ chức, chặn dữ liệu rác/XSS và tương thích trực tiếp các hệ thống SIEM/MISP."
+    ]
+  },
+  {
+    "id": "20",
+    "section": "TỔNG KẾT & HÀNH ĐỘNG",
+    "title": "Một Đường Dẫn Duy Nhất — An Toàn Chủ Động Mỗi Ngày Với TrustShield AI",
+    "startSec": 760.55,
+    "endSec": 796.69,
+    "timeLabel": "12:40",
+    "when": [
+      "Hãy lưu trang web và cài App ra màn hình chính ngay hôm nay để dùng trong 3 giây khi cần.",
+      "Chia sẻ cho cha mẹ, người thân lớn tuổi và đồng nghiệp để cùng xây dựng lá chắn an toàn số."
+    ],
+    "steps": [
+      "1. Truy cập: https://hackathonute.vercel.app (trí tuệ nhân tạo Claude đã bật sẵn).",
+      "2. Người mới bấm Hướng dẫn chọn tình huống; người cao tuổi bật Chế độ người cao tuổi.",
+      "3. Nhớ nguyên tắc vàng: Không đọc OTP — Không cài file APK lạ — Kiểm tra bằng TrustShield trước khi chuyển tiền!"
+    ],
+    "how": [
+      "15 ứng dụng tích hợp liền mạch trên một nền tảng Web và Mobile PWA hoạt động cả trực tuyến lẫn ngoại tuyến.",
+      "Bảo vệ đa tầng từ tin nhắn, cuộc gọi, màn hình nhập liệu cho tới hạ tầng AI doanh nghiệp theo Luật 91/2025/QH15."
+    ]
+  }
+]
