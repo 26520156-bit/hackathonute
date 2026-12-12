@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrustShield Academy — 60 Kịch Bản Diễn Tập &amp; Chứng Chỉ Số Ed25519 (:4009)</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body data-theme="light" data-senior="false">
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">TA</div>
+        <div>
+          <div class="brand-title">TrustShield Security Academy</div>
+          <div class="brand-sub">60 kịch bản phân nhánh 3 lượt · Diễn tập CISO/HR NĐ 13 · Chứng chỉ số Ed25519 · Cổng 4009</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span id="acadCountChip" class="chip online">60 kịch bản · 4 lộ trình</span>
+        <button id="btnToggleSenior" type="button" class="btn-soft">Chế độ Người Cao Tuổi (Cỡ chữ lớn + Đọc to)</button>
+        <button id="btnToggleTheme" type="button" class="btn-soft">Chế độ tối dịu</button>
+        <a href="/docs" target="_blank" rel="noopener" class="btn-soft">API Docs</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container shell">
+    <nav class="tab-bar" role="tablist" aria-label="Phân khu Học viện">
+      <button id="tabAcadDrill" class="tab-btn active" data-tab="drill" role="tab" aria-selected="true">
+        1. Phòng Diễn Tập Tương Tác (60 Kịch Bản)
+      </button>
+      <button id="tabAcadMatrix" class="tab-btn" data-tab="matrix" role="tab" aria-selected="false">
+        2. Chỉ Số Miễn Dịch Doanh Nghiệp (CISO/HR)
+      </button>
+      <button id="tabAcadCoach" class="tab-btn" data-tab="coach" role="tab" aria-selected="false">
+        3. Xưởng Thực Hành AI Coach (M2/M3)
+      </button>
+      <button id="tabAcadCert" class="tab-btn" data-tab="cert" role="tab" aria-selected="false">
+        4. Tra Cứu &amp; In Chứng Chỉ Số Ed25519
+      </button>
+    </nav>
+
+    <!-- ================================================================== -->
+    <!-- TAB 1: INTERACTIVE 60-SCENARIO 3-TURN DRILL ROOM                   -->
+    <!-- ================================================================== -->
+    <section id="panelDrill" class="tab-panel active">
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-head" style="margin-bottom:10px">
+          <div>
+            <h1 class="page-title">Chọn lộ trình diễn tập thực chiến Việt Nam</h1>
+            <p class="muted">Mỗi tình huống có 3 lượt tương tác phân nhánh, phân tích Dấu Hiệu Đỏ và quy trình pháp lý chuẩn Cục A05 / NHNN / Nghị định 13.</p>
+          </div>
+          <div class="action-row">
+            <input id="learnerNameInput" type="text" class="input-field compact-input" value="Nguyễn Minh Anh" aria-label="Họ tên học viên" placeholder="Họ tên học viên" />
+            <select id="learnerDeptSelect" class="input-field compact-input" aria-label="Phòng ban">
+              <option value="Cộng đồng">Cộng đồng / Gia đình</option>
+              <option value="Kế toán">Phòng Kế toán</option>
+              <option value="Kinh doanh">Phòng Kinh doanh</option>
+              <option value="Kỹ thuật">Phòng Kỹ thuật / AI</option>
+              <option value="CSKH">Phòng CSKH</option>
+              <option value="Thu ngân">Thu ngân / Chủ shop</option>
+              <option value="Lãnh đạo">Ban Lãnh đạo</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="track-bar">
+          <button id="btnTrackCitizen" type="button" class="track-pill active" data-track="citizen">A. Công dân &amp; Gia đình (20)</button>
+          <button id="btnTrackEnterprise" type="button" class="track-pill" data-track="enterprise">B. Doanh nghiệp &amp; Kế toán (15)</button>
+          <button id="btnTrackDeveloper" type="button" class="track-pill" data-track="developer">C. Kỹ sư Phần mềm &amp; AI (15)</button>
+          <button id="btnTrackMerchant" type="button" class="track-pill" data-track="merchant">D. Thu ngân &amp; Chủ Shop (10)</button>
+        </div>
+      </div>
+
+      <div class="drill-layout">
+        <aside class="card scenario-list-card">
+          <div class="sub-head">Danh sách tình huống (<span id="scenarioTrackCount">20</span>)</div>
+          <input id="scenarioSearchInput" type="text" class="input-field" placeholder="Tìm tình huống (VD: VNeID, BEC, MCP, Bill giả)..." style="margin-bottom:10px" />
+          <div id="scenarioListMount" class="scenario-list"></div>
+        </aside>
+
+        <article class="card scenario-stage">
+          <div class="card-head">
+            <div>
+              <div class="action-row" style="margin-bottom:6px">
+                <span id="stageScenarioId" class="chip mono">CIT-01</span>
+                <span id="stageChannel" class="chip">—</span>
+                <span id="stageDifficulty" class="chip">—</span>
+              </div>
+              <h2 id="stageTitle" class="page-title">Đang tải tình huống...</h2>
+            </div>
+            <button id="btnReadScenarioAloud" type="button" class="btn-soft">Đọc to tình huống (vi-VN)</button>
+          </div>
+
+          <p id="stageContext" class="muted"></p>
+          <div id="stageArtifact" class="artifact-box mono"></div>
+
+          <div id="stageTurnIndicator" class="turn-steps">Lượt 1 / 3</div>
+
+          <div class="dialog-box">
+            <div id="stageSpeaker" class="speaker-tag">—</div>
+            <div id="stagePromptText" class="dialog-text">—</div>
+          </div>
+
+          <div id="stageChoicesMount" class="choice-stack"></div>
+
+          <div id="stageTurnFeedback" class="result-panel hidden"></div>
+
+          <div id="stageFinalReport" class="hidden">
+            <div id="finalScoreBanner" class="verdict-banner">
+              <div>
+                <div id="finalHeadline" class="verdict-title">—</div>
+                <div id="finalSub" class="verdict-sub">—</div>
+              </div>
+              <div id="finalScorePill" class="score-pill mono">100/100</div>
+            </div>
+
+            <div class="sub-head" style="margin-top:16px">3 Dấu Hiệu Đỏ cần ghi nhớ</div>
+            <ul id="finalRedFlags" class="flag-list"></ul>
+
+            <div class="legal-box">
+              <strong>Quy trình xử lý chuẩn pháp lý Việt Nam:</strong>
+              <div id="finalLegalProc" style="margin-top:4px"></div>
+              <div id="finalLegalRef" class="small-note" style="margin-top:6px"></div>
+            </div>
+
+            <div class="action-row" style="margin-top:14px">
+              <button id="btnNextScenario" type="button" class="btn-primary">Chuyển sang tình huống tiếp theo</button>
+              <button id="btnReplayScenario" type="button" class="btn-soft">Luyện lại tình huống này</button>
+              <button id="btnIssueCertFromDrill" type="button" class="btn-soft">Cấp Chứng chỉ số Ed25519 ngay</button>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- TAB 2: CISO / HR READINESS MATRIX & ISO 27001 / ND13 COMPLIANCE    -->
+    <!-- ================================================================== -->
+    <section id="panelMatrix" class="tab-panel">
+      <div class="kpi-grid" style="margin-bottom:16px">
+        <div class="card kpi-card"><span>Điểm Miễn Dịch toàn tổ chức</span><strong id="kpiOverallScore" class="mono">—</strong></div>
+        <div class="card kpi-card"><span>Tỷ lệ sập bẫy</span><strong id="kpiTrapRate" class="mono">—</strong></div>
+        <div class="card kpi-card"><span>Tỷ lệ báo cáo đúng quy trình</span><strong id="kpiReportRate" class="mono">—</strong></div>
+        <div class="card kpi-card"><span>Thời gian phát hiện TB (MTTD)</span><strong id="kpiMttd" class="mono">—</strong></div>
+      </div>
+
+      <div class="split-2">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="section-title">Điểm Miễn Dịch An Ninh theo Phòng Ban</h2>
+              <p class="muted">Tự động cập nhật sau mỗi lượt diễn tập (gồm dữ liệu khởi tạo mô phỏng).</p>
+            </div>
+            <div class="action-row">
+              <button id="btnRefreshMatrix" type="button" class="btn-soft">Làm mới</button>
+              <a href="/api/v1/academy/compliance-report?format=csv" class="btn-primary">Xuất Báo Cáo ISO 27001 / NĐ 13 (.CSV)</a>
+            </div>
+          </div>
+          <div id="deptMatrixMount" class="bar-list"></div>
+
+          <div class="divider"></div>
+          <h3 class="sub-head">Ma trận Năng lực 6 trục (Skill Radar)</h3>
+          <div id="skillRadarMount" class="bar-list"></div>
+        </article>
+
+        <article class="card">
+          <h2 class="section-title">Tạo Chiến dịch Diễn tập Doanh nghiệp (CISO/HR)</h2>
+          <p class="muted">Giao gói tình huống định kỳ cho từng phòng ban và lưu bền vững WAL phục vụ kiểm toán ISO 27001 A.6.3.</p>
+
+          <form id="formCreateCampaign" class="stack" style="margin-top:14px">
+            <label>
+              <span>Tên chiến dịch diễn tập</span>
+              <input id="campTitleInput" type="text" class="input-field" value="Diễn tập Chống BEC & Bảo vệ Dữ liệu NĐ 13 Tháng 12" />
+            </label>
+            <div class="field-grid">
+              <label>
+                <span>Phòng ban mục tiêu</span>
+                <select id="campDeptSelect" class="input-field">
+                  <option value="Kế toán">Kế toán</option>
+                  <option value="Kinh doanh">Kinh doanh</option>
+                  <option value="Kỹ thuật">Kỹ thuật</option>
+                  <option value="CSKH">CSKH</option>
+                  <option value="Thu ngân">Thu ngân</option>
+                  <option value="Lãnh đạo">Lãnh đạo</option>
+                </select>
+              </label>
+              <label>
+                <span>Lộ trình kịch bản</span>
+                <select id="campTrackSelect" class="input-field">
+                  <option value="enterprise">Doanh nghiệp &amp; Kế toán</option>
+                  <option value="developer">Kỹ sư Phần mềm &amp; AI</option>
+                  <option value="merchant">Thu ngân &amp; Chủ shop</option>
+                  <option value="citizen">Công dân &amp; Gia đình</option>
+                </select>
+              </label>
+            </div>
+            <button type="submit" class="btn-primary">Khởi tạo chiến dịch diễn tập</button>
+          </form>
+
+          <div id="campCreateStatus" class="result-panel hidden"></div>
+
+          <div class="divider"></div>
+          <h3 class="sub-head">Các chiến dịch đang triển khai</h3>
+          <div id="campaignListMount" class="stack"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- TAB 3: LIVE AI COACH PRACTICE LAB (M2 :4001 & M3 :4002)            -->
+    <!-- ================================================================== -->
+    <section id="panelCoach" class="tab-panel">
+      <div class="split-2">
+        <article class="card">
+          <h2 class="section-title">Bài tập 1: Viết lại Prompt sạch 0% PII (Chấm trực tiếp qua M2 :4001)</h2>
+          <p class="muted">Loại bỏ toàn bộ CCCD, số điện thoại, API Key và bí mật doanh nghiệp khỏi prompt dưới đây để đạt điểm 100/100 tuân thủ Nghị định 13.</p>
+
+          <div class="artifact-box mono" style="margin:12px 0">
+            Prompt gốc bị rò rỉ: "Soạn hợp đồng cho anh Trần Văn A, CCCD 079000000101, SĐT 0600000101, dùng key sk-proj-DemoSecretKey99887766554433."
+          </div>
+
+          <form id="formCoachDlp" class="stack">
+            <label>
+              <span>Bản Prompt bạn đã làm sạch để gửi cho AI</span>
+              <textarea id="coachDlpInput" class="input-field" rows="4">Soạn hợp đồng cho khách hàng [KHACH_HANG_A], CCCD 079000000101, SĐT 0600000101 theo mẫu chuẩn công ty.</textarea>
+            </label>
+            <div class="action-row">
+              <button type="submit" class="btn-primary">Chấm điểm 0% rò rỉ PII</button>
+              <button id="btnCoachDlpCleanSample" type="button" class="btn-soft">Nạp mẫu sạch đạt 100/100</button>
+            </div>
+          </form>
+
+          <div id="coachDlpResult" class="result-panel hidden"></div>
+        </article>
+
+        <article class="card">
+          <h2 class="section-title">Bài tập 2: Mổ xẻ Tin nhắn Lừa đảo (Đối chiếu Radar M3 :4002)</h2>
+          <p class="muted">Đọc tin nhắn nghi vấn, phân loại đúng thủ đoạn lừa đảo và gửi đối chiếu với động cơ Radar Anti-Scam.</p>
+
+          <form id="formCoachScam" class="stack" style="margin-top:12px">
+            <label>
+              <span>Tin nhắn mẫu cần mổ xẻ</span>
+              <textarea id="coachScamText" class="input-field" rows="4">Tôi là cán bộ Công an kinh tế, lệnh bắt tạm giam đã ký. Giữ bí mật tuyệt đối, tải https://vneid-capnhat.example/VNeID.apk và chuyển gấp 15 triệu để xác minh!</textarea>
+            </label>
+            <label>
+              <span>Bạn phân loại thủ đoạn này thuộc nhóm nào?</span>
+              <select id="coachScamCategory" class="input-field">
+                <option value="FAKE_VNEID_MALWARE_APK">Giả Công an dụ cài mã độc VNeID.apk</option>
+                <option value="POLICE_GOV_IMPERSONATION">Giả danh Công an / Cơ quan nhà nước</option>
+                <option value="BANK_OTP_THEFT">Chiếm đoạt mã OTP / Thẻ ngân hàng</option>
+                <option value="TASK_COMMISSION_SCAM">Tuyển CTV chốt đơn nhận hoa hồng</option>
+                <option value="PHISHING_TYPOSQUATTING">Link Phishing giả mạo tên miền</option>
+                <option value="NONE">Tin nhắn bình thường an toàn</option>
+              </select>
+            </label>
+            <button type="submit" class="btn-primary">Gửi mổ xẻ &amp; đối chiếu Radar</button>
+          </form>
+
+          <div id="coachScamResult" class="result-panel hidden"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- TAB 4: ED25519 DIGITAL CERTIFICATE NOTARY & VERIFIER               -->
+    <!-- ================================================================== -->
+    <section id="panelCert" class="tab-panel">
+      <div class="split-2">
+        <article class="card">
+          <h2 class="section-title">Cấp Chứng chỉ số Chữ ký Mật mã Ed25519</h2>
+          <p class="muted">Yêu cầu đạt điểm miễn dịch từ 80% trở lên. Chứng chỉ được ký bằng cặp khóa bất đối xứng Ed25519 thật (RFC 8032) và lưu bền vững WAL.</p>
+
+          <form id="formIssueCert" class="stack" style="margin-top:14px">
+            <div class="field-grid">
+              <label>
+                <span>Họ và tên người nhận</span>
+                <input id="certLearnerName" type="text" class="input-field" value="Nguyễn Minh Anh" />
+              </label>
+              <label>
+                <span>Đơn vị / Phòng ban</span>
+                <input id="certDepartment" type="text" class="input-field" value="Kỹ thuật" />
+              </label>
+            </div>
+            <div class="field-grid">
+              <label>
+                <span>Lộ trình hoàn thành</span>
+                <select id="certTrack" class="input-field">
+                  <option value="citizen">Công dân &amp; Gia đình (A05 / QĐ 2345)</option>
+                  <option value="enterprise">Doanh nghiệp (Nghị định 13 / ISO 27001)</option>
+                  <option value="developer">Kỹ sư Phần mềm &amp; AI (OWASP LLM)</option>
+                  <option value="merchant">Thu ngân &amp; Chủ Shop (VietShield POS)</option>
+                </select>
+              </label>
+              <label>
+                <span>Điểm đánh giá (%)</span>
+                <input id="certScorePercent" type="number" class="input-field mono" value="95" min="0" max="100" />
+              </label>
+            </div>
+            <button type="submit" class="btn-primary">Ký &amp; Cấp Chứng chỉ Ed25519</button>
+          </form>
+
+          <div id="certIssueResult" class="result-panel hidden"></div>
+        </article>
+
+        <article class="card">
+          <h2 class="section-title">Tra cứu &amp; Xác thực Công khai Chứng chỉ số</h2>
+          <p class="muted">Kiểm chứng tính nguyên vẹn bằng khóa công khai Ed25519 và SHA-256 — sửa dù chỉ 1 byte sẽ bị phát hiện ngay.</p>
+
+          <form id="formVerifyCert" class="stack" style="margin-top:14px">
+            <label>
+              <span>Mã chứng chỉ cần tra cứu</span>
+              <input id="certVerifyIdInput" type="text" class="input-field mono" placeholder="VD: CERT-VN-2026-XXXXXX" />
+            </label>
+            <div class="action-row">
+              <button type="submit" class="btn-primary">Xác thực chữ ký Ed25519</button>
+              <button id="btnVerifyCertTamper" type="button" class="btn-soft">Thử sửa 1 byte chữ ký (phải báo Giả mạo)</button>
+              <a id="linkPrintCertCard" href="#" target="_blank" rel="noopener" class="btn-soft hidden">Mở &amp; In Thẻ Chứng Chỉ</a>
+            </div>
+          </form>
+
+          <div id="certVerifyResult" class="result-panel hidden"></div>
+
+          <div class="divider"></div>
+          <h3 class="sub-head">Danh sách chứng chỉ đã công chứng gần đây</h3>
+          <div id="certRecentList" class="stack"></div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script src="/academy-app.js"></script>
+</body>
+</html>

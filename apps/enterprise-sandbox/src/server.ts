@@ -24,6 +24,8 @@ import {
   evaluateBankTransfer,
   runCopilotInspect,
   runFivePortEcosystemStoryboard,
+  runMcpPoisoningToAcademyStoryboard,
+  runPosFakeBillStoryboard,
   scanCopilotUploadedFile,
   scanSixPortHealth,
   verifyEcommerceOrder,
@@ -146,9 +148,21 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    // 2. End-to-End 5-Port Ecosystem Storyboard
+    // 2. End-to-End 5-Port & 10-Port Ecosystem Storyboards (Core + Scenario 6 POS + Scenario 7 MCP->Academy)
     if (req.method === "POST" && url.pathname === "/api/sandbox/ecosystem/run-storyboard") {
       const result = await runFivePortEcosystemStoryboard();
+      sendJson(res, 200, result, origin, traceparent);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/sandbox/ecosystem/run-pos-storyboard") {
+      const result = await runPosFakeBillStoryboard();
+      sendJson(res, 200, result, origin, traceparent);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/sandbox/ecosystem/run-mcp-academy-storyboard") {
+      const result = await runMcpPoisoningToAcademyStoryboard();
       sendJson(res, 200, result, origin, traceparent);
       return;
     }

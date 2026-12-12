@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VietShield POS — Lá Chắn Chống Bill Giả, Dán Đè VietQR &amp; Loa Báo Tiền (:4008)</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body data-theme="light">
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">VP</div>
+        <div>
+          <div class="brand-title">VietShield POS Shield</div>
+          <div class="brand-sub">Chống Bill giả · Chống dán đè VietQR · Loa báo biến động số dư · Cổng 4008</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span id="posSseChip" class="chip online"><i class="dot"></i> Loa SSE sẵn sàng</span>
+        <button id="btnToggleSound" type="button" class="btn-soft active">Loa đọc tiền: Bật</button>
+        <button id="btnToggleTheme" type="button" class="btn-soft">Chế độ tối dịu</button>
+        <a href="/widget/demo" target="_blank" rel="noopener" class="btn-soft">Demo Widget Shop</a>
+        <a href="/docs" target="_blank" rel="noopener" class="btn-soft">API Docs</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container shell">
+    <nav class="tab-bar" role="tablist" aria-label="Chức năng Quầy Thu Ngân">
+      <button id="tabPosCounter" class="tab-btn active" data-tab="counter" role="tab" aria-selected="true">
+        1. Quầy Thu Ngân &amp; Loa Báo Tiền
+      </button>
+      <button id="tabPosReceipts" class="tab-btn" data-tab="receipts" role="tab" aria-selected="false">
+        2. Soi Ảnh Bill &amp; Đối Soát IPN
+      </button>
+      <button id="tabPosStandee" class="tab-btn" data-tab="standee" role="tab" aria-selected="false">
+        3. Kiểm Định Mica Standee QR Đầu Ca
+      </button>
+      <button id="tabPosReport" class="tab-btn" data-tab="report" role="tab" aria-selected="false">
+        4. Báo Cáo Chốt Ca (Hash-Chain) &amp; Widget SME
+      </button>
+    </nav>
+
+    <!-- ================================================================== -->
+    <!-- TAB 1: POS COUNTER, LIVE VIETQR SVG & SOUNDBOX                     -->
+    <!-- ================================================================== -->
+    <section id="panelCounter" class="tab-panel active">
+      <div class="split-2">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h1 class="page-title">Tạo đơn thu ngân &amp; xuất mã VietQR</h1>
+              <p class="muted">Chọn món nhanh hoặc nhập số tiền để khóa mã đơn EMVCo VietQR (CRC-16) và đối soát tự động qua IPN.</p>
+            </div>
+            <span class="sim-tag">Tài khoản mô phỏng NĐ 13</span>
+          </div>
+
+          <div class="sub-head">Chọn món nhanh tại quầy</div>
+          <div class="menu-grid">
+            <button id="btnMenuCoffee" type="button" class="menu-btn" data-item="Cà phê sữa đá Sài Gòn" data-price="35000">
+              <span>Cà phê sữa đá</span><strong>35.000 ₫</strong>
+            </button>
+            <button id="btnMenuPeachTea" type="button" class="menu-btn" data-item="Trà đào cam sả (Size L)" data-price="45000">
+              <span>Trà đào cam sả</span><strong>45.000 ₫</strong>
+            </button>
+            <button id="btnMenuCombo" type="button" class="menu-btn" data-item="Combo 2 Cà phê + 2 Bánh mì" data-price="185000">
+              <span>Combo Bàn 4 khách</span><strong>185.000 ₫</strong>
+            </button>
+            <button id="btnMenuShop500" type="button" class="menu-btn" data-item="Hộp cà phê rang xay đặc sản (Test thiếu số 0)" data-price="500000">
+              <span>Đơn Shop 500k</span><strong>500.000 ₫</strong>
+            </button>
+          </div>
+
+          <form id="formCreateOrder" class="stack" style="margin-top:14px">
+            <div class="field-grid">
+              <label>
+                <span>Mô tả đơn hàng</span>
+                <input id="orderItemsInput" type="text" class="input-field" value="Combo 2 Cà phê + 2 Bánh mì" />
+              </label>
+              <label>
+                <span>Số tiền cần thu (VNĐ)</span>
+                <input id="orderAmountInput" type="number" class="input-field mono" value="185000" min="1000" step="1000" />
+              </label>
+            </div>
+            <button type="submit" class="btn-primary">Tạo đơn &amp; sinh mã VietQR SVG</button>
+          </form>
+
+          <div class="divider"></div>
+          <div class="sub-head">Thử nhanh 5 tình huống thu ngân thực tế (1 chạm)</div>
+          <p class="muted" style="margin-bottom:10px">Tự động gọi luồng IPN có ký HMAC-SHA256 hoặc soi biên lai để kiểm chứng loa báo tiền.</p>
+          <div class="sim-grid">
+            <button id="btnSimExactPay" type="button" class="btn-soft">1. Khách chuyển đúng tiền IPN</button>
+            <button id="btnSimShortPay" type="button" class="btn-soft">2. Chiêu thiếu 1 số 0 (chuyển 10%)</button>
+            <button id="btnSimFakeBill" type="button" class="btn-soft">3. Khách đưa Bill giả chưa vào tiền</button>
+            <button id="btnSimReplayBill" type="button" class="btn-soft">4. Khách dùng lại ảnh Bill đơn cũ</button>
+            <button id="btnSimRefundTrap" type="button" class="btn-soft">5. Bẫy chuyển dư đòi hoàn tiền mặt</button>
+          </div>
+        </article>
+
+        <!-- RIGHT: LIVE VIETQR SVG + SOUNDBOX VERDICT -->
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="section-title">Màn hình khách quét QR &amp; Loa Soundbox</h2>
+              <p class="muted">Loa chỉ đọc xác nhận khi biến động số dư IPN khớp 100% mã đơn và số tiền.</p>
+            </div>
+            <span id="activeOrderBadge" class="chip">Chưa có đơn</span>
+          </div>
+
+          <div id="soundboxBanner" class="verdict-banner">
+            <div>
+              <div id="soundboxHeadline" class="verdict-title">Chờ tạo đơn hàng mới</div>
+              <div id="soundboxSub" class="verdict-sub">Tạo đơn bên trái để hiển thị mã VietQR SVG thuần TypeScript (không cần CDN).</div>
+            </div>
+            <div id="soundboxAmountPill" class="amount-pill mono">0 ₫</div>
+          </div>
+
+          <div class="qr-stage">
+            <div id="qrSvgMount" class="qr-box">
+              <div class="muted" style="text-align:center;padding:24px">Mã VietQR SVG sẽ hiển thị tại đây</div>
+            </div>
+            <div class="qr-info">
+              <div class="kv-row"><span>Mã đơn khóa:</span><strong id="qrOrderCode" class="mono">—</strong></div>
+              <div class="kv-row"><span>Ngân hàng:</span><strong id="qrBankName">Vietcombank</strong></div>
+              <div class="kv-row"><span>Số tài khoản:</span><strong id="qrAccountMasked" class="mono">99*******101</strong></div>
+              <div class="kv-row"><span>Trạng thái IPN:</span><strong id="qrOrderStatus">PENDING</strong></div>
+              <div class="kv-row"><span>Hết hạn:</span><strong id="qrExpiresAt" class="mono">—</strong></div>
+              <details style="margin-top:10px">
+                <summary class="small-note" style="cursor:pointer;font-weight:600">Chi tiết kỹ thuật EMVCo VietQR &amp; SHA-256</summary>
+                <pre id="qrRawPayload" class="code-box" style="margin-top:6px">—</pre>
+              </details>
+            </div>
+          </div>
+
+          <div id="refundProcedureBox" class="advice-box hidden"></div>
+
+          <div class="divider"></div>
+          <div class="sub-head">Nhật ký Loa Soundbox thời gian thực (SSE)</div>
+          <div id="soundboxFeed" class="feed-list"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- TAB 2: RECEIPT FORENSICS & LIVE IPN ORDER RECONCILIATION           -->
+    <!-- ================================================================== -->
+    <section id="panelReceipts" class="tab-panel">
+      <div class="split-2">
+        <article class="card">
+          <h2 class="section-title">Soi ảnh Biên lai &amp; Đối soát IPN</h2>
+          <p class="muted">Tải ảnh biên lai khách đưa tại quầy (chỉ chấp nhận JPEG/PNG/WebP hợp lệ Magic Bytes) để đối chiếu sổ IPN và kiểm định EXIF/DQT.</p>
+
+          <form id="formVerifyReceipt" class="stack" style="margin-top:14px">
+            <div class="field-grid">
+              <label>
+                <span>Mã đơn cần đối soát</span>
+                <input id="rcpOrderCodeInput" type="text" class="input-field mono" placeholder="VS-POS-XXXXXX" />
+              </label>
+              <label>
+                <span>Mã tham chiếu trên ảnh bill (nếu có)</span>
+                <input id="rcpBankRefInput" type="text" class="input-field mono" placeholder="VD: FT26121288991" />
+              </label>
+            </div>
+
+            <label class="drop-zone" id="rcpDropZone">
+              <input id="rcpFileInput" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" />
+              <strong>Kéo thả ảnh biên lai khách chụp hoặc bấm chọn tệp</strong>
+              <span class="muted">Tự động chặn tệp .html / .svg / .exe giả mạo ảnh (HTTP 415).</span>
+            </label>
+
+            <div class="action-row">
+              <button id="btnRcpDemoPhotoshop" type="button" class="btn-soft">Thử ảnh Bill Photoshop (mô phỏng)</button>
+              <button id="btnRcpDemoSpoofHtml" type="button" class="btn-soft">Thử tệp HTML giả mạo ảnh (chặn 415)</button>
+              <button type="submit" class="btn-primary">Đối soát biên lai ngay</button>
+            </div>
+          </form>
+
+          <div id="rcpVerdictCard" class="result-panel hidden"></div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="section-title">Sổ đơn hàng trong ca thu ngân</h2>
+              <p class="muted">Tự động cập nhật trạng thái đối soát IPN và dấu vết gian lận bị chặn.</p>
+            </div>
+            <button id="btnRefreshOrders" type="button" class="btn-soft">Làm mới</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Mã đơn</th>
+                  <th>Món</th>
+                  <th>Cần thu</th>
+                  <th>IPN nhận</th>
+                  <th>Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody id="ordersTableBody">
+                <tr><td colspan="5" class="muted">Chưa có đơn nào trong ca.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- TAB 3: STANDEE QR ANTI-HIJACK & OWNER PIN LOCK                     -->
+    <!-- ================================================================== -->
+    <section id="panelStandee" class="tab-panel">
+      <div class="split-2">
+        <article class="card">
+          <h2 class="section-title">Khóa tài khoản Standee chính chủ (Owner PIN scrypt)</h2>
+          <p class="muted">Chỉ chủ quán có Owner PIN (mô phỏng: <code class="mono">202688</code>) mới được đổi ngân hàng nhận tiền. Sai 3 lần tự khóa 5 phút.</p>
+
+          <form id="formRegisterStandee" class="stack" style="margin-top:14px">
+            <label>
+              <span>Tên cửa hàng / Hộ kinh doanh</span>
+              <input id="stMerchantName" type="text" class="input-field" value="Tiệm Cà Phê VietShield (Mô phỏng)" />
+            </label>
+            <div class="field-grid">
+              <label>
+                <span>Ngân hàng thụ hưởng (15 ngân hàng VN)</span>
+                <select id="stBankBin" class="input-field"></select>
+              </label>
+              <label>
+                <span>Số tài khoản chính chủ (mô phỏng)</span>
+                <input id="stAccountNumber" type="text" class="input-field mono" value="990000000101" />
+              </label>
+            </div>
+            <div class="field-grid">
+              <label>
+                <span>Tên chủ tài khoản</span>
+                <input id="stAccountName" type="text" class="input-field" value="NGUYEN MINH QUAN (MO PHONG)" />
+              </label>
+              <label>
+                <span>Owner PIN xác thực (mẫu: 202688)</span>
+                <input id="stOwnerPin" type="password" maxlength="8" class="input-field mono" value="202688" />
+              </label>
+            </div>
+            <div class="action-row">
+              <button type="submit" class="btn-primary">Khóa Standee bằng SHA-256</button>
+              <button id="btnTestWrongOwnerPin" type="button" class="btn-soft">Thử sai PIN (test khóa 3 lần)</button>
+            </div>
+          </form>
+
+          <div id="stRegisterResult" class="result-panel hidden"></div>
+        </article>
+
+        <article class="card">
+          <h2 class="section-title">Kiểm tra tấm mica Standee QR đầu ca sáng</h2>
+          <p class="muted">Nhân viên quét mã QR đang dán tại bàn thu ngân để phát hiện kẻ gian dán đè tem tài khoản lạ lên mica.</p>
+
+          <div class="action-row" style="margin:12px 0">
+            <button id="btnVerifyRealQr" type="button" class="btn-soft">Quét QR chính chủ hợp lệ</button>
+            <button id="btnVerifyHijackQr" type="button" class="btn-soft">Mô phỏng kẻ gian dán đè QR ngân hàng khác</button>
+            <button id="btnVerifyBadCrcQr" type="button" class="btn-soft">Mô phỏng QR hỏng 1 ký tự CRC-16</button>
+          </div>
+
+          <form id="formVerifyStandee" class="stack">
+            <label>
+              <span>Chuỗi VietQR quét được từ mica quầy thu ngân</span>
+              <textarea id="stScanPayload" class="input-field mono" rows="4" placeholder="Dán chuỗi EMVCo VietQR (00020101021138...)"></textarea>
+            </label>
+            <button type="submit" class="btn-primary">Đối chiếu CRC-16 &amp; vân tay SHA-256</button>
+          </form>
+
+          <div id="stVerifyResult" class="result-panel hidden"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- TAB 4: HASH-CHAIN SHIFT REPORT & EMBEDDABLE SME WIDGET             -->
+    <!-- ================================================================== -->
+    <section id="panelReport" class="tab-panel">
+      <div class="split-2">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="section-title">Sổ ca thu ngân chống sửa (SHA-256 Hash-Chain)</h2>
+              <p class="muted">Mọi đơn hàng và cảnh báo bill giả đều nối chuỗi băm liên hoàn lưu bền vững WAL, chống sửa doanh thu cuối ca.</p>
+            </div>
+            <div class="action-row">
+              <button id="btnVerifyLedger" type="button" class="btn-primary">Kiểm chứng chuỗi SHA-256</button>
+              <a href="/api/v1/pos/shift-report?format=csv" class="btn-soft">Xuất báo cáo chốt ca (.CSV)</a>
+            </div>
+          </div>
+
+          <div id="ledgerVerifyBanner" class="result-panel">Bấm "Kiểm chứng chuỗi SHA-256" để rà soát toàn bộ sổ cái ca thu ngân.</div>
+
+          <div id="shiftSummaryGrid" class="kpi-grid" style="margin-top:14px"></div>
+
+          <details style="margin-top:14px">
+            <summary class="small-note" style="cursor:pointer;font-weight:600">Xem các mục băm gần nhất trong sổ cái WAL</summary>
+            <pre id="ledgerEntriesPre" class="code-box" style="margin-top:8px">—</pre>
+          </details>
+        </article>
+
+        <article class="card">
+          <h2 class="section-title">Nhúng Widget Bảo Mật 1 dòng code cho Website Shop SME</h2>
+          <p class="muted">Chạy hoàn toàn trong Shadow DOM nên không ảnh hưởng CSS của trang chủ. Khách bấm vào để xác thực STK chính chủ của shop và soi link lạ / shipper COD.</p>
+
+          <div class="sub-head" style="margin-top:14px">Đoạn mã nhúng trước thẻ &lt;/body&gt;</div>
+          <pre id="widgetEmbedCode" class="code-box">&lt;script src="http://localhost:4008/widget/vietshield-widget.js" data-merchant="vietshield-coffee-hcm"&gt;&lt;/script&gt;</pre>
+
+          <div class="action-row" style="margin-top:12px">
+            <button id="btnCopyWidgetCode" type="button" class="btn-primary">Sao chép đoạn mã nhúng</button>
+            <a href="/widget/demo" target="_blank" rel="noopener" class="btn-soft">Mở trang Shop Demo chạy sống</a>
+          </div>
+          <div id="copyWidgetHint" class="small-note" style="margin-top:8px"></div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script src="/pos-app.js"></script>
+</body>
+</html>
