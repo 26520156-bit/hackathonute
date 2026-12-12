@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TrustShield.ai — Bảo Vệ Cuộc Gọi Thời Gian Thực &amp; Chống Lừa Đảo Tuyển Dụng (:4011)</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">VJ</div>
+        <div>
+          <h1>Lá Chắn Cuộc Gọi AI &amp; Tuyển Dụng An Toàn</h1>
+          <div class="brand-sub">Cổng 4011 · Thu âm Micro / Cuộc gọi trên máy · FFT Deepfake · ML 12 mẫu Job Scam VN</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="aiEnvStatusBadge" class="badge">Đang kiểm tra trạng thái AI...</span>
+        <button id="btnToggleVoiceAlarm" type="button" class="btn btn-sm" aria-pressed="true">Cảnh báo giọng nói: Bật</button>
+        <button id="btnToggleTheme" type="button" class="btn btn-sm">Chế độ tối dịu</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <nav class="tabs" role="tablist" aria-label="Chức năng chính">
+      <button id="tabBtnLiveCall" type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="panelLiveCall">
+        1. Ghi âm cuộc gọi AI thời gian thực
+      </button>
+      <button id="tabBtnJobScam" type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="panelJobScam">
+        2. Soi lừa đảo tuyển dụng (Job Scam Radar)
+      </button>
+      <button id="tabBtnLogsApi" type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="panelLogsApi">
+        3. Nhật ký phiên gọi &amp; Cổng API
+      </button>
+    </nav>
+
+    <!-- ================================================================ -->
+    <!-- TAB 1: REAL-TIME MICROPHONE & SYSTEM CALL AI SCAM + DEEPFAKE     -->
+    <!-- ================================================================ -->
+    <section id="panelLiveCall" class="panel" role="tabpanel">
+      <div class="page-head">
+        <h2>Bảo vệ cuộc gọi thời gian thực (Micro ngoài &amp; Âm thanh trên máy)</h2>
+        <p>Thu âm trực tiếp cuộc gọi đáng ngờ, đo phổ FFT Deepfake mỗi 4 giây, nhận diện 5 giai đoạn thao túng tâm lý và đọc cảnh báo khẩn cấp.</p>
+      </div>
+
+      <div class="chip-bar" aria-label="Kịch bản mô phỏng cuộc gọi nhanh">
+        <span style="font-size:13.5px;color:var(--ink-2);align-self:center">Mô phỏng nhanh (có WAV thật):</span>
+        <button id="btnDemoCallPolice" type="button" class="chip">1. Giả Công an + VNeID.apk (4 lượt)</button>
+        <button id="btnDemoCallDeepfake" type="button" class="chip">2. Deepfake người thân cấp cứu (WAV AI)</button>
+        <button id="btnDemoCallBankOtp" type="button" class="chip">3. Giả ngân hàng đòi OTP &amp; CVV</button>
+        <button id="btnDemoCallBenign" type="button" class="chip">4. Cuộc gọi gia đình bình thường</button>
+      </div>
+
+      <div class="bench">
+        <!-- Nửa trái: Điều khiển thu âm, BYOK AI Key, FFT & Nhập lời thoại -->
+        <div class="bench-left stack">
+          <div>
+            <p class="section-label">Chọn chế độ thu âm cuộc gọi</p>
+            <div class="mode-grid">
+              <button id="btnModeExternalMic" type="button" class="mode-card active" aria-pressed="true">
+                <strong>Chế độ A — Micro ngoài</strong>
+                <span>Dùng khi bật loa ngoài điện thoại đang có người gọi tới (getUserMedia).</span>
+              </button>
+              <button id="btnModeSystemAudio" type="button" class="mode-card" aria-pressed="false">
+                <strong>Chế độ B — Âm thanh cuộc gọi trên máy</strong>
+                <span>Thu trực tiếp từ tab Zalo Web, Messenger, Meet, Zoom (getDisplayMedia).</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="row">
+            <button id="btnStartLiveCapture" type="button" class="btn btn-primary">Bắt đầu nghe và bảo vệ</button>
+            <button id="btnStopLiveCapture" type="button" class="btn btn-danger" disabled>Dừng thu âm</button>
+            <button id="btnNewCallSession" type="button" class="btn">Tạo phiên gọi mới</button>
+          </div>
+
+          <div class="spectrum-wrap">
+            <canvas id="audioSpectrumCanvas" width="560" height="118" aria-label="Sóng âm và phổ 16 băng tần FFT"></canvas>
+            <div class="status-line">
+              <span><span id="captureRecDot" class="rec-dot"></span><span id="captureStatusText">Chưa thu âm · Chế độ A (Micro ngoài)</span></span>
+              <span id="currentSessionLabel" class="mono">Phiên: chưa khởi tạo</span>
+            </div>
+          </div>
+
+          <!-- Cấu hình BYOK AI API Key (Chỉ giữ RAM phiên) -->
+          <div class="ai-bar stack">
+            <div class="grid-2">
+              <div class="field">
+                <label for="aiProviderSelect">Bộ não AI phân tích sâu (Tầng 3)</label>
+                <select id="aiProviderSelect">
+                  <option value="auto">Tự động (BYOK / Env / Nội bộ DSP+NLP)</option>
+                  <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
+                  <option value="openai">OpenAI (gpt-4o-mini)</option>
+                  <option value="anthropic">Anthropic Claude (claude-3-5-haiku)</option>
+                  <option value="offline">Chế độ Offline nội bộ (0ms mạng ngoài)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="byokApiKeyInput">API Key AI riêng (BYOK — không lưu đĩa)</label>
+                <div class="row" style="flex-wrap:nowrap">
+                  <input id="byokApiKeyInput" type="password" placeholder="AIza... / sk-... (để trống vẫn chạy 100%)" autocomplete="off" />
+                  <button id="btnClearApiKey" type="button" class="btn btn-sm">Xóa</button>
+                </div>
+              </div>
+            </div>
+            <p class="hint">Hệ thống luôn tự che sạch CCCD, SĐT, STK trước khi gửi AI và giữ sàn an toàn chống hạ mức rủi ro.</p>
+          </div>
+
+          <!-- Nhập lời thoại trực tiếp / Tải tệp .WAV để demo sân khấu -->
+          <div class="field">
+            <label for="manualTranscriptInput">Lời thoại nhận dạng tiếng Việt (vi-VN) hoặc gõ mô phỏng đoạn nói</label>
+            <textarea id="manualTranscriptInput" rows="3" placeholder="Nói trực tiếp qua micro hoặc gõ câu thoại cuộc gọi cần kiểm tra ngay..."></textarea>
+          </div>
+
+          <div class="row">
+            <div class="field" style="flex:1;min-width:210px">
+              <label for="wavFileInput">Hoặc đính kèm tệp ghi âm .WAV thật (kiểm định FFT Deepfake)</label>
+              <input id="wavFileInput" type="file" accept=".wav,audio/wav" />
+            </div>
+            <button id="btnSendManualChunk" type="button" class="btn btn-primary" style="align-self:flex-end">Phân tích đoạn gọi này</button>
+          </div>
+        </div>
+
+        <!-- Nửa phải: Đồng hồ Mức độ An toàn Thời gian Thực & Hướng dẫn hành động -->
+        <div id="liveCallRightPane" class="bench-right">
+          <div id="safetyVerdictBanner" class="verdict-banner safe" role="status" aria-live="polite">
+            <p id="safetyHeadline" class="verdict-title">Chưa ghi nhận nguy hiểm</p>
+            <p id="safetySubtext" class="verdict-sub">Bấm "Bắt đầu nghe và bảo vệ" hoặc chọn 1 trong 4 cuộc gọi mô phỏng ở trên để xem đánh giá theo thời gian thực.</p>
+          </div>
+
+          <div class="meter-box">
+            <div class="meter-head">
+              <span class="section-label" style="margin:0">Thước đo rủi ro cuộc gọi (0 – 100)</span>
+              <span id="safetyMeterNumber" class="meter-score">0 / 100</span>
+            </div>
+            <div class="meter-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div id="safetyMeterFill" class="meter-fill"></div>
+            </div>
+          </div>
+
+          <dl class="facts">
+            <div class="fact">
+              <dt>Xác suất giọng AI</dt>
+              <dd id="metricDeepfakeProb">0%</dd>
+            </div>
+            <div class="fact">
+              <dt>Giai đoạn thao túng</dt>
+              <dd id="metricEscalationCount">0 / 5</dd>
+            </div>
+            <div class="fact">
+              <dt>Động cơ xử lý</dt>
+              <dd id="metricCallProvider">Sẵn sàng</dd>
+            </div>
+          </dl>
+
+          <div class="block">
+            <h3>Việc cần làm ngay</h3>
+            <ul id="callActionList" class="clean-list">
+              <li>Giữ bình tĩnh, không đọc mã OTP 6 số và không tải tệp .apk qua Zalo/Messenger.</li>
+            </ul>
+          </div>
+
+          <div class="block">
+            <h3>Dấu hiệu phát hiện &amp; Phân tích AI</h3>
+            <p id="callAiSummary" class="hint" style="color:var(--ink);margin-bottom:8px">Chưa có phân tích.</p>
+            <ul id="callRedFlagsList" class="clean-list"></ul>
+          </div>
+
+          <div class="block">
+            <h3>3 thử thách phá giọng / video Deepfake</h3>
+            <ul id="callChallengesList" class="clean-list">
+              <li>Yêu cầu người gọi vẫy tay ngang qua mũi và mắt để kiểm tra vỡ khung hình AI.</li>
+              <li>Hỏi 1 câu hỏi bí mật gia đình chỉ 2 người biết.</li>
+              <li>Cúp máy và gọi lại số điện thoại di động thông thường đã lưu.</li>
+            </ul>
+          </div>
+
+          <div class="block">
+            <h3>Lịch sử lời thoại trong phiên (đã che PII)</h3>
+            <div id="callTranscriptFeed" class="transcript-feed">
+              <div class="hint">Các lượt hội thoại sẽ tự động hiển thị tại đây.</div>
+            </div>
+          </div>
+
+          <details class="tech">
+            <summary>Chi tiết kỹ thuật (DSP FFT, SHA-256 Audit &amp; JSON)</summary>
+            <pre id="callTechJson">{}</pre>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- TAB 2: DEEP 12-PATTERN VIETNAMESE JOB SCAM RADAR                 -->
+    <!-- ================================================================ -->
+    <section id="panelJobScam" class="panel hidden" role="tabpanel">
+      <div class="page-head">
+        <h2>Soi lừa đảo tuyển dụng &amp; "Việc nhẹ lương cao" tại Việt Nam</h2>
+        <p>Kết hợp mô hình ML Logistic Regression (160 mẫu tuyển dụng thật VN), kiểm tra dị thường lương 25 vị trí, MST Mod-11 và 12 nhóm thủ đoạn phổ biến.</p>
+      </div>
+
+      <div class="chip-bar" id="jobDemoChipBar" aria-label="6 mẫu tin tuyển dụng thử nhanh">
+        <span style="font-size:13.5px;color:var(--ink-2);align-self:center">Thử nhanh 6 mẫu thực tế:</span>
+        <button id="btnJobSampleShopee" type="button" class="chip" data-sample-id="ctv-shopee-task">1. CTV Shopee hoa hồng</button>
+        <button id="btnJobSampleCambodia" type="button" class="chip" data-sample-id="cambodia-high-pay">2. Việc nhẹ Campuchia</button>
+        <button id="btnJobSampleFakeFpt" type="button" class="chip" data-sample-id="fake-hr-fpt">3. HR giả FPT + CCCD</button>
+        <button id="btnJobSampleUniform" type="button" class="chip" data-sample-id="uniform-deposit-scam">4. Phí đồng phục</button>
+        <button id="btnJobSampleLegitIt" type="button" class="chip" data-sample-id="legit-it-engineer">5. Tin IT chính thống</button>
+        <button id="btnJobSampleLegitAcc" type="button" class="chip" data-sample-id="legit-accountant">6. Tin Kế toán chính thống</button>
+      </div>
+
+      <div class="bench">
+        <div class="bench-left">
+          <form id="formJobScam" class="stack">
+            <div class="grid-2">
+              <div class="field">
+                <label for="jobTitle">Vị trí tuyển dụng</label>
+                <input id="jobTitle" type="text" placeholder="VD: Cộng tác viên chốt đơn Shopee / Lập trình viên Backend" />
+              </div>
+              <div class="field">
+                <label for="jobCompany">Tên công ty / Nhà tuyển dụng</label>
+                <input id="jobCompany" type="text" placeholder="VD: FPT Software / Công ty TNHH..." />
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="jobSalary">Mức lương chào mời</label>
+                <input id="jobSalary" type="text" placeholder="VD: 45 triệu/tháng hoặc 1.5 triệu/ngày" />
+              </div>
+              <div class="field">
+                <label for="jobTaxCode">Mã số thuế (MST 10 hoặc 13 số, nếu có)</label>
+                <input id="jobTaxCode" type="text" placeholder="VD: 0101248141" />
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="jobChannel">Kênh liên hệ / Phỏng vấn</label>
+                <select id="jobChannel">
+                  <option value="COMPANY_EMAIL">Email công ty / Phỏng vấn trực tiếp</option>
+                  <option value="TELEGRAM">Telegram / Nhóm kín ẩn danh</option>
+                  <option value="WHATSAPP">WhatsApp</option>
+                  <option value="ZALO_PRIVATE_GROUP">Nhóm kín Zalo</option>
+                  <option value="ZALO">Zalo cá nhân</option>
+                  <option value="JOB_PORTAL">Cổng việc làm uy tín (TopCV / VietnamWorks)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="jobContact">Email HR / Link ứng tuyển / Tệp yêu cầu tải</label>
+                <input id="jobContact" type="text" placeholder="VD: hr.fpt@gmail.com hoặc https://..." />
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="jobRequirements">Yêu cầu kinh nghiệm / Bằng cấp</label>
+              <input id="jobRequirements" type="text" placeholder="VD: Không cần kinh nghiệm, không cần bằng cấp..." />
+            </div>
+
+            <div class="field">
+              <label for="jobDescription">Nội dung tin tuyển dụng hoặc Thư mời nhận việc</label>
+              <textarea id="jobDescription" rows="6" placeholder="Dán toàn bộ tin nhắn tuyển dụng, yêu cầu nộp phí, cài app hoặc thư mời nhận việc vào đây..."></textarea>
+            </div>
+
+            <div class="row">
+              <button id="btnAnalyzeJob" type="submit" class="btn btn-primary">Kiểm tra tin tuyển dụng</button>
+              <button id="btnClearJob" type="button" class="btn">Xóa nội dung</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="jobRightPane" class="bench-right">
+          <div id="jobVerdictBanner" class="verdict-banner safe" role="status" aria-live="polite">
+            <p id="jobHeadline" class="verdict-title">Chưa có kết quả kiểm tra</p>
+            <p id="jobSubtext" class="verdict-sub">Dán tin tuyển dụng bên trái hoặc bấm 1 trong 6 mẫu thực tế ở trên để nhận phân tích chi tiết.</p>
+          </div>
+
+          <dl class="facts">
+            <div class="fact">
+              <dt>Điểm rủi ro tổng hợp</dt>
+              <dd id="jobRiskScoreVal">0 / 100</dd>
+            </div>
+            <div class="fact">
+              <dt>Xác suất ML (160 mẫu)</dt>
+              <dd id="jobMlProbVal">0%</dd>
+            </div>
+            <div class="fact">
+              <dt>Số thủ đoạn khớp</dt>
+              <dd id="jobPatternCountVal">0 / 12</dd>
+            </div>
+          </dl>
+
+          <div class="block">
+            <h3>Biểu đồ phân tích dị thường mức lương (25 vị trí VN)</h3>
+            <div class="salary-chart">
+              <div class="bar-row">
+                <div class="bar-label">
+                  <span>Mức lương tin chào mời</span>
+                  <strong id="salaryOfferedLabel">—</strong>
+                </div>
+                <div class="bar-bg"><div id="salaryOfferedBar" class="bar-val" style="width:0%"></div></div>
+              </div>
+              <div class="bar-row">
+                <div class="bar-label">
+                  <span>Trung vị thị trường (<span id="salaryRoleLabel">chưa khớp</span>)</span>
+                  <strong id="salaryMedianLabel">—</strong>
+                </div>
+                <div class="bar-bg"><div id="salaryMedianBar" class="bar-val" style="width:0%"></div></div>
+              </div>
+              <p id="salaryExplanation" class="hint" style="margin:0">Chưa đánh giá mức lương.</p>
+            </div>
+          </div>
+
+          <div class="block">
+            <h3>Kiểm định Mã số thuế (MST) &amp; Tên miền HR</h3>
+            <div class="stack" style="gap:8px">
+              <div><span id="mstStatusBadge" class="badge">MST: Chưa kiểm tra</span> <span id="mstDetailText" class="hint"></span></div>
+              <div><span id="domainStatusBadge" class="badge">Tên miền HR: Chưa kiểm tra</span> <span id="domainDetailText" class="hint"></span></div>
+            </div>
+          </div>
+
+          <div class="block">
+            <h3>Các thủ đoạn lừa đảo phát hiện (12 nhóm VN)</h3>
+            <ul id="jobTriggeredList" class="clean-list">
+              <li>Chưa phát hiện dấu hiệu vi phạm.</li>
+            </ul>
+          </div>
+
+          <div class="block">
+            <h3>Khuyến cáo pháp lý &amp; Checklist 5 bước xác minh</h3>
+            <p id="jobLegalWarning" class="hint" style="color:var(--ink);font-weight:500;margin-bottom:8px"></p>
+            <ul id="jobChecklistList" class="clean-list"></ul>
+          </div>
+
+          <details class="tech">
+            <summary>Chi tiết kỹ thuật (ML TF-IDF Weights, AI Reasoning &amp; JSON)</summary>
+            <pre id="jobTechJson">{}</pre>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- TAB 3: SESSION WAL AUDIT LOGS & PRODUCTION API PORTAL            -->
+    <!-- ================================================================ -->
+    <section id="panelLogsApi" class="panel hidden" role="tabpanel">
+      <div class="page-head">
+        <h2>Nhật ký phiên gọi (WAL SHA-256) &amp; Cổng API Production</h2>
+        <p>Mọi lịch sử lưu xuống đĩa đều đã che sạch CCCD/SĐT/STK và không bao giờ ghi API Key AI. Chuỗi băm SHA-256 tự phát hiện nếu log bị sửa lén.</p>
+      </div>
+
+      <div class="card-box">
+        <div class="row" style="justify-content:space-between;margin-bottom:14px">
+          <div class="row">
+            <span id="walIntegrityBadge" class="badge safe">Chuỗi SHA-256 WAL: Hợp lệ</span>
+            <span id="walCountText" class="hint" style="margin:0">0 bản ghi kiểm toán</span>
+          </div>
+          <div class="row">
+            <button id="btnRefreshLogs" type="button" class="btn btn-sm">Làm mới nhật ký</button>
+            <a class="btn btn-sm btn-primary" href="/docs" target="_blank" rel="noopener">Mở OpenAPI /docs</a>
+            <a class="btn btn-sm" href="/openapi.json" target="_blank" rel="noopener">openapi.json</a>
+            <a class="btn btn-sm" href="/metrics" target="_blank" rel="noopener">Prometheus /metrics</a>
+            <a class="btn btn-sm" href="/health" target="_blank" rel="noopener">/health</a>
+          </div>
+        </div>
+
+        <h3 style="margin:0 0 10px;font-size:16px">Phiên gọi đã ghi nhận gần đây</h3>
+        <div style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr>
+                <th>Mã phiên</th>
+                <th>Chế độ thu</th>
+                <th>Số lượt</th>
+                <th>Đỉnh rủi ro</th>
+                <th>Đỉnh Deepfake</th>
+                <th>Mức an toàn</th>
+              </tr>
+            </thead>
+            <tbody id="callSessionsBody">
+              <tr><td colspan="6" class="hint">Chưa có phiên gọi nào.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card-box">
+        <h3 style="margin:0 0 10px;font-size:16px">Lịch sử soi tin tuyển dụng gần đây</h3>
+        <div style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr>
+                <th>Mã quét</th>
+                <th>Tiêu đề (đã che PII)</th>
+                <th>Điểm rủi ro</th>
+                <th>Số thủ đoạn</th>
+                <th>Kết luận</th>
+              </tr>
+            </thead>
+            <tbody id="jobScansBody">
+              <tr><td colspan="5" class="hint">Chưa có lượt soi tin tuyển dụng nào.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal xin phép minh bạch trước khi mở Chế độ B (getDisplayMedia) -->
+  <div id="modalSystemAudioConsent" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="consentTitle">
+    <div class="modal-card">
+      <h3 id="consentTitle">Xác nhận cấp phép thu âm cuộc gọi trực tiếp trên máy</h3>
+      <p style="margin:0 0 10px;color:var(--ink-2)">
+        Chế độ B sử dụng <strong>getDisplayMedia</strong> để thu luồng âm thanh từ tab cuộc gọi (Zalo Web, Messenger, Google Meet, Zoom).
+        Khi trình duyệt hiện hộp thoại chia sẻ, hãy chọn đúng tab cuộc gọi và tick <strong>"Chia sẻ âm thanh tab / Share tab audio"</strong>.
+      </p>
+      <p style="margin:0 0 16px;font-size:13.5px;color:var(--ink-2)">
+        Quyền riêng tư: Dữ liệu hình ảnh video bị bỏ qua ngay lập tức, chỉ trích xuất đoạn âm thanh 16kHz để phân tích Deepfake và không lưu âm thanh thô.
+      </p>
+      <div class="row" style="justify-content:flex-end">
+        <button id="btnConsentDeny" type="button" class="btn">Từ chối (DENY)</button>
+        <button id="btnConsentAllow" type="button" class="btn btn-primary">Cho phép thu âm (ALLOW)</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastBox" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="./live-call.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
