@@ -1,8 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
+  ANTHROPIC_API_VERSION,
   CircuitBreaker,
   HttpSecurityError,
+  LLM_DEFAULT_MODELS,
   canonicalJson,
+  claudeFastOptions,
+  readClaudeText,
+  readGeminiText,
   redactPiiForLlm,
   sha256HexSync,
   validateUploadMagicBytes,
@@ -138,9 +143,7 @@ interface VisionAiResult {
 export type GuardianAiProvider = "gemini" | "openai" | "anthropic" | "groq";
 
 export const GUARDIAN_AI_MODELS: Readonly<Record<GuardianAiProvider, string>> = {
-  gemini: "gemini-2.5-flash",
-  openai: "gpt-4o-mini",
-  anthropic: "claude-3-5-haiku-latest",
+  ...LLM_DEFAULT_MODELS,
   groq: "llama-3.3-70b-versatile",
 };
 
@@ -257,8 +260,8 @@ export async function testGuardianAiKey(params: {
         method: "POST",
         redirect: "error",
         signal: controller.signal,
-        headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
-        body: JSON.stringify({ model, max_tokens: 12, messages: [{ role: "user", content: "Reply OK" }] }),
+        headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": ANTHROPIC_API_VERSION },
+        body: JSON.stringify({ model, max_tokens: 12, ...claudeFastOptions(model), messages: [{ role: "user", content: "Reply OK" }] }),
       });
     } else {
       const endpoint =
@@ -362,8 +365,8 @@ async function runOptionalMultimodalVisionAi(params: {
         let provider = "gemini-vision";
 
         if (geminiKey) {
-          provider = "gemini-2.5-flash-vision";
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`;
+          provider = `${GUARDIAN_AI_MODELS.gemini}-vision`;
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${GUARDIAN_AI_MODELS.gemini}:generateContent`;
           const res = await fetch(url, {
             method: "POST",
             redirect: "error",
@@ -381,23 +384,21 @@ async function runOptionalMultimodalVisionAi(params: {
             signal: controller.signal,
           });
           if (!res.ok) throw new Error(`Gemini Vision HTTP ${res.status}`);
-          const data = (await res.json()) as {
-            candidates?: { content?: { parts?: { text?: string }[] } }[];
-          };
-          rawText = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+          rawText = readGeminiText(await res.json());
         } else if (anthropicKey) {
-          provider = "anthropic-claude-3-5-haiku-vision";
+          provider = `${GUARDIAN_AI_MODELS.anthropic}-vision`;
           const res = await fetch("https://api.anthropic.com/v1/messages", {
             method: "POST",
             redirect: "error",
             headers: {
               "content-type": "application/json",
               "x-api-key": anthropicKey,
-              "anthropic-version": "2023-06-01",
+              "anthropic-version": ANTHROPIC_API_VERSION,
             },
             body: JSON.stringify({
               model: GUARDIAN_AI_MODELS.anthropic,
-              max_tokens: 220,
+              max_tokens: 400,
+              ...claudeFastOptions(GUARDIAN_AI_MODELS.anthropic),
               messages: [
                 {
                   role: "user",
@@ -411,8 +412,7 @@ async function runOptionalMultimodalVisionAi(params: {
             signal: controller.signal,
           });
           if (!res.ok) throw new Error(`Anthropic Vision HTTP ${res.status}`);
-          const data = (await res.json()) as { content?: { text?: string }[] };
-          rawText = data.content?.[0]?.text ?? "";
+          rawText = readClaudeText(await res.json());
         } else if (openaiKey) {
           provider = "openai-gpt4o-mini-vision";
           const res = await fetch("https://api.openai.com/v1/chat/completions", {

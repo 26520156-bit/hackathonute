@@ -20,7 +20,7 @@ import { observePromDocumentScanned, observePromPiiRedacted } from "./observabil
  *  - Structured `.csv`, `.json`, `.env`, `.yaml`/`.yml`, `.txt`
  *  - Chống giả mạo đuôi tệp bằng Magic Bytes (chặn `.html`, `.svg`, `.exe`, `.sh` đổi tên thành `.docx`/`.pdf` -> HTTP 415)
  *  - Chống Zip-Bomb (giới hạn 5MB đầu vào & 10MB giải nén)
- *  - Quét DLP 16+ lớp Nghị định 13/2023/NĐ-CP + Luhn Checksum + tùy chọn Token hóa AES-256-GCM.
+ *  - Quét DLP 16+ lớp Luật 91/2025/QH15 + Luhn Checksum + tùy chọn Token hóa AES-256-GCM.
  */
 
 export type DetectedFileFormat =
@@ -655,7 +655,7 @@ function parseStructuredTextFile(
 }
 
 /**
- * Pipeline quét DLP file thật: Base64 -> Magic Bytes -> Parser thuần Node.js -> DLP NĐ13 16 lớp -> (tùy chọn) AES-256-GCM Vault.
+ * Pipeline quét DLP file thật: Base64 -> Magic Bytes -> Parser thuần Node.js -> DLP Luật 91/2025 16 lớp -> (tùy chọn) AES-256-GCM Vault.
  */
 export function scanRealBinaryDocumentForDlp(request: RealFileScanRequest): RealFileScanOutcome {
   const fileName = typeof request.fileName === "string" ? request.fileName.trim().slice(0, 180) : "";
@@ -819,7 +819,7 @@ export function scanRealBinaryDocumentForDlp(request: RealFileScanRequest): Real
     };
   }
 
-  // 2. Chạy quét DLP 16+ lớp Nghị định 13/2023/NĐ-CP + Luhn checksum
+  // 2. Chạy quét DLP 16+ lớp Luật 91/2025/QH15 + Luhn checksum
   const dlpReport = scanEnterpriseDocumentDlp({
     fileName,
     content: extractedText,

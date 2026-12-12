@@ -7,23 +7,26 @@ import type {
 } from "@hackathon/contracts";
 import {
   CircuitBreaker,
+  LLM_DEFAULT_MODELS,
   clampRiskScore,
   computeEla,
   enforceRiskFloor,
   extractFirstJsonObject,
   inspectVietQrPayload,
   maskAccountNumber,
+  pickClaudeModel,
+  readGeminiText,
   redactPiiForLlm,
   riskLevelFromScore,
   scanReceiptMetadataForensics,
 } from "@hackathon/security-core";
-import { ANTHROPIC_DEFAULT_MODEL, askClaudeForJson } from "./anthropic-client.js";
+import { askClaudeForJson } from "./anthropic-client.js";
 import { analyzePhishingUrl } from "./phishing-domain-intel.js";
 
 /**
  * MÁY 3 (QUÂN) — MULTIMODAL VISION RECEIPT FORENSICS & VIETQR EMVCo ENGINE
  * - Tầng 1: Binary & Header Forensics (PNG chunks tEXt/iTXt/IHDR, JPEG SOF/8BIM/EXIF, tỉ lệ màn hình & mật độ nén byte/pixel).
- * - Tầng 2: Pixel ELA (computeEla) + Gemini Vision OCR (gemini-2.5-flash, fallback heuristic < 10ms) + đối chiếu lệch số tiền.
+ * - Tầng 2: Pixel ELA (computeEla) + Gemini Vision OCR (Gemini, fallback heuristic < 10ms) + đối chiếu lệch số tiền.
  * - Tầng 3: VietQR EMVCo NAPAS 247 (A000000727, CRC-16/CCITT-FALSE, mã tiền tệ 704, Quishing).
  */
 
@@ -350,7 +353,7 @@ export function getVisionAiStatus(): {
         provider: "gemini",
         envVar: "GEMINI_API_KEY",
         configured: Boolean(process.env.GEMINI_API_KEY?.trim()),
-        model: process.env.GEMINI_VISION_MODEL?.trim() || "gemini-2.5-flash",
+        model: process.env.GEMINI_VISION_MODEL?.trim() || LLM_DEFAULT_MODELS.gemini,
       },
       {
         provider: "openai",
@@ -362,7 +365,7 @@ export function getVisionAiStatus(): {
         provider: "anthropic",
         envVar: "ANTHROPIC_API_KEY",
         configured: Boolean(process.env.ANTHROPIC_API_KEY?.trim()),
-        model: process.env.ANTHROPIC_VISION_MODEL?.trim() || ANTHROPIC_DEFAULT_MODEL,
+        model: pickClaudeModel(process.env.ANTHROPIC_VISION_MODEL),
       },
     ],
     avgLatencyMs:
@@ -403,7 +406,7 @@ async function callGeminiVisionReceiptOcr(
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey || !cleanBase64) return null;
 
-  const model = process.env.GEMINI_VISION_MODEL?.trim() || "gemini-2.5-flash";
+  const model = process.env.GEMINI_VISION_MODEL?.trim() || LLM_DEFAULT_MODELS.gemini;
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const prompt = buildVisionPrompt(redactedNote, claimedAmountVnd);
   const safeMime = normalizeVisionMime(mimeType);
@@ -434,11 +437,7 @@ async function callGeminiVisionReceiptOcr(
     throw new Error(`Gemini Vision HTTP ${res.status}`);
   }
 
-  const payload = (await res.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-  const text = payload.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-  const jsonStr = extractFirstJsonObject(text);
+  const jsonStr = extractFirstJsonObject(readGeminiText(await res.json()));
   if (!jsonStr) return null;
 
   return JSON.parse(jsonStr) as GeminiVisionOcrOutput;
@@ -500,7 +499,7 @@ async function callAnthropicVisionReceiptOcr(
 
   return askClaudeForJson<GeminiVisionOcrOutput>({
     apiKey,
-    model: process.env.ANTHROPIC_VISION_MODEL?.trim() || ANTHROPIC_DEFAULT_MODEL,
+    model: pickClaudeModel(process.env.ANTHROPIC_VISION_MODEL),
     content: [
       { type: "image", source: { type: "base64", media_type: normalizeVisionMime(mimeType), data: cleanBase64 } },
       { type: "text", text: buildVisionPrompt(redactedNote, claimedAmountVnd) },

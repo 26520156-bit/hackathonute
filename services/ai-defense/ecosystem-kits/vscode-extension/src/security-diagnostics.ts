@@ -3,7 +3,7 @@ import { auditAndHardenSystemPrompt } from "../../../src/advanced-defense/prompt
 /**
  * LÕI QUÉT BẢO MẬT REAL-TIME CHO VS CODE EXTENSION (Thuần TypeScript — Test độc lập không cần VS Code Host)
  * Phát hiện ngay trong trình soạn thảo code:
- *  1. Hardcoded API Keys / Private Keys / DB URIs / CCCD 12 số (Nghị định 13/2023) + Quick Fix đổi sang biến môi trường
+ *  1. Hardcoded API Keys / Private Keys / DB URIs / CCCD 12 số (Luật 91/2025/QH15) + Quick Fix đổi sang biến môi trường
  *  2. System Prompt yếu (Grade D–F: chèn `{{userInput}}` / `${userInput}` thiếu XML Sandbox & Canary Token)
  *     + Quick Fix tự động bọc `<untrusted_user_input>` & nhúng Canary Token!
  *  3. Slopsquatting / Typosquatted AI Packages (`axois`, `lodashs`, `reqeusts`, `expresss`, `crypto-js-fix`, `pyyaml-utils`...)
@@ -105,7 +105,7 @@ const EDITOR_SECRET_RULES: readonly SecretPatternRule[] = [
     code: "AID-PII-006",
     severity: "WARNING",
     regex: /(?<!\d)0[0-9]{11}(?!\d)/g,
-    message: "Phát hiện số CCCD 12 số cứng trong mã nguồn (vi phạm Nghị định 13/2023/NĐ-CP).",
+    message: "Phát hiện số CCCD 12 số cứng trong mã nguồn (vi phạm Luật 91/2025/QH15).",
     envPlaceholder: "[REDACTED_CCCD]",
   },
 ];

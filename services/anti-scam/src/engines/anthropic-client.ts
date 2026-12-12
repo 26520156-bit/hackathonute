@@ -1,7 +1,4 @@
-import { extractFirstJsonObject } from "@hackathon/security-core";
-
-/** claude-3-5-haiku đã ngừng phục vụ từ 19/02/2026, gọi sẽ nhận 404. */
-export const ANTHROPIC_DEFAULT_MODEL = "claude-haiku-5-5";
+import { ANTHROPIC_API_VERSION, claudeFastOptions, extractFirstJsonObject, readClaudeText } from "@hackathon/security-core";
 
 /**
  * Hỏi Claude và lấy về một JSON object. Không gửi `temperature`: các model hiện hành trả 400 khi nhận tham số này.
@@ -18,20 +15,18 @@ export async function askClaudeForJson<T>(params: {
     headers: {
       "content-type": "application/json",
       "x-api-key": params.apiKey,
-      "anthropic-version": "2026-10-21",
+      "anthropic-version": ANTHROPIC_API_VERSION,
     },
     signal: AbortSignal.timeout(params.timeoutMs),
     body: JSON.stringify({
       model: params.model,
       max_tokens: 1_024,
-      // Hạn chờ chỉ 2 đến 3 giây nên tắt suy nghĩ. Chỉ áp cho model mặc định, vì model khác có thể từ chối.
-      ...(params.model === ANTHROPIC_DEFAULT_MODEL ? { thinking: { type: "disabled" }, output_config: { effort: "low" } } : {}),
+      ...claudeFastOptions(params.model),
       messages: [{ role: "user", content: params.content }],
     }),
   });
   if (!res.ok) throw new Error(`Anthropic HTTP ${res.status}`);
 
-  const payload = (await res.json()) as { content?: Array<{ type?: string; text?: string }> };
-  const json = extractFirstJsonObject(payload.content?.find((c) => c.type === "text")?.text ?? "");
+  const json = extractFirstJsonObject(readClaudeText(await res.json()));
   return json ? (JSON.parse(json) as T) : null;
 }

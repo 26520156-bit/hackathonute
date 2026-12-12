@@ -7,6 +7,7 @@ import type {
 } from "@hackathon/contracts";
 import {
   CircuitBreaker,
+  LLM_DEFAULT_MODELS,
   analyzeScamMessageBaseline,
   clampRiskScore,
   detectBenignSelfHelpOrCivicContext,
@@ -16,12 +17,14 @@ import {
   enforceRiskFloor,
   extractFirstJsonObject,
   normalizeVietnameseScamText,
+  pickClaudeModel,
+  readGeminiText,
   redactPiiForLlm,
   riskLevelFromScore,
 } from "@hackathon/security-core";
 import { classifyVietnameseScamNlp, getNlpCorpusMetrics } from "../../omega-lab/vn-nlp-deobfuscator.js";
 import type { OmegaScamLabel } from "../../omega-lab/vn-scam-corpus.js";
-import { ANTHROPIC_DEFAULT_MODEL, askClaudeForJson } from "./anthropic-client.js";
+import { askClaudeForJson } from "./anthropic-client.js";
 import { analyzePhishingUrl } from "./phishing-domain-intel.js";
 
 /**
@@ -249,7 +252,7 @@ export function getAntiScamAiStatus(): AntiScamAiStatusReport {
         provider: "gemini",
         envVar: "GEMINI_API_KEY",
         configured: geminiConfigured,
-        model: process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash",
+        model: process.env.GEMINI_MODEL?.trim() || LLM_DEFAULT_MODELS.gemini,
       },
       {
         provider: "openai",
@@ -261,7 +264,7 @@ export function getAntiScamAiStatus(): AntiScamAiStatusReport {
         provider: "anthropic",
         envVar: "ANTHROPIC_API_KEY",
         configured: anthropicConfigured,
-        model: process.env.ANTHROPIC_SCAM_MODEL?.trim() || ANTHROPIC_DEFAULT_MODEL,
+        model: pickClaudeModel(process.env.ANTHROPIC_SCAM_MODEL),
       },
     ],
     piiRedactionEnforced: true,
@@ -360,7 +363,7 @@ async function callGeminiMessageAnalyzer(
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) return null;
 
-  const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+  const model = process.env.GEMINI_MODEL?.trim() || LLM_DEFAULT_MODELS.gemini;
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   const res = await fetch(endpoint, {
@@ -379,11 +382,7 @@ async function callGeminiMessageAnalyzer(
 
   if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
 
-  const payload = (await res.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-  const rawText = payload.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-  const jsonStr = extractFirstJsonObject(rawText);
+  const jsonStr = extractFirstJsonObject(readGeminiText(await res.json()));
   if (!jsonStr) return null;
 
   return { ...(JSON.parse(jsonStr) as LlmRadarOutput), provider: "Gemini" };
@@ -439,7 +438,7 @@ async function callAnthropicMessageAnalyzer(
 
   const out = await askClaudeForJson<LlmRadarOutput>({
     apiKey,
-    model: process.env.ANTHROPIC_SCAM_MODEL?.trim() || ANTHROPIC_DEFAULT_MODEL,
+    model: pickClaudeModel(process.env.ANTHROPIC_SCAM_MODEL),
     content: buildLlmScamPrompt(redactedText, channel),
     timeoutMs: LLM_TIMEOUT_MS,
   });

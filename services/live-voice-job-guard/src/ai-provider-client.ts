@@ -1,7 +1,7 @@
 /**
  * Live Generative AI Reasoning Bridge (BYOK + Env API Key, Zero-Leak Security)
  *
- * - Hỗ trợ 3 nhà cung cấp thật: Gemini (gemini-2.5-flash), OpenAI (gpt-4o-mini), Anthropic (claude-3-5-haiku-20241022).
+ * - Hỗ trợ 3 nhà cung cấp thật: Gemini, OpenAI, Anthropic (tên model ở shared/security-core/src/llm-models.ts).
  * - Ưu tiên khóa người dùng cung cấp qua header X-AI-Api-Key (chỉ giữ trong RAM phiên xử lý, TUYỆT ĐỐI không ghi log/WAL/response).
  * - Tự động che sạch PII bằng redactPiiForLlm() trước khi gọi AI ngoài và bọc CircuitBreaker (timeout 2.8s).
  * - Luôn áp dụng enforceRiskFloor() để AI chỉ được phép bổ sung cảnh báo, không bao giờ hạ điểm thấp hơn sàn quy tắc/ML.
@@ -9,12 +9,17 @@
 
 import type { RiskLevel } from "../../../contracts/types";
 import {
+  ANTHROPIC_API_VERSION,
   CircuitBreaker,
+  LLM_DEFAULT_MODELS,
   clampRiskScore,
+  claudeFastOptions,
   enforceRiskFloor,
   maskCccd,
   maskPhone,
   normalizeForRules,
+  readClaudeText,
+  readGeminiText,
   redactPiiForLlm,
   riskLevelFromScore,
 } from "../../../shared/security-core/src/index";
@@ -170,9 +175,7 @@ function resolveProviderAndKey(
 }
 
 export const DEFAULT_MODELS: Readonly<Record<ConcreteAiProvider, string>> = {
-  gemini: "gemini-2.5-flash",
-  openai: "gpt-4o-mini",
-  anthropic: "claude-3-5-haiku-latest",
+  ...LLM_DEFAULT_MODELS,
   groq: "llama-3.3-70b-versatile",
 };
 
@@ -262,11 +265,7 @@ async function callExternalProvider(
         }),
       });
       if (!resp.ok) throw new Error(`Gemini HTTP ${resp.status}`);
-      const json = (await resp.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const text = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-      return { model, rawText: text };
+      return { model, rawText: readGeminiText(await resp.json()) };
     }
 
     if (provider === "openai" || provider === "groq") {
@@ -308,20 +307,18 @@ async function callExternalProvider(
       headers: {
         "Content-Type": "application/json",
         "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
+        "anthropic-version": ANTHROPIC_API_VERSION,
       },
       body: JSON.stringify({
         model,
         max_tokens: maxTokens,
+        ...claudeFastOptions(model),
         system: systemPrompt,
         messages: [{ role: "user", content: userContent }],
       }),
     });
     if (!resp.ok) throw new Error(`Anthropic HTTP ${resp.status}`);
-    const json = (await resp.json()) as {
-      content?: Array<{ text?: string }>;
-    };
-    return { model, rawText: json.content?.[0]?.text ?? "" };
+    return { model, rawText: readClaudeText(await resp.json()) };
   } finally {
     clearTimeout(timeout);
   }

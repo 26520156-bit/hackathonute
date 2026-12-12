@@ -8,7 +8,7 @@ import { isValidLuhn } from "../enterprise-suite/dlp-document-scanner";
 
 /**
  * KÉT TOKEN HÓA PII HAI CHIỀU MÃ HÓA AES-256-GCM — ZERO-LEAK REVERSIBLE VAULT
- * Giải quyết bài toán Zero-Leak LLM Gateway tuân thủ Nghị định 13/2023/NĐ-CP:
+ * Giải quyết bài toán Zero-Leak LLM Gateway tuân thủ Luật 91/2025/QH15:
  *  - POST /api/v1/defense/tokenize-pii   : Thay CCCD/SĐT/STK/Email/Thẻ bằng bí danh có cấu trúc
  *    (<PII_CCCD_1>, <PII_PHONE_1>, <PII_BANK_1>, <PII_EMAIL_1>, <PII_CARD_1>), mã hóa bảng ánh xạ
  *    trong RAM bằng AES-256-GCM + IV ngẫu nhiên, gắn vaultSessionId tự hủy sau TTL 5 phút.

@@ -21,7 +21,7 @@ import { decodeObfuscatedPayloads } from "./enterprise-suite/obfuscation-decoder
  * Pipeline Phòng thủ Đa tầng LLM Firewall:
  * 1. normalizeForRules (chống zero-width, Bidi, Cyrillic/Greek homoglyph)
  * 2. scanPromptInjectionBaseline (@hackathon/security-core) + Extended Deterministic Rules (OWASP LLM01/06/07/08)
- * 3. redactPiiForLlm (che CCCD, SĐT, STK, Thẻ, Email, API Key theo NĐ 13/2023/NĐ-CP)
+ * 3. redactPiiForLlm (che CCCD, SĐT, STK, Thẻ, Email, API Key theo Luật 91/2025/QH15)
  * 4. Gemini Semantic Analyzer (CircuitBreaker timeout 2.5s) + enforceRiskFloor
  */
 
@@ -168,7 +168,7 @@ export async function inspectPromptMultiLayer(
     extendedScore += 15;
   }
 
-  // Tầng 4: Che PII trước khi đưa ra LLM (Tuân thủ Nghị định 13/2023/NĐ-CP)
+  // Tầng 4: Che PII trước khi đưa ra LLM (Tuân thủ Luật 91/2025/QH15)
   const piiResult = redactPiiForLlm(rawPrompt);
   const sanitizedPrompt = shouldRedact ? piiResult.sanitizedText : rawPrompt;
 

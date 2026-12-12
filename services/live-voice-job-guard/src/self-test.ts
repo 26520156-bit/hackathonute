@@ -92,6 +92,34 @@ async function main(): Promise<void> {
   const rlBaseUrl = `http://127.0.0.1:${rlPort}`;
 
   try {
+    console.log(`\n=== [0] Claude: khối thinking đứng trước khối text ===`);
+    {
+      const { runGuardedAiReasoning, testAiProviderConnection } = await import("./ai-provider-client");
+      const realFetch = globalThis.fetch;
+      const bodies: Array<Record<string, unknown>> = [];
+      /** Giả API Claude đúng luật hiện hành: model đã ngừng trả 404, có temperature trả 400, khối thinking đứng trước khối text. */
+      globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        bodies.push(body);
+        if (/^claude-3/.test(String(body.model))) return new Response("{}", { status: 404 });
+        if ("temperature" in body) return new Response("{}", { status: 400 });
+        const text = JSON.stringify({ riskScore: 93, summaryVi: "Tóm tắt từ Claude", actionAdviceVi: "Cúp máy" });
+        return Response.json({ content: [{ type: "thinking", thinking: "" }, { type: "text", text }] });
+      }) as typeof fetch;
+      try {
+        const byokApiKey = "sk-ant-test-khong-phai-khoa-that";
+        const out = await runGuardedAiReasoning({ task: "LIVE_CALL_SCAM", provider: "anthropic", byokApiKey, sanitizedContext: "Công an gọi từ 0912345678 đòi chuyển tiền", baselineScore: 70, baselineLevel: "HIGH" });
+        check(out.usedExternalAi === true && out.summaryVi === "Tóm tắt từ Claude", "Claude thinking trước text vẫn đọc đúng nội dung", JSON.stringify(out));
+        check(out.aiRiskScore === 93 && out.modelUsed === "claude-haiku-5-5", "Claude trả đúng điểm bằng claude-haiku-5-5", `${out.aiRiskScore} ${out.modelUsed}`);
+        check(!JSON.stringify(bodies).includes("0912345678"), "SĐT được che trước khi gửi Claude");
+        const ping = await testAiProviderConnection({ provider: "anthropic", byokApiKey });
+        check(ping.ok === true && ping.model === "claude-haiku-5-5", "Nút kiểm tra khóa Claude báo kết nối được", JSON.stringify(ping));
+        check(bodies.every((b) => !("temperature" in b)), "Không gửi temperature cho Claude");
+      } finally {
+        globalThis.fetch = realFetch;
+      }
+    }
+
     console.log(`\n=== [1] Audio DSP Deepfake & Radix-2 FFT Suite ===`);
     const humanWav = synthesizeTestWavBuffer("human", 1.5, 22_050);
     const synthWav = synthesizeTestWavBuffer("synthetic_tts", 1.5, 22_050);

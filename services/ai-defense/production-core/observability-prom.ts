@@ -180,7 +180,7 @@ export function renderPrometheusMetrics(): string {
     }
   }
 
-  lines.push("# HELP aid_pii_redacted_total Total PII & Decree 13/2023 sensitive entities redacted.");
+  lines.push("# HELP aid_pii_redacted_total Total PII & Law 91/2025 sensitive entities redacted.");
   lines.push("# TYPE aid_pii_redacted_total counter");
   lines.push(`aid_pii_redacted_total ${piiRedactedTotal}`);
 

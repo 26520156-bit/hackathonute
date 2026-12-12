@@ -2,7 +2,7 @@
  * KHO TRI THỨC 64 VĂN BẢN PHÁP LÝ, NGÂN HÀNG, BỘ CÔNG AN & AN NINH AI VIỆT NAM
  * Dùng cho Động cơ Hybrid RAG (Dense 256-dim Subword Embedding + BM25 RRF) trên Port 4001.
  * Gồm:
- *  - Nghị định 13/2023/NĐ-CP (14 điều khoản chi tiết)
+ *  - Luật 91/2025/QH15 & Nghị định 356/2025/NĐ-CP về dữ liệu cá nhân (14 điều khoản, thay Nghị định 13 từ 01/01/2026)
  *  - NHNN QĐ 2345/QĐ-NHNN, Thông tư 50/2024/TT-NHNN, Thông tư 17/2024/TT-NHNN (14 văn bản)
  *  - Luật An ninh mạng 2018, NĐ 53/2022, Bộ luật Hình sự Điều 174, 288, 289, 290, 291 (10 văn bản)
  *  - Bộ Công An (A05) & NCSC cảnh báo lừa đảo trực tuyến (12 văn bản)
@@ -25,146 +25,148 @@ export interface LegalRagDocument {
 }
 
 export const VN_LEGAL_CORPUS_64: readonly LegalRagDocument[] = [
-  // ===================== 1. NGHỊ ĐỊNH 13/2023/NĐ-CP (14 DOCS) =====================
+  // ===================== 1. LUẬT 91/2025/QH15 & NGHỊ ĐỊNH 356/2025/NĐ-CP (14 DOCS) =====================
+  // Thay Nghị định 13 từ 01/01/2026. Mã `ND13-*` và nhóm ND13_PRIVACY là định danh API cũ, giữ để không vỡ bên gọi.
+  // Nội dung đối chiếu services/vn-legal-compliance-engine/src/vn-statute-kb.ts.
   {
     id: "ND13-ART02-BASIC",
-    title: "Nghị định 13/2023/NĐ-CP — Điều 2 Khoản 3: Dữ liệu cá nhân cơ bản",
-    authority: "Chính phủ Việt Nam",
+    title: "Luật 91/2025/QH15 — Dữ liệu cá nhân cơ bản",
+    authority: "Quốc hội Việt Nam",
     category: "ND13_PRIVACY",
-    effectiveDate: "2023-07-01",
-    sourceUrl: "https://vanban.chinhphu.vn/nd13-2023",
+    effectiveDate: "2026-01-01",
+    sourceUrl: "https://vanban.chinhphu.vn/",
     content:
-      "Dữ liệu cá nhân cơ bản theo Nghị định 13/2023/NĐ-CP bao gồm họ tên, ngày tháng năm sinh, giới tính, nơi sinh, quốc tịch, hình ảnh cá nhân, số điện thoại, số CCCD, số CMND, số hộ chiếu, mã số thuế cá nhân, số bảo hiểm xã hội và địa chỉ email cá nhân.",
+      "Dữ liệu cá nhân cơ bản theo Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 gồm họ tên, ngày tháng năm sinh, giới tính, nơi sinh, quốc tịch, hình ảnh cá nhân, số điện thoại, số CCCD, số CMND, số hộ chiếu, mã số thuế cá nhân, số bảo hiểm xã hội và địa chỉ email cá nhân. Luật này thay thế quy định cũ về dữ liệu cá nhân từ ngày 01/01/2026.",
   },
   {
     id: "ND13-ART02-SENSITIVE",
-    title: "Nghị định 13/2023/NĐ-CP — Điều 2 Khoản 4: Dữ liệu cá nhân nhạy cảm",
+    title: "Nghị định 356/2025/NĐ-CP — Điều 4: Dữ liệu cá nhân nhạy cảm",
     authority: "Chính phủ Việt Nam",
     category: "ND13_PRIVACY",
-    effectiveDate: "2023-07-01",
-    sourceUrl: "https://vanban.chinhphu.vn/nd13-2023",
+    effectiveDate: "2026-01-01",
+    sourceUrl: "https://vanban.chinhphu.vn/",
     content:
-      "Dữ liệu cá nhân nhạy cảm gắn liền với quyền riêng tư gồm thông tin tài khoản ngân hàng, số thẻ tín dụng, lịch sử giao dịch ngân hàng, dữ liệu sinh trắc học (vân tay, khuôn mặt, mống mắt), tình trạng sức khỏe, hồ sơ bệnh án, vị trí địa lý và dữ liệu tội phạm.",
+      "Dữ liệu cá nhân nhạy cảm gồm thông tin tài khoản ngân hàng, số thẻ tín dụng, lịch sử giao dịch ngân hàng, dữ liệu sinh trắc học (vân tay, khuôn mặt, mống mắt), tình trạng sức khỏe, hồ sơ bệnh án, vị trí qua dịch vụ định vị, mật khẩu định danh điện tử và dữ liệu theo dõi hành vi trên mạng xã hội.",
   },
   {
     id: "ND13-ART03-PRINCIPLES",
-    title: "Nghị định 13/2023/NĐ-CP — Điều 3: Nguyên tắc bảo vệ dữ liệu cá nhân",
-    authority: "Chính phủ Việt Nam",
+    title: "Luật 91/2025/QH15 — Điều 7: Hành vi bị nghiêm cấm và nguyên tắc bảo vệ dữ liệu cá nhân",
+    authority: "Quốc hội Việt Nam",
     category: "ND13_PRIVACY",
-    effectiveDate: "2023-07-01",
-    sourceUrl: "https://vanban.chinhphu.vn/nd13-2023",
+    effectiveDate: "2026-01-01",
+    sourceUrl: "https://vanban.chinhphu.vn/",
     content:
-      "Dữ liệu cá nhân chỉ được xử lý đúng mục đích đã đăng ký, không được mua bán dưới mọi hình thức, phải áp dụng biện pháp ẩn danh, mã hóa hoặc che giấu PII trước khi đưa vào hệ thống AI/LLM đám mây.",
+      "Nguyên tắc bảo vệ dữ liệu cá nhân: chỉ xử lý đúng mục đích đã được đồng ý, nghiêm cấm mua bán dữ liệu cá nhân dưới mọi hình thức, không chiếm đoạt hoặc cố ý làm lộ. Khuyến nghị kỹ thuật: ẩn danh, mã hóa hoặc che giấu PII trước khi đưa vào hệ thống AI/LLM đám mây.",
   },
   {
     id: "ND13-ART09-RIGHTS",
-    title: "Nghị định 13/2023/NĐ-CP — Điều 9: Quyền của chủ thể dữ liệu",
-    authority: "Chính phủ Việt Nam",
+    title: "Luật 91/2025/QH15 — Điều 4: Quyền của chủ thể dữ liệu",
+    authority: "Quốc hội Việt Nam",
     category: "ND13_PRIVACY",
-    effectiveDate: "2023-07-01",
-    sourceUrl: "https://vanban.chinhphu.vn/nd13-2023",
+    effectiveDate: "2026-01-01",
+    sourceUrl: "https://vanban.chinhphu.vn/",
     content:
-      "Chủ thể dữ liệu có 11 quyền cơ bản: quyền được biết, quyền đồng ý, quyền truy cập, quyền rút lại sự đồng ý, quyền xóa dữ liệu, quyền hạn chế xử lý dữ liệu, quyền cung cấp dữ liệu, quyền phản đối, quyền khiếu nại và yêu cầu bồi thường thiệt hại.",
+      "Chủ thể dữ liệu có quyền được biết, quyền đồng ý hoặc không đồng ý, quyền rút lại sự đồng ý, quyền xem, chỉnh sửa, cung cấp, xóa dữ liệu, quyền hạn chế xử lý, quyền phản đối, quyền khiếu nại và yêu cầu bồi thường thiệt hại.",
   },
   {
     id: "ND13-ART11-CONSENT",
-    title: "Nghị định 13/2023/NĐ-CP — Điều 11: Sự đồng ý hợp lệ của chủ thể dữ liệu",
-    authority: "Chính phủ Việt Nam",
+    title: "Luật 91/2025/QH15 — Điều 9: Sự đồng ý hợp lệ của chủ thể dữ liệu",
+    authority: "Quốc hội Việt Nam",
     category: "ND13_PRIVACY",
-    effectiveDate: "2023-07-01",
-    sourceUrl: "https://vanban.chinhphu.vn/nd13-2023",
+    effectiveDate: "2026-01-01",
+    sourceUrl: "https://vanban.chinhphu.vn/",
     content:
-      "Sự đồng ý của chủ thể dữ liệu phải rõ ràng, tự nguyện, thể hiện ở định dạng có thể in hoặc sao chép bằng văn bản/điện tử; sự im lặng hoặc không phản hồi KHÔNG được coi là đồng ý xử lý dữ liệu cá nhân.",
+      "Sự đồng ý của chủ thể dữ liệu phải rõ ràng, tự nguyện, tách riêng từng mục đích và kiểm chứng được; sự im lặng hoặc không phản hồi KHÔNG được coi là đồng ý xử lý dữ liệu cá nhân. Điều 6 Nghị định 356/2025/NĐ-CP cấm đặt ô tích sẵn.",
   },
   {
     id: "ND13-ART13-WITHDRAW",
-    title: "Nghị định 13/2023/NĐ-CP — Điều 13: Rút lại sự đồng ý xử lý dữ liệu",
-    authority: "Chính phủ Việt Nam",
+    title: "Luật 91/2025/QH15 — Điều 10: Rút lại sự đồng ý xử lý dữ liệu",
+    authority: "Quốc hội Việt Nam",
     category: "ND13_PRIVACY",
-    effectiveDate: "2023-07-01",
-    sourceUrl: "https://vanban.chinhphu.vn/nd13-2023",
+    effectiveDate: "2026-01-01",
+    sourceUrl: "https://vanban.chinhphu.vn/",
     content:
-      "Chủ thể dữ liệu có quyền rút lại sự đồng ý bất cứ lúc nào. Bên kiểm soát dữ liệu phải ngừng xử lý và thông báo cho bên thứ ba chấm dứt xử lý ngay sau khi nhận yêu cầu rút lại sự đồng ý.",
+      "Chủ thể dữ liệu có quyền rút lại sự đồng ý bằng văn bản hoặc dạng điện tử kiểm chứng được. Bên kiểm soát dữ liệu phải thực hiện yêu cầu rút lại sự đồng ý trong 15 ngày, 20 ngày nếu có bên thứ ba, theo Điều 5 Nghị định 356/2025/NĐ-CP.",
   },
   {
     id: "ND13-ART14-PROVISION",
-    title: "Nghị định 13/2023/NĐ-CP — Điều 14: Cung cấp dữ liệu cá nhân trong 72 giờ",
+    title: "Nghị định 356/2025/NĐ-CP — Điều 5: Thời hạn xem, sửa và cung cấp dữ liệu cá nhân",
     authority: "Chính phủ Việt Nam",
     category: "ND13_PRIVACY",
-    effectiveDate: "2023-07-01",
-    sourceUrl: "https://vanban.chinhphu.vn/nd13-2023",
+    effectiveDate: "2026-01-01",
+    sourceUrl: "https://vanban.chinhphu.vn/",
     content:
-      "Bên kiểm soát dữ liệu cá nhân có trách nhiệm thực hiện yêu cầu cung cấp dữ liệu cá nhân của chủ thể dữ liệu trong thời hạn tối đa 72 giờ kể từ khi nhận được yêu cầu hợp lệ.",
+      "Bên kiểm soát dữ liệu phản hồi thủ tục trong 2 ngày làm việc và thực hiện yêu cầu xem, chỉnh sửa hoặc cung cấp dữ liệu cá nhân của chủ thể dữ liệu trong 10 ngày, 15 ngày nếu có bên thứ ba. Thời hạn 72 giờ của quy định cũ không còn áp dụng cho yêu cầu này.",
   },
   {
     id: "ND13-ART16-DELETION",
-    title: "Nghị định 13/2023/NĐ-CP — Điều 16: Xóa dữ liệu cá nhân không thể khôi phục",
-    authority: "Chính phủ Việt Nam",
+    title: "Luật 91/2025/QH15 — Điều 14: Xóa dữ liệu cá nhân không thể khôi phục",
+    authority: "Quốc hội Việt Nam",
     category: "ND13_PRIVACY",
-    effectiveDate: "2023-07-01",
-    sourceUrl: "https://vanban.chinhphu.vn/nd13-2023",
+    effectiveDate: "2026-01-01",
+    sourceUrl: "https://vanban.chinhphu.vn/",
     content:
-      "Việc xóa dữ liệu cá nhân phải được thực hiện trong vòng 72 giờ sau khi có yêu cầu hoặc khi mục đích xử lý đã hoàn thành, đảm bảo không thể khôi phục trên bản lưu và bộ nhớ đệm AI.",
+      "Yêu cầu xóa dữ liệu cá nhân phải được thực hiện trong 20 ngày, 30 ngày nếu cần bên thứ ba, và không được khôi phục trái phép sau khi xóa, kể cả trên bản lưu và bộ nhớ đệm AI.",
   },
   {
     id: "ND13-ART17-NO-CONSENT",
-    title: "Nghị định 13/2023/NĐ-CP — Điều 17: Trường hợp xử lý không cần sự đồng ý",
-    authority: "Chính phủ Việt Nam",
+    title: "Luật 91/2025/QH15 — Điều 19: Trường hợp xử lý không cần sự đồng ý",
+    authority: "Quốc hội Việt Nam",
     category: "ND13_PRIVACY",
-    effectiveDate: "2023-07-01",
-    sourceUrl: "https://vanban.chinhphu.vn/nd13-2023",
+    effectiveDate: "2026-01-01",
+    sourceUrl: "https://vanban.chinhphu.vn/",
     content:
-      "Chỉ được xử lý dữ liệu cá nhân không cần sự đồng ý trong trường hợp khẩn cấp bảo vệ tính mạng sức khỏe, thực hiện nghĩa vụ theo hợp đồng, phục vụ hoạt động cơ quan nhà nước theo luật định hoặc phòng chống thiên tai dịch bệnh.",
+      "Chỉ được xử lý dữ liệu cá nhân không cần sự đồng ý trong trường hợp khẩn cấp bảo vệ tính mạng sức khỏe, thực hiện nghĩa vụ theo hợp đồng, phục vụ cơ quan nhà nước có thẩm quyền hoặc phòng chống tội phạm theo luật định.",
   },
   {
     id: "ND13-ART20-CHILDREN",
-    title: "Nghị định 13/2023/NĐ-CP — Điều 20: Bảo vệ dữ liệu cá nhân của trẻ em",
-    authority: "Chính phủ Việt Nam",
+    title: "Luật 91/2025/QH15 — Điều 24: Bảo vệ dữ liệu cá nhân của trẻ em",
+    authority: "Quốc hội Việt Nam",
     category: "ND13_PRIVACY",
-    effectiveDate: "2023-07-01",
-    sourceUrl: "https://vanban.chinhphu.vn/nd13-2023",
+    effectiveDate: "2026-01-01",
+    sourceUrl: "https://vanban.chinhphu.vn/",
     content:
-      "Xử lý dữ liệu cá nhân của trẻ em dưới 16 tuổi phải có sự đồng ý của cha, mẹ hoặc người giám hộ và đồng ý của bản thân trẻ từ đủ 7 tuổi trở lên.",
+      "Xử lý dữ liệu cá nhân của trẻ em phải xác minh tuổi; công bố đời sống riêng tư của trẻ từ đủ 7 tuổi trở lên cần đồng thời sự đồng ý của trẻ và của cha, mẹ hoặc người đại diện theo pháp luật; xóa không thể khôi phục khi được yêu cầu.",
   },
   {
     id: "ND13-ART23-BREACH-72H",
-    title: "Nghị định 13/2023/NĐ-CP — Điều 23: Thông báo vi phạm lộ lọt dữ liệu trong 72 giờ",
-    authority: "Chính phủ Việt Nam / Bộ Công An (A05)",
+    title: "Luật 91/2025/QH15 — Điều 23: Thông báo vi phạm lộ lọt dữ liệu trong 72 giờ",
+    authority: "Quốc hội Việt Nam / Bộ Công An (A05)",
     category: "ND13_PRIVACY",
-    effectiveDate: "2023-07-01",
-    sourceUrl: "https://vanban.chinhphu.vn/nd13-2023",
+    effectiveDate: "2026-01-01",
+    sourceUrl: "https://vanban.chinhphu.vn/",
     content:
-      "Khi xảy ra sự cố rò rỉ hoặc vi phạm quy định bảo vệ dữ liệu cá nhân, doanh nghiệp bắt buộc thông báo tới Cục An ninh mạng và phòng chống tội phạm sử dụng công nghệ cao (A05 — Bộ Công An) chậm nhất 72 giờ theo mẫu 03.",
+      "Khi xảy ra sự cố rò rỉ hoặc vi phạm quy định bảo vệ dữ liệu cá nhân, doanh nghiệp bắt buộc thông báo tới Cục An ninh mạng và phòng chống tội phạm sử dụng công nghệ cao (A05 — Bộ Công An) chậm nhất 72 giờ kể từ khi phát hiện, theo mẫu 08 của Nghị định 356/2025/NĐ-CP. Lộ dữ liệu vị trí hoặc sinh trắc học phải báo cả người bị ảnh hưởng.",
   },
   {
     id: "ND13-ART24-DPIA",
-    title: "Nghị định 13/2023/NĐ-CP — Điều 24: Hồ sơ Đánh giá tác động xử lý dữ liệu (DPIA)",
-    authority: "Chính phủ Việt Nam / Bộ Công An (A05)",
+    title: "Luật 91/2025/QH15 — Điều 21: Hồ sơ Đánh giá tác động xử lý dữ liệu (DPIA)",
+    authority: "Quốc hội Việt Nam / Bộ Công An (A05)",
     category: "ND13_PRIVACY",
-    effectiveDate: "2023-07-01",
-    sourceUrl: "https://vanban.chinhphu.vn/nd13-2023",
+    effectiveDate: "2026-01-01",
+    sourceUrl: "https://vanban.chinhphu.vn/",
     content:
-      "Doanh nghiệp phải lập và lưu giữ Hồ sơ đánh giá tác động xử lý dữ liệu cá nhân (DPIA) và gửi 01 bản chính về Bộ Công An (Cục A05) trong thời hạn 60 ngày kể từ ngày bắt đầu xử lý dữ liệu.",
+      "Doanh nghiệp phải lập và lưu giữ Hồ sơ đánh giá tác động xử lý dữ liệu cá nhân (DPIA) và gửi 01 bản chính về Bộ Công An (Cục A05) trong thời hạn 60 ngày kể từ ngày bắt đầu xử lý dữ liệu, cập nhật khi có thay đổi theo Điều 22.",
   },
   {
     id: "ND13-ART25-CROSSBORDER",
-    title: "Nghị định 13/2023/NĐ-CP — Điều 25: Chuyển dữ liệu cá nhân ra nước ngoài",
-    authority: "Chính phủ Việt Nam / Bộ Công An (A05)",
+    title: "Luật 91/2025/QH15 — Điều 20: Chuyển dữ liệu cá nhân xuyên biên giới",
+    authority: "Quốc hội Việt Nam / Bộ Công An (A05)",
     category: "ND13_PRIVACY",
-    effectiveDate: "2023-07-01",
-    sourceUrl: "https://vanban.chinhphu.vn/nd13-2023",
+    effectiveDate: "2026-01-01",
+    sourceUrl: "https://vanban.chinhphu.vn/",
     content:
-      "Chuyển dữ liệu cá nhân của công dân Việt Nam ra máy chủ AI/Cloud đặt ở nước ngoài (OpenAI, Claude, DeepSeek) phải lập hồ sơ Đánh giá tác động chuyển dữ liệu ra nước ngoài gửi Cục A05 trong 60 ngày; khuyến nghị dùng PII Vault token hóa trước khi gửi ra nước ngoài.",
+      "Chuyển dữ liệu cá nhân của công dân Việt Nam ra nước ngoài, gồm máy chủ AI/Cloud đặt ở nước ngoài (OpenAI, Claude, DeepSeek), phải lập hồ sơ Đánh giá tác động chuyển dữ liệu xuyên biên giới theo mẫu 09 gửi Bộ Công An trong 60 ngày kể từ lần chuyển đầu tiên; khuyến nghị dùng PII Vault token hóa trước khi gửi ra nước ngoài.",
   },
   {
     id: "ND13-ART28-DPO",
-    title: "Nghị định 13/2023/NĐ-CP — Điều 28: Chỉ định bộ phận và nhân sự bảo vệ dữ liệu (DPO)",
-    authority: "Chính phủ Việt Nam",
+    title: "Luật 91/2025/QH15 — Điều 33: Chỉ định bộ phận và nhân sự bảo vệ dữ liệu (DPO)",
+    authority: "Quốc hội Việt Nam",
     category: "ND13_PRIVACY",
-    effectiveDate: "2023-07-01",
-    sourceUrl: "https://vanban.chinhphu.vn/nd13-2023",
+    effectiveDate: "2026-01-01",
+    sourceUrl: "https://vanban.chinhphu.vn/",
     content:
-      "Tổ chức xử lý dữ liệu cá nhân nhạy cảm (ngân hàng, fintech, y tế) bắt buộc chỉ định bộ phận và nhân sự phụ trách bảo vệ dữ liệu cá nhân (DPO) và trao đổi thông tin liên hệ với cơ quan chuyên trách A05.",
+      "Tổ chức xử lý dữ liệu cá nhân, nhất là dữ liệu nhạy cảm (ngân hàng, fintech, y tế), phải chỉ định bộ phận và nhân sự bảo vệ dữ liệu cá nhân (DPO) có trình độ cao đẳng trở lên, ít nhất 2 năm kinh nghiệm và đã qua đào tạo, hoặc thuê dịch vụ bảo vệ dữ liệu.",
   },
 
   // ===================== 2. NHNN QĐ 2345 & TT 50/2024 & TT 17/2024 (14 DOCS) =====================
@@ -622,7 +624,7 @@ export const VN_LEGAL_CORPUS_64: readonly LegalRagDocument[] = [
     effectiveDate: "2025-01-01",
     sourceUrl: "https://genai.owasp.org/llmrisk/llm09-misinformation",
     content:
-      "Kiểm định ảo giác (Hallucination Grounding Verifier) đối chiếu chặt con số tiền tệ (VNĐ), phần trăm, mã hiệu văn bản pháp luật (QĐ 2345, TT 50/2024, NĐ 13/2023) và mâu thuẫn phủ định giữa câu trả lời AI với tài liệu nguồn.",
+      "Kiểm định ảo giác (Hallucination Grounding Verifier) đối chiếu chặt con số tiền tệ (VNĐ), phần trăm, mã hiệu văn bản pháp luật (QĐ 2345, TT 50/2024, Luật 91/2025) và mâu thuẫn phủ định giữa câu trả lời AI với tài liệu nguồn.",
   },
   {
     id: "OWASP-LLM10-DOS",

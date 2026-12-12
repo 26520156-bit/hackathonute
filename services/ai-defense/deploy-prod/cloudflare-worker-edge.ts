@@ -3,7 +3,7 @@
  * Chạy tại Cloudflare Edge trước khi traffic chạm vào máy chủ gốc (:4001):
  *  1. Chặn Scanner Probe & Reconnaissance (`/.env`, `/.git/`, `/wp-admin`, `/actuator`, `../`) -> HTTP 403
  *  2. Lọc sớm Prompt Injection mức CRITICAL & Unicode Tag Smuggling (U+E0000–U+E007F) ngay tại Edge -> HTTP 403
- *  3. Tự động che PII Nghị định 13/2023 (CCCD 12 số, SĐT VN, API Key, Private Key) trước khi chuyển về Origin
+ *  3. Tự động che PII Luật 91/2025/QH15 (CCCD 12 số, SĐT VN, API Key, Private Key) trước khi chuyển về Origin
  *  4. Gắn W3C `traceparent` + OWASP Security Headers cho mọi phản hồi.
  *
  * Thuần Web Standard Fetch API (0 dependency ngoài, biên dịch 0 lỗi dưới cả Wrangler & root `tsc --noEmit`).
@@ -141,7 +141,7 @@ export async function handleEdgeRequest(
     );
   }
 
-  // 2. Tiền lọc Prompt Injection & Che PII NĐ13 trên các request JSON POST
+  // 2. Tiền lọc Prompt Injection & Che PII Luật 91/2025 trên các request JSON POST
   let forwardBody: string | undefined;
   let edgePiiRedacted = 0;
 

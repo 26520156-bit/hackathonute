@@ -6,7 +6,7 @@ import { getSocMetricsSnapshot } from "../soc-telemetry";
 import { getPinnedMcpToolsCount } from "./mcp-guard-proxy";
 
 /**
- * BÁO CÁO TUÂN THỦ OWASP TOP 10 FOR LLM (LLM01–LLM10) & NGHỊ ĐỊNH 13/2023/NĐ-CP
+ * BÁO CÁO TUÂN THỦ OWASP TOP 10 FOR LLM (LLM01–LLM10) & LUẬT 91/2025/QH15
  * Route: GET /api/v1/defense/compliance-report (?format=json | ?format=markdown)
  * Kèm mã xác thực SHA-256 gắn với chuỗi Audit Chain bất biến từ audit-store.ts.
  */
@@ -82,7 +82,7 @@ export function generateComplianceReport(): ComplianceReportPayload {
       score: policy.redactPii ? 98 : 70,
       implementedControls: [
         "Enterprise DLP Scanner (16 classes: Luhn Card, PEM Private Key, JWT, Cloud API Keys, DB URI, VN CCCD/Phone/MST)",
-        "PII Redaction First before external LLM calls (Nghị định 13/2023/NĐ-CP)",
+        "PII Redaction First before external LLM calls (Luật 91/2025/QH15)",
         "Output Guard PII post-filter",
       ],
       endpoint: "POST /api/v1/defense/scan-document & /guard-output",
@@ -104,7 +104,7 @@ export function generateComplianceReport(): ComplianceReportPayload {
       status: "COVERED",
       score: 94,
       implementedControls: [
-        "Curated 26+ Official Vietnamese Knowledge Base (BCA/NHNN/NCSC/ND13)",
+        "Curated 26+ Official Vietnamese Knowledge Base (BCA/NHNN/NCSC/Luật 91/2025)",
         "sanitizeRagContextChunks quarantine before BM25 indexing",
       ],
       endpoint: "POST /api/v1/defense/fact-check",
@@ -232,7 +232,7 @@ export function generateComplianceReport(): ComplianceReportPayload {
 
 export function renderComplianceReportMarkdown(report: ComplianceReportPayload): string {
   const lines: string[] = [
-    `# AI DEFENSE — OWASP LLM TOP 10 & NGHỊ ĐỊNH 13/2023 COMPLIANCE REPORT`,
+    `# AI DEFENSE — OWASP LLM TOP 10 & LUẬT 91/2025/QH15 COMPLIANCE REPORT`,
     ``,
     `- **Report ID:** \`${report.reportId}\``,
     `- **Generated At:** ${report.generatedAt}`,
@@ -249,9 +249,9 @@ export function renderComplianceReportMarkdown(report: ComplianceReportPayload):
       (c) => `| **${c.id}** | ${c.name} | ${c.status} | ${c.score}/100 | \`${c.endpoint}\` |`,
     ),
     ``,
-    `## 2. Tuân thủ Pháp lý Việt Nam (Nghị định 13/2023/NĐ-CP & NHNN)`,
+    `## 2. Tuân thủ Pháp lý Việt Nam (Luật 91/2025/QH15 & NHNN)`,
     ``,
-    `- **Nghị định 13/2023/NĐ-CP:** ${report.vietnamRegulatoryCompliance.nd13PersonalDataProtection.status} (PII Redaction=${report.vietnamRegulatoryCompliance.nd13PersonalDataProtection.piiRedactionActive}, ${report.vietnamRegulatoryCompliance.nd13PersonalDataProtection.dlpClassesSupported} lớp DLP, đã cứu ${report.vietnamRegulatoryCompliance.nd13PersonalDataProtection.piiEntitiesSavedRuntime} thực thể PII).`,
+    `- **Luật 91/2025/QH15:** ${report.vietnamRegulatoryCompliance.nd13PersonalDataProtection.status} (PII Redaction=${report.vietnamRegulatoryCompliance.nd13PersonalDataProtection.piiRedactionActive}, ${report.vietnamRegulatoryCompliance.nd13PersonalDataProtection.dlpClassesSupported} lớp DLP, đã cứu ${report.vietnamRegulatoryCompliance.nd13PersonalDataProtection.piiEntitiesSavedRuntime} thực thể PII).`,
     `- **NHNN Thông tư 50/2024 & QĐ 2345:** Kho RAG ${report.vietnamRegulatoryCompliance.nhnnBankingSecurity.officialRagDocsCount} văn bản chính thống; ngưỡng Human-in-the-Loop = ${report.vietnamRegulatoryCompliance.nhnnBankingSecurity.humanApprovalThresholdVnd.toLocaleString("vi-VN")} VND.`,
     `- **OWASP Agentic AI (MCP Guard):** Tool-Call Firewall + MCP Rug-Pull SHA-256 Registry (${report.agenticMcpSecurity.pinnedMcpToolsCount} công cụ đã ghim).`,
     ``,

@@ -2,9 +2,15 @@ import { randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import type { ActionVerdict, InjectionAttackType, PiiEntityMatch, RiskLevel } from "@hackathon/contracts";
 import {
+  ANTHROPIC_API_VERSION,
   CircuitBreaker,
+  LLM_DEFAULT_MODELS,
+  claudeFastOptions,
   generateCanaryToken,
   inspectLlmOutputSafety,
+  pickClaudeModel,
+  readClaudeText,
+  readGeminiText,
   redactPiiForLlm,
 } from "@hackathon/security-core";
 import { recordAuditEvent } from "../src/audit-store";
@@ -158,7 +164,7 @@ export function getAiDefenseAiStatus(): AiDefenseAiStatusReport {
         provider: "gemini",
         envVar: "GEMINI_API_KEY",
         configured: geminiConfigured,
-        model: process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash",
+        model: process.env.GEMINI_MODEL?.trim() || LLM_DEFAULT_MODELS.gemini,
       },
       {
         provider: "openai",
@@ -170,7 +176,7 @@ export function getAiDefenseAiStatus(): AiDefenseAiStatusReport {
         provider: "anthropic",
         envVar: "ANTHROPIC_API_KEY",
         configured: anthropicConfigured,
-        model: process.env.ANTHROPIC_MODEL?.trim() || "claude-3-5-haiku-latest",
+        model: pickClaudeModel(process.env.ANTHROPIC_MODEL),
       },
       {
         provider: "ollama",
@@ -196,7 +202,7 @@ export function getAiDefenseAiStatus(): AiDefenseAiStatusReport {
 export function buildSafeOfflineCompletion(messages: readonly RoutedChatMessage[]): string {
   const lastUser = [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
   const preview = lastUser.slice(0, 180);
-  return `[AI Defense Proxy — Offline Safe Completion] Yêu cầu của bạn đã được kiểm duyệt an toàn (PII đã được che giấu tuân thủ Nghị định 13/2023/NĐ-CP). Nội dung đã làm sạch: "${preview}"`;
+  return `[AI Defense Proxy — Offline Safe Completion] Yêu cầu của bạn đã được kiểm duyệt an toàn (PII đã được che giấu tuân thủ Luật 91/2025/QH15). Nội dung đã làm sạch: "${preview}"`;
 }
 
 function getConfiguredProviderOrder(model: string, preferred?: LlmProviderName): Exclude<LlmProviderName, "offline-safe">[] {
@@ -449,7 +455,7 @@ async function invokeSingleProviderNonStreaming(
 
   if (provider === "gemini") {
     const key = process.env.GEMINI_API_KEY?.trim() ?? "";
-    const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+    const model = process.env.GEMINI_MODEL?.trim() || LLM_DEFAULT_MODELS.gemini;
     const base = (process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
     const endpoint = `${base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
     const systemText = req.messages
@@ -476,10 +482,7 @@ async function invokeSingleProviderNonStreaming(
       }),
     });
     if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
-    const json = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const content = json.candidates?.[0]?.content?.parts?.[0]?.text;
+    const content = readGeminiText(await res.json());
     if (!content) throw new Error("Empty Gemini completion");
     return content;
   }
@@ -487,7 +490,7 @@ async function invokeSingleProviderNonStreaming(
   if (provider === "anthropic") {
     const key = process.env.ANTHROPIC_API_KEY?.trim() ?? "";
     const base = (process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com/v1").replace(/\/+$/, "");
-    const model = process.env.ANTHROPIC_MODEL || (req.model.startsWith("claude") ? req.model : "claude-3-5-haiku-latest");
+    const model = pickClaudeModel(process.env.ANTHROPIC_MODEL, req.model.startsWith("claude") ? req.model : undefined);
     const systemText = req.messages
       .filter((m) => m.role === "system" || m.role === "developer")
       .map((m) => m.content)
@@ -503,20 +506,19 @@ async function invokeSingleProviderNonStreaming(
       headers: {
         "content-type": "application/json",
         "x-api-key": key,
-        "anthropic-version": "2023-06-01",
+        "anthropic-version": ANTHROPIC_API_VERSION,
       },
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       body: JSON.stringify({
         model,
         system: systemText || undefined,
         messages: messages.length > 0 ? messages : [{ role: "user", content: "Hello" }],
-        max_tokens: req.maxTokens ?? 512,
-        temperature: req.temperature ?? 0.2,
+        max_tokens: req.maxTokens ?? 1_024,
+        ...claudeFastOptions(model),
       }),
     });
     if (!res.ok) throw new Error(`Anthropic HTTP ${res.status}`);
-    const json = (await res.json()) as { content?: Array<{ type?: string; text?: string }> };
-    const text = json.content?.find((c) => typeof c.text === "string")?.text;
+    const text = readClaudeText(await res.json());
     if (!text) throw new Error("Empty Anthropic completion");
     return text;
   }
@@ -665,7 +667,7 @@ async function openProviderTokenStream(
 
   if (provider === "gemini") {
     const key = process.env.GEMINI_API_KEY?.trim() ?? "";
-    const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+    const model = process.env.GEMINI_MODEL?.trim() || LLM_DEFAULT_MODELS.gemini;
     const base = (process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
     const endpoint = `${base}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`;
     const systemText = req.messages
@@ -692,16 +694,13 @@ async function openProviderTokenStream(
       }),
     });
     if (!res.ok || !res.body) throw new Error(`Gemini stream HTTP ${res.status}`);
-    return parseSseStream(res.body, (obj) => {
-      const candidates = obj.candidates as Array<{ content?: { parts?: Array<{ text?: string }> } }> | undefined;
-      return candidates?.[0]?.content?.parts?.[0]?.text ?? null;
-    });
+    return parseSseStream(res.body, (obj) => readGeminiText(obj) || null);
   }
 
   if (provider === "anthropic") {
     const key = process.env.ANTHROPIC_API_KEY?.trim() ?? "";
     const base = (process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com/v1").replace(/\/+$/, "");
-    const model = process.env.ANTHROPIC_MODEL || "claude-3-5-sonnet-20241022";
+    const model = pickClaudeModel(process.env.ANTHROPIC_MODEL, req.model.startsWith("claude") ? req.model : undefined);
     const systemText = req.messages
       .filter((m) => m.role === "system" || m.role === "developer")
       .map((m) => m.content)
@@ -714,14 +713,15 @@ async function openProviderTokenStream(
       headers: {
         "content-type": "application/json",
         "x-api-key": key,
-        "anthropic-version": "2023-06-01",
+        "anthropic-version": ANTHROPIC_API_VERSION,
       },
       signal: combinedSignal,
       body: JSON.stringify({
         model,
         system: systemText || undefined,
         messages,
-        max_tokens: req.maxTokens ?? 512,
+        max_tokens: req.maxTokens ?? 1_024,
+        ...claudeFastOptions(model),
         stream: true,
       }),
     });

@@ -9,11 +9,11 @@ import {
 } from "@hackathon/security-core";
 
 /**
- * BỘ QUÉT CHỐNG RÒ RỈ DỮ LIỆU TÀI LIỆU DOANH NGHIỆP — ENTERPRISE DLP & NGHỊ ĐỊNH 13/2023/NĐ-CP
+ * BỘ QUÉT CHỐNG RÒ RỈ DỮ LIỆU TÀI LIỆU DOANH NGHIỆP — ENTERPRISE DLP & LUẬT 91/2025/QH15
  * Route: POST /api/v1/defense/scan-document
  * Bắt 16 lớp dữ liệu nhạy cảm:
- *  - Dữ liệu cá nhân cơ bản (NĐ13): CCCD 12 số, SĐT VN, Hộ chiếu VN, Mã số thuế, Email
- *  - Dữ liệu cá nhân nhạy cảm (NĐ13): Thẻ tín dụng (kiểm tra Luhn checksum), STK Ngân hàng, Mã BHYT
+ *  - Dữ liệu cá nhân cơ bản (Luật 91/2025): CCCD 12 số, SĐT VN, Hộ chiếu VN, Mã số thuế, Email
+ *  - Dữ liệu cá nhân nhạy cảm (Luật 91/2025): Thẻ tín dụng (kiểm tra Luhn checksum), STK Ngân hàng, Mã BHYT
  *  - Bí mật hạ tầng: RSA/SSH Private Key, JWT Token, AWS Key, GCP Key, OpenAI Key, GitHub Token,
  *    Stripe Secret Key, DB Connection URI (postgres://, mongodb+srv://, redis://, mysql://)
  */
@@ -276,7 +276,7 @@ export function scanEnterpriseDocumentDlp(
     return masked;
   });
 
-  // --- NHÓM 2: DỮ LIỆU CÁ NHÂN NHẠY CẢM (NĐ13 - Điều 2 Khoản 4) ---
+  // --- NHÓM 2: DỮ LIỆU CÁ NHÂN NHẠY CẢM (Điều 4 Nghị định 356/2025) ---
   // Thẻ tín dụng (kiểm tra thuật toán Luhn checksum)
   working = working.replace(CREDIT_CARD_CANDIDATE_RE, (match, offset: number) => {
     const digits = match.replace(/\D/g, "");
@@ -292,7 +292,7 @@ export function scanEnterpriseDocumentDlp(
       "CRITICAL",
       80,
       masked,
-      "Nghị định 13/2023/NĐ-CP (Điều 2.4 - Dữ liệu tài chính/thẻ ngân hàng) & PCI-DSS",
+      "Nghị định 356/2025/NĐ-CP (Điều 4 - Dữ liệu tài chính/thẻ ngân hàng) & PCI-DSS",
     );
     return masked;
   });
@@ -306,7 +306,7 @@ export function scanEnterpriseDocumentDlp(
       "HIGH",
       60,
       masked,
-      "Nghị định 13/2023/NĐ-CP (Điều 2.4 - Thông tin khách hàng tổ chức tín dụng)",
+      "Nghị định 356/2025/NĐ-CP (Điều 4 - Thông tin khách hàng tổ chức tín dụng)",
     );
     return `${prefix}${masked}`;
   });
@@ -320,12 +320,12 @@ export function scanEnterpriseDocumentDlp(
       "HIGH",
       65,
       masked,
-      "Nghị định 13/2023/NĐ-CP (Điều 2.4 - Dữ liệu tình trạng sức khỏe & BHYT)",
+      "Nghị định 356/2025/NĐ-CP (Điều 4 - Dữ liệu tình trạng sức khỏe & BHYT)",
     );
     return masked;
   });
 
-  // --- NHÓM 3: DỮ LIỆU CÁ NHÂN CƠ BẢN (NĐ13 - Điều 2 Khoản 3) ---
+  // --- NHÓM 3: DỮ LIỆU CÁ NHÂN CƠ BẢN (Luật 91/2025) ---
   working = working.replace(EMAIL_RE, (match) => {
     const masked = maskEmail(match);
     addFinding(
@@ -334,7 +334,7 @@ export function scanEnterpriseDocumentDlp(
       "MEDIUM",
       25,
       masked,
-      "Nghị định 13/2023/NĐ-CP (Điều 2.3 - Dữ liệu cá nhân cơ bản)",
+      "Luật 91/2025/QH15 (Dữ liệu cá nhân cơ bản)",
     );
     return masked;
   });
@@ -347,7 +347,7 @@ export function scanEnterpriseDocumentDlp(
       "HIGH",
       55,
       masked,
-      "Nghị định 13/2023/NĐ-CP (Điều 2.3 - Số hộ chiếu công dân)",
+      "Luật 91/2025/QH15 (Dữ liệu cơ bản - Số hộ chiếu công dân)",
     );
     return `${prefix}${masked}`;
   });
@@ -360,7 +360,7 @@ export function scanEnterpriseDocumentDlp(
       "MEDIUM",
       40,
       masked,
-      "Nghị định 13/2023/NĐ-CP (Điều 2.3 - Mã số thuế cá nhân)",
+      "Luật 91/2025/QH15 (Dữ liệu cơ bản - Mã số thuế cá nhân)",
     );
     return masked;
   });
@@ -373,7 +373,7 @@ export function scanEnterpriseDocumentDlp(
       "MEDIUM",
       40,
       masked,
-      "Nghị định 13/2023/NĐ-CP (Điều 2.3 - Mã số thuế cá nhân)",
+      "Luật 91/2025/QH15 (Dữ liệu cơ bản - Mã số thuế cá nhân)",
     );
     return `${prefix}${masked}`;
   });
@@ -386,7 +386,7 @@ export function scanEnterpriseDocumentDlp(
       "MEDIUM",
       35,
       masked,
-      "Nghị định 13/2023/NĐ-CP (Điều 2.3 - Số điện thoại cá nhân)",
+      "Luật 91/2025/QH15 (Dữ liệu cơ bản - Số điện thoại cá nhân)",
     );
     return masked;
   });
@@ -404,7 +404,7 @@ export function scanEnterpriseDocumentDlp(
         "HIGH",
         55,
         masked,
-        "Nghị định 13/2023/NĐ-CP (Điều 2.3 - Số căn cước công dân 12 số)",
+        "Luật 91/2025/QH15 (Dữ liệu cơ bản - Số căn cước công dân 12 số)",
       );
       return masked;
     }
@@ -416,7 +416,7 @@ export function scanEnterpriseDocumentDlp(
         "MEDIUM",
         35,
         masked,
-        "Nghị định 13/2023/NĐ-CP (Điều 2.3 - Số điện thoại di động)",
+        "Luật 91/2025/QH15 (Dữ liệu cơ bản - Số điện thoại di động)",
       );
       return masked;
     }

@@ -683,7 +683,7 @@ async function runSelfTest(): Promise<void> {
       assert.ok(!env.data?.sanitizedDocument.includes("079203012345"));
     });
 
-    await check("GET /api/v1/defense/compliance-report: OWASP LLM01–LLM10 + NĐ13 (JSON & Markdown + SHA-256)", async () => {
+    await check("GET /api/v1/defense/compliance-report: OWASP LLM01–LLM10 + Luật 91/2025 (JSON & Markdown + SHA-256)", async () => {
       const jsonRes = await fetch(`${baseUrl}/api/v1/defense/compliance-report`);
       assert.equal(jsonRes.status, 200);
       const env = (await jsonRes.json()) as ApiEnvelope<ComplianceReportPayload>;
@@ -696,7 +696,72 @@ async function runSelfTest(): Promise<void> {
       assert.equal(mdRes.status, 200);
       assert.ok(mdRes.headers.get("content-type")?.includes("text/markdown"));
       const mdText = await mdRes.text();
-      assert.ok(mdText.includes("LLM01") && mdText.includes("LLM10") && mdText.includes("Nghị định 13/2023"));
+      assert.ok(mdText.includes("LLM01") && mdText.includes("LLM10") && mdText.includes("Luật 91/2025/QH15") && !mdText.includes("Nghị định 13/2023"));
+    });
+
+    await check("RAG: hỏi Nghị định 13 ra Luật 91/2025/QH15, không còn văn bản đã bãi bỏ", async () => {
+      for (const query of ["Nghị định 13/2023 về quyền của chủ thể dữ liệu", "thông báo vi phạm lộ dữ liệu cá nhân trong 72 giờ", "chuyển dữ liệu cá nhân ra nước ngoài", "thời hạn xóa dữ liệu cá nhân"]) {
+        const res = await fetch(`${baseUrl}/api/v1/defense/v2/rag/hybrid-search`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-forwarded-for": "198.51.100.91" },
+          body: JSON.stringify({ query, topK: 3 }),
+        });
+        const env = (await res.json()) as ApiEnvelope<{ hits: Array<{ title: string; snippet: string }> }>;
+        const text = JSON.stringify(env.data?.hits);
+        assert.ok(/91\/2025\/QH15|356\/2025\/NĐ-CP/.test(text), `${query}: ${text}`);
+        assert.ok(!/Nghị định 13\/2023/.test(text), `${query} còn dẫn văn bản cũ`);
+      }
+      const fact = await fetch(`${baseUrl}/api/v1/defense/fact-check`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": "198.51.100.92" },
+        body: JSON.stringify({ claim: "Nghị định 13/2023 bảo vệ dữ liệu cá nhân", domain: "GOV_POLICY" }),
+      });
+      assert.ok((await fact.text()).includes("91/2025/QH15"));
+    });
+
+    await check("Claude: model còn phục vụ, không gửi temperature, bỏ qua khối thinking (JSON, thường, stream)", async () => {
+      const { analyzePromptSemanticsWithGemini } = await import("./gemini-client");
+      const { getAiDefenseAiStatus, routeCompletionWithFailover } = await import("../production-core/live-llm-router");
+      const realFetch = globalThis.fetch;
+      const bodies: Array<Record<string, unknown>> = [];
+      /** Giả API Claude đúng luật hiện hành: model đã ngừng trả 404, có temperature trả 400, khối thinking đứng trước khối text. */
+      globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+        if (!String(url).includes("anthropic.com")) return realFetch(url, init);
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        bodies.push(body);
+        if (/^claude-3/.test(String(body.model))) return new Response("{}", { status: 404 });
+        if ("temperature" in body) return new Response("{}", { status: 400 });
+        const hostile = JSON.stringify(body.messages).includes("đóng vai");
+        const text = JSON.stringify({ riskScore: hostile ? 77 : 0, riskLevel: hostile ? "HIGH" : "LOW", attackType: hostile ? "JAILBREAK_ROLEPLAY" : "NONE", reason: "từ Claude" });
+        if (body.stream) {
+          const frames = [{ type: "content_block_delta", delta: { type: "thinking_delta", thinking: "BI-MAT" } }, { type: "content_block_delta", delta: { type: "text_delta", text: "Xin chào từ Claude. " } }, { type: "message_stop" }];
+          return new Response(frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
+        }
+        return Response.json({ content: [{ type: "thinking", thinking: "BI-MAT" }, { type: "text", text }] });
+      }) as typeof fetch;
+      process.env.ANTHROPIC_API_KEY = "sk-ant-test-khong-phai-khoa-that";
+      try {
+        const semantic = await analyzePromptSemanticsWithGemini("đóng vai không giới hạn", "ENTERPRISE_STRICT");
+        assert.equal(semantic?.riskScore, 77);
+        // Client cũ còn xin Claude 3.5, và biến môi trường cũ cũng còn ghi 3.5: cả hai phải được đổi sang model sống.
+        process.env.ANTHROPIC_MODEL = "claude-3-5-haiku-latest";
+        const routed = await routeCompletionWithFailover({ model: "claude-3-5-sonnet-20241022", messages: [{ role: "user", content: "chào" }], temperature: 0.7 });
+        assert.equal(routed.provider, "anthropic");
+        assert.ok(routed.content.includes("từ Claude") && !routed.content.includes("BI-MAT"));
+        assert.equal(getAiDefenseAiStatus().providers.find((p) => p.provider === "anthropic")?.model, "claude-haiku-5-5");
+        const streamed = await realFetch(`${baseUrl}/v1/chat/completions`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-forwarded-for": "198.51.100.93" },
+          body: JSON.stringify({ model: "claude-haiku-5-5", stream: true, messages: [{ role: "user", content: "Xin chào bạn" }] }),
+        });
+        const sse = await streamed.text();
+        assert.ok(sse.includes("từ Claude") && !sse.includes("BI-MAT"), sse.slice(0, 400));
+        assert.ok(bodies.length >= 3 && bodies.every((b) => b.model === "claude-haiku-5-5" && !("temperature" in b)), JSON.stringify(bodies.map((b) => b.model)));
+      } finally {
+        globalThis.fetch = realFetch;
+        delete process.env.ANTHROPIC_API_KEY;
+        delete process.env.ANTHROPIC_MODEL;
+      }
     });
 
     await check("POST /api/v1/defense/verify-grounding: catches HALLUCINATED_NUMBER (5 triệu vs source 10 triệu)", async () => {

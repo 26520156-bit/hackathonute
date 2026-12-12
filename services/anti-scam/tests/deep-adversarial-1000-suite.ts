@@ -1250,7 +1250,7 @@ ${groupRows}
 
 ## Multi-Provider AI Failover & \`/ai-status\` Security Verification
 
-- **Failover Cascade Standardized:** \`GEMINI_API_KEY\` (\`gemini-2.5-flash\`) → \`OPENAI_API_KEY\` (\`gpt-4o-mini\`) → \`ANTHROPIC_API_KEY\` (\`claude-haiku-5-5\`) → Internal ML/NLP + Zero-Miss Deterministic Engine.
+- **Failover Cascade Standardized:** \`GEMINI_API_KEY\` (\`gemini-3.5-flash-lite\`) → \`OPENAI_API_KEY\` (\`gpt-4o-mini\`) → \`ANTHROPIC_API_KEY\` (\`claude-haiku-5-5\`) → Internal ML/NLP + Zero-Miss Deterministic Engine.
 - **Privacy & Safety Invariants Verified:** 100% prompts/notes pass \`redactPiiForLlm()\` before external LLM calls; 100% outputs pass \`enforceRiskFloor()\` so an LLM can never downgrade a deterministic/NLP block.
 - **Zero-Secret Status Endpoints Verified:** Both \`GET /api/v1/scam/ai-status\` (:4002) and \`GET /api/v1/defense/ai-status\` (:4001) verified with sentinel env secrets to expose ONLY boolean \`configured\` flags, active model names, latency stats, and env setup guide — **0 bytes of API key or key prefix leaked**.
 `;

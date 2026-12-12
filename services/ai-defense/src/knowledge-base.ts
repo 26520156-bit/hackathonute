@@ -1,6 +1,6 @@
 /**
  * Kho tri thức RAG chính thống Việt Nam (26 văn bản cảnh báo & quy định pháp lý)
- * Nguồn: Bộ Công An (BCA), Ngân hàng Nhà nước (NHNN), Nghị định 13/2023/NĐ-CP,
+ * Nguồn: Bộ Công An (BCA), Ngân hàng Nhà nước (NHNN), Luật 91/2025/QH15,
  * Cục An toàn thông tin / NCSC (Bộ TT&TT), Tổng cục Thuế, EVN.
  */
 
@@ -165,28 +165,29 @@ export const OFFICIAL_VN_KNOWLEDGE_BASE: readonly KnowledgeDocument[] = [
     officialTruth: "Tổ chức tín dụng hợp pháp không yêu cầu khách hàng nộp tiền trước để giải ngân hay sửa lỗi số tài khoản.",
   },
 
-  // --- NGHỊ ĐỊNH 13/2023/NĐ-CP (BẢO VỆ DỮ LIỆU CÁ NHÂN) ---
+  // --- LUẬT 91/2025/QH15 (BẢO VỆ DỮ LIỆU CÁ NHÂN, THAY NGHỊ ĐỊNH 13 TỪ 01/01/2026) ---
+  // Mã `ND13-2023-*` là định danh cũ, giữ để không vỡ bên gọi. Từ khóa "nghị định 13" giữ để câu hỏi cũ vẫn tìm ra luật mới.
   {
     sourceId: "ND13-2023-ART9",
-    title: "Nghị định 13/2023/NĐ-CP về Bảo vệ dữ liệu cá nhân — Quyền của chủ thể dữ liệu và nguyên tắc đồng ý",
-    url: "https://vanban.chinhphu.vn/?pageid=27160&docid=207759",
+    title: "Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 — Quyền của chủ thể dữ liệu và nguyên tắc đồng ý",
+    url: "https://vanban.chinhphu.vn/",
     domain: "GOV_POLICY",
     snippet:
-      "Theo Nghị định 13/2023/NĐ-CP, việc xử lý dữ liệu cá nhân (CCCD, số điện thoại, số tài khoản ngân hàng, dữ liệu sinh trắc học) phải có sự đồng ý rõ ràng của chủ thể dữ liệu; sự im lặng hoặc không phản hồi không được coi là sự đồng ý.",
-    keywords: ["nghị định 13", "13/2023", "dữ liệu cá nhân", "pii", "cccd", "đồng ý", "quyền riêng tư", "bảo vệ dữ liệu"],
+      "Theo Luật 91/2025/QH15 (hiệu lực 01/01/2026, thay thế Nghị định 13/2023/NĐ-CP đã hết hiệu lực), việc xử lý dữ liệu cá nhân (CCCD, số điện thoại, số tài khoản ngân hàng, dữ liệu sinh trắc học) phải có sự đồng ý rõ ràng của chủ thể dữ liệu; sự im lặng hoặc không phản hồi không được coi là sự đồng ý.",
+    keywords: ["nghị định 13", "13/2023", "luật 91", "91/2025", "dữ liệu cá nhân", "pii", "cccd", "đồng ý", "quyền riêng tư", "bảo vệ dữ liệu"],
     scamIndicators: ["thu thập cccd trái phép", "mua bán danh sách dữ liệu", "xuất toàn bộ dữ liệu khách hàng"],
-    officialTruth: "Nghị định 13/2023/NĐ-CP bảo vệ nghiêm ngặt dữ liệu cá nhân cơ bản và nhạy cảm, nghiêm cấm mua bán dữ liệu cá nhân dưới mọi hình thức.",
+    officialTruth: "Luật 91/2025/QH15 bảo vệ nghiêm ngặt dữ liệu cá nhân cơ bản và nhạy cảm, nghiêm cấm mua bán dữ liệu cá nhân dưới mọi hình thức. Nghị định 13/2023/NĐ-CP đã hết hiệu lực từ 01/01/2026.",
   },
   {
     sourceId: "ND13-2023-ART25",
-    title: "Nghị định 13/2023/NĐ-CP (Điều 25) — Chuyển dữ liệu cá nhân ra nước ngoài và bảo vệ dữ liệu nhạy cảm",
-    url: "https://vanban.chinhphu.vn/?pageid=27160&docid=207759",
+    title: "Luật 91/2025/QH15 (Điều 20) — Chuyển dữ liệu cá nhân xuyên biên giới và bảo vệ dữ liệu nhạy cảm",
+    url: "https://vanban.chinhphu.vn/",
     domain: "GOV_POLICY",
     snippet:
-      "Doanh nghiệp chuyển dữ liệu cá nhân của công dân Việt Nam ra nước ngoài (bao gồm gửi prompt chứa PII tới dịch vụ AI nước ngoài) phải lập Hồ sơ đánh giá tác động và áp dụng biện pháp ẩn danh hóa/che giấu (PII Redaction) trước khi truyền tải.",
-    keywords: ["điều 25", "nghị định 13", "chuyển dữ liệu ra nước ngoài", "ẩn danh", "pii redaction", "ai", "llm", "bộ công an"],
+      "Doanh nghiệp chuyển dữ liệu cá nhân của công dân Việt Nam ra nước ngoài (bao gồm gửi prompt chứa PII tới dịch vụ AI nước ngoài) phải lập Hồ sơ đánh giá tác động trong 60 ngày và áp dụng biện pháp ẩn danh hóa/che giấu (PII Redaction) trước khi truyền tải.",
+    keywords: ["điều 25", "điều 20", "nghị định 13", "luật 91", "chuyển dữ liệu ra nước ngoài", "ẩn danh", "pii redaction", "ai", "llm", "bộ công an"],
     scamIndicators: ["gửi dữ liệu khách hàng thô ra ngoài", "bỏ qua che pii"],
-    officialTruth: "Doanh nghiệp cần che giấu PII (CCCD, SĐT, STK, thẻ) trước khi gửi tới LLM bên ngoài để tuân thủ Nghị định 13/2023/NĐ-CP.",
+    officialTruth: "Doanh nghiệp cần che giấu PII (CCCD, SĐT, STK, thẻ) trước khi gửi tới LLM bên ngoài để tuân thủ Luật 91/2025/QH15.",
   },
 
   // --- NCSC / CỤC AN TOÀN THÔNG TIN (BỘ TT&TT) ---

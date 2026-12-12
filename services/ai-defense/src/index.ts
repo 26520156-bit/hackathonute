@@ -1233,7 +1233,7 @@ export function createAiDefenseServer(): Server {
       return;
     }
 
-    // 11d. POST /api/v1/defense/scan-document — Enterprise DLP & Nghị định 13/2023/NĐ-CP Scanner
+    // 11d. POST /api/v1/defense/scan-document — Enterprise DLP & Luật 91/2025/QH15 Scanner
     if (req.method === "POST" && pathname === "/api/v1/defense/scan-document") {
       const parsed = await readJsonBody<DlpDocumentScanRequest>(req);
       if (!parsed.ok) {
@@ -1308,7 +1308,7 @@ export function createAiDefenseServer(): Server {
       return;
     }
 
-    // 11e. GET /api/v1/defense/compliance-report — OWASP LLM Top 10 & Nghị định 13/2023 Report
+    // 11e. GET /api/v1/defense/compliance-report — OWASP LLM Top 10 & Luật 91/2025/QH15 Report
     if (req.method === "GET" && pathname === "/api/v1/defense/compliance-report") {
       const format = (parsedUrl.searchParams.get("format") || "json").toLowerCase();
       const report = generateComplianceReport();
