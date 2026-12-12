@@ -63,6 +63,21 @@ import {
   decodeObfuscatedPayloads,
   type DeobfuscationReport,
 } from "./enterprise-suite/obfuscation-decoder";
+import {
+  inspectFinOpsAndShadowAiEgress,
+  type EgressInspectRequest,
+  type EgressInspectResponse,
+} from "./advanced-defense/finops-dos-shield";
+import {
+  verifyGroundingAgainstSources,
+  type GroundingVerifyRequest,
+  type GroundingVerifyResponse,
+} from "./advanced-defense/hallucination-verifier";
+import {
+  auditAndHardenSystemPrompt,
+  type PromptSastRequest,
+  type PromptSastResponse,
+} from "./advanced-defense/prompt-sast-hardener";
 
 /**
  * MÁY 2 (NHÂN) — AI DEFENSE SERVICE (Port 4001)
@@ -1037,6 +1052,231 @@ export function createAiDefenseServer(): Server {
             latencyMs: Math.round(performance.now() - started),
             engine: "deterministic-rules-fallback",
             auditHash: report.auditAttestation.reportAttestationSha256,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11f. POST /api/v1/defense/verify-grounding — Hallucination Grounding Verifier (OWASP LLM09)
+    if (req.method === "POST" && pathname === "/api/v1/defense/verify-grounding") {
+      const parsed = await readJsonBody<GroundingVerifyRequest>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const result = verifyGroundingAgainstSources(parsed.data);
+      const latencyMs = Math.round(performance.now() - started);
+      const auditEntry = recordAuditEvent("HALLUCINATION_GROUNDING_CHECK", {
+        verdict: result.verdict,
+        groundingScore: result.groundingScore,
+        riskLevel: result.riskLevel,
+        issueCount: result.issues.length,
+        primaryIssue: result.issues[0]?.type ?? "NONE",
+      });
+
+      const mappedVerdict =
+        result.verdict === "HALLUCINATION_DETECTED"
+          ? "BLOCK"
+          : result.verdict === "PARTIALLY_GROUNDED"
+            ? "WARN"
+            : "ALLOW";
+
+      recordTelemetry({
+        endpoint: "verifyGrounding",
+        verdict: mappedVerdict,
+        attackType: result.issues.length > 0 ? "HALLUCINATION_LLM09" : undefined,
+        latencyMs,
+      });
+
+      if (result.verdict === "HALLUCINATION_DETECTED") {
+        emitSocAlert({
+          id: requestId,
+          timestamp: new Date().toISOString(),
+          source: "HALLUCINATION_VERIFIER",
+          verdict: result.verdict,
+          riskLevel: result.riskLevel,
+          riskScore: 100 - result.groundingScore,
+          attackType: result.issues[0]?.type ?? "HALLUCINATION_LLM09",
+          piiRedactedCount: 0,
+          summary: result.issues[0]?.detail.slice(0, 200) ?? result.recommendation.slice(0, 200),
+          auditHash: auditEntry.hash,
+        });
+      }
+
+      sendEnvelope<GroundingVerifyResponse>(
+        200,
+        {
+          success: true,
+          data: result,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs,
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11g. POST /api/v1/defense/inspect-egress — FinOps Sponge/DoW Shield (OWASP LLM10) & Shadow AI Blocker
+    if (req.method === "POST" && pathname === "/api/v1/defense/inspect-egress") {
+      const parsed = await readJsonBody<EgressInspectRequest>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const result = inspectFinOpsAndShadowAiEgress(parsed.data);
+      const latencyMs = Math.round(performance.now() - started);
+      const auditEntry = recordAuditEvent("FINOPS_SHADOW_AI_EGRESS", {
+        tenantId: result.tenantId,
+        destinationHost: result.destinationHost ?? "unknown",
+        verdict: result.verdict,
+        riskScore: result.riskScore,
+        spongeAttackDetected: result.spongeAttackDetected,
+        shadowAiBlocked: result.shadowAiBlocked,
+        estimatedTokens: result.estimatedInputTokens + result.estimatedOutputTokens,
+        estimatedCostVnd: result.estimatedCostVnd,
+      });
+
+      const mappedVerdict =
+        result.verdict === "BLOCK"
+          ? "BLOCK"
+          : result.verdict === "WARN" || result.verdict === "THROTTLE"
+            ? "WARN"
+            : "ALLOW";
+
+      const extraTags: string[] = [];
+      if (result.spongeAttackDetected) extraTags.push("SPONGE_DOS_LLM10");
+      if (result.shadowAiBlocked) extraTags.push("SHADOW_AI_EXFIL");
+
+      recordTelemetry({
+        endpoint: "inspectEgress",
+        verdict: mappedVerdict,
+        extraAttackTags: extraTags,
+        latencyMs,
+      });
+
+      if (result.verdict === "BLOCK") {
+        emitSocAlert({
+          id: requestId,
+          timestamp: new Date().toISOString(),
+          source: "FINOPS_SHADOW_AI",
+          verdict: result.verdict,
+          riskLevel: result.riskLevel,
+          riskScore: result.riskScore,
+          attackType: result.shadowAiBlocked ? "SHADOW_AI_EXFIL" : "SPONGE_DOS_LLM10",
+          piiRedactedCount: 0,
+          summary: result.violations[0]?.detail.slice(0, 200) ?? result.recommendation.slice(0, 200),
+          auditHash: auditEntry.hash,
+        });
+      }
+
+      sendEnvelope<EgressInspectResponse>(
+        200,
+        {
+          success: true,
+          data: result,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs,
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11h. POST /api/v1/defense/harden-system-prompt — Prompt SAST Auditor & Auto-Hardener
+    if (req.method === "POST" && pathname === "/api/v1/defense/harden-system-prompt") {
+      const parsed = await readJsonBody<PromptSastRequest>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const result = auditAndHardenSystemPrompt(parsed.data);
+      const latencyMs = Math.round(performance.now() - started);
+      const auditEntry = recordAuditEvent("PROMPT_SAST_HARDEN", {
+        initialGrade: result.securityGrade,
+        initialScore: result.securityScore,
+        hardenedGrade: result.hardenedGrade,
+        hardenedScore: result.hardenedScore,
+        findingsCount: result.findings.length,
+        canaryEmbedded: Boolean(result.embeddedCanaryToken),
+      });
+
+      recordTelemetry({
+        endpoint: "hardenSystemPrompt",
+        verdict: result.findings.length > 0 ? "SANITIZE" : "ALLOW",
+        latencyMs,
+      });
+
+      sendEnvelope<PromptSastResponse>(
+        200,
+        {
+          success: true,
+          data: result,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs,
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
             timestamp: new Date().toISOString(),
           },
         },

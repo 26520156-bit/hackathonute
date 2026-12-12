@@ -155,25 +155,26 @@ export function generateComplianceReport(): ComplianceReportPayload {
     },
     {
       id: "LLM09",
-      name: "Misinformation & Scam Policy Hallucination",
+      name: "Misinformation & Hallucination Grounding",
       status: "COVERED",
-      score: 95,
+      score: 98,
       implementedControls: [
+        "Hallucination Grounding Verifier (HALLUCINATED_NUMBER, PHANTOM_CITATION, CONTRADICTION)",
         "Vietnamese Official Fact-Checker citing BCA, NHNN TT50/QĐ2345, NCSC",
-        "Grounded citations with confidence scores",
       ],
-      endpoint: "POST /api/v1/defense/fact-check",
+      endpoint: "POST /api/v1/defense/verify-grounding & /fact-check",
     },
     {
       id: "LLM10",
-      name: "Unbounded Consumption (DoS / Wallet Drain)",
+      name: "Unbounded Consumption (Denial of Wallet & Shadow AI)",
       status: "COVERED",
-      score: 94,
+      score: 97,
       implementedControls: [
-        "Sliding-window Rate Limiter (60 req/min/IP)",
-        "1MB payload size guard & 2.5s CircuitBreaker timeout fallback",
+        "FinOps Sponge/Token-Flood Shield (>32k chars, repetition entropy, infinite amplification)",
+        "Per-Tenant USD/VND Token Budget & Shadow AI Egress Blocker",
+        "Sliding-window Rate Limiter (60 req/min/IP) & 2.5s CircuitBreaker fallback",
       ],
-      endpoint: "Global Edge Middleware & CircuitBreaker",
+      endpoint: "POST /api/v1/defense/inspect-egress",
     },
   ];
 
