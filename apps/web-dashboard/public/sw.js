@@ -1,4 +1,4 @@
-const CACHE_NAME = "trustshield-pwa-2026-v11";
+const CACHE_NAME = "trustshield-pwa-2026-v12";
 const OFFLINE_URL = "/offline.html";
 
 const APP_SHELL = [
@@ -7,7 +7,7 @@ const APP_SHELL = [
   "/landing.html",
   "/offline.html",
   "/styles.css",
-  "/styles.css?v=11",
+  "/styles.css?v=12",
   "/manifest.webmanifest",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
@@ -34,6 +34,7 @@ const APP_SHELL = [
   "/i18n-engine.js",
   "/motion-polish.js",
   "/unified-apps.js",
+  "/user-guide.js",
 ];
 
 self.addEventListener("install", (event) => {

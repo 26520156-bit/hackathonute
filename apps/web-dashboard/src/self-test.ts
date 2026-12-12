@@ -678,6 +678,23 @@ async function runAllTests(): Promise<void> {
       "enterprise + citizen mode routing verified",
     );
 
+    const shell = await (await fetch(`${BASE_URL}/`)).text();
+    const guideJs = await (await fetch(`${BASE_URL}/user-guide.js`)).text();
+    const swJs = await (await fetch(`${BASE_URL}/sw.js`)).text();
+    const pages = [...shell.matchAll(/class="page[^"]*" data-page="([^"]+)"/g)].map((m) => m[1]!);
+    const sidebarHtml = shell.slice(shell.indexOf('id="sidebar"'), shell.indexOf("</aside>"));
+    const inSidebar = [...sidebarHtml.matchAll(/data-open-page="([^"]+)"/g)].map((m) => m[1]!);
+    assertTest("Sidebar có đủ mọi trang, mỗi trang đúng một lần", [...pages].sort().join() === [...inSidebar].sort().join() && pages.length === 32, `${inSidebar.length}/${pages.length}`);
+    const foldTags = [...sidebarHtml.matchAll(/<details class="nav-fold"( open)?>/g)].map((m) => (m[1] ? 1 : 0)).join("");
+    assertTest("Sidebar có 4 nhóm mỗi chế độ, chỉ nhóm đầu mở sẵn", foldTags === "10001000", foldTags);
+    const missingGuide = pages.filter((p) => !new RegExp(`^    "?${p}"?: \\{`, "m").test(guideJs));
+    assertTest("Trang nào cũng có hướng dẫn", missingGuide.length === 0, missingGuide.join() || "đủ");
+    const scripts = [...shell.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]!);
+    const cssHref = /href="(\/styles\.css\?v=\d+)"/.exec(shell)?.[1] ?? "";
+    const notCached = [...scripts, cssHref].filter((f) => !swJs.includes(`"${f}"`));
+    assertTest("Service worker lưu đủ script và đúng phiên bản CSS", notCached.length === 0 && cssHref !== "", notCached.join() || cssHref);
+    assertTest("Không có onclick viết thẳng trong HTML", !/\son(?:click|load|error|input|submit)=/i.test(shell), "0");
+
     const cssRes = await fetch(`${BASE_URL}/styles.css`);
     assertTest("HTTP GET /styles.css 200 OK", cssRes.status === 200, `status=${cssRes.status}`);
 

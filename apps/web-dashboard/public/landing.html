@@ -29,10 +29,10 @@
   />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    rel="stylesheet"
-    href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900&family=Instrument+Serif:ital@1&display=swap"
-  />
+  <script>
+    // Thêm bằng script để phông không chặn trang: Google Fonts chậm thì nút vẫn bấm được ngay.
+    document.head.append(Object.assign(document.createElement("link"), { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900&family=Instrument+Serif:ital@1&display=swap" }));
+  </script>
   <style>
     /* 1. Zero White Flash Guard — MUST be first rule */
     html, body { background: #000000 !important; color: #ffffff; }

@@ -24,7 +24,7 @@
       }
     } catch {}
   </script>
-  <link rel="stylesheet" href="/styles.css?v=11" />
+  <link rel="stylesheet" href="/styles.css?v=12" />
 </head>
 <body data-persona="CITIZEN_SHIELD">
   <!-- Một bộ biểu tượng, nét 1.5 -->
@@ -60,6 +60,7 @@
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l1.9 6.1L20 12l-6.1 2.9L12 21l-1.9-6.1L4 12l6.1-2.9z"/></symbol>
     <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.3 9.2a2.8 2.8 0 0 1 5.4.9c0 1.9-2.7 2.3-2.7 4M12 17v.01"/></symbol>
     <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M10 14L20 4M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7.5v6M9.5 11.5L12 14l2.5-2.5M10.5 18h3"/></symbol>
   </svg>
@@ -83,6 +84,10 @@
         <svg class="icon" aria-hidden="true"><use href="#i-building" /></svg><span data-i18n="mode.enterprise">Doanh nghiệp</span>
       </button>
     </nav>
+
+    <button id="btnOpenUserGuide" type="button" class="quiet-btn guide-btn" data-open-guide title="Hướng dẫn sử dụng" aria-label="Hướng dẫn sử dụng">
+      <svg class="icon icon-s" aria-hidden="true"><use href="#i-help" /></svg><span data-i18n="guide.short">Hướng dẫn</span>
+    </button>
 
     <div class="topbar-end">
       <button id="btnInstallApp" type="button" class="quiet-btn install-btn" data-install-trigger title="Tải App TrustShield về điện thoại Android / iOS">
@@ -146,50 +151,69 @@
 
   <div class="shell">
     <aside class="sidebar" id="sidebar">
+      <button type="button" class="nav-item nav-guide" data-open-guide><svg class="icon"><use href="#i-help" /></svg><span data-i18n="guide.open">Hướng dẫn sử dụng</span></button>
+      <label class="nav-search"><span class="sr-only">Tìm nhanh tính năng</span><input id="navSearch" type="search" placeholder="Tìm nhanh tính năng..." autocomplete="off" spellcheck="false" enterkeyhint="search" /></label>
+      <p id="navSearchEmpty" class="nav-empty" role="status" hidden>Chưa có mục nào khớp. Thử một từ ngắn hơn như bill, gọi, otp.</p>
       <nav class="nav" data-persona="CITIZEN_SHIELD" aria-label="Công cụ cho người dân">
-        <p class="nav-group" data-i18n="nav.c1">Kiểm tra hàng ngày</p>
-        <button type="button" class="nav-item" data-open-page="tin-nhan"><svg class="icon"><use href="#i-message" /></svg><span data-i18n="page.tin-nhan">Tin nhắn và link lừa đảo</span></button>
-        <button type="button" class="nav-item" data-open-page="bien-lai"><svg class="icon"><use href="#i-receipt" /></svg><span data-i18n="page.bien-lai">Ảnh biên lai và mã QR</span></button>
-        <button type="button" class="nav-item" data-open-page="cuoc-goi"><svg class="icon"><use href="#i-phone" /></svg><span data-i18n="page.cuoc-goi">Cuộc gọi và deepfake</span></button>
-        <p class="nav-group" data-i18n="nav.c2">Công cụ nâng cao</p>
-        <button type="button" class="nav-item" data-open-page="email-web"><svg class="icon"><use href="#i-mail" /></svg><span data-i18n="page.email-web">Email và web giả</span></button>
-        <button type="button" class="nav-item" data-open-page="apk-crypto"><svg class="icon"><use href="#i-package" /></svg><span data-i18n="page.apk-crypto">Mã độc APK và crypto</span></button>
-        <button type="button" class="nav-item" data-open-page="dojo"><svg class="icon"><use href="#i-target" /></svg><span data-i18n="page.dojo">Luyện phản xạ Dojo</span></button>
-        <p class="nav-group" data-i18n="nav.c3">Gia đình và báo cáo</p>
-        <button type="button" class="nav-item" data-open-page="giam-ho"><svg class="icon"><use href="#i-shield" /></svg><span data-i18n="page.giam-ho">Người giám hộ và XAI</span></button>
-        <button type="button" class="nav-item" data-open-page="do-thi"><svg class="icon"><use href="#i-graph" /></svg><span data-i18n="page.do-thi">Đồ thị và mật mã</span></button>
-        <button type="button" class="nav-item" data-open-page="ho-so"><svg class="icon"><use href="#i-file" /></svg><span data-i18n="page.ho-so">Tra cứu và hồ sơ A05</span></button>
-        <p class="nav-group">Hệ sinh thái &amp; Hộ kinh doanh</p>
-        <button type="button" class="nav-item" data-open-page="tro-ly-ai"><svg class="icon"><use href="#i-bot" /></svg><span>Trợ Lý AI Hỏi-Đáp &amp; Lừa Đảo</span></button>
-        <button type="button" class="nav-item" data-open-page="ghi-am-viec-lam"><svg class="icon"><use href="#i-phone" /></svg><span>Ghi Âm Cuộc Gọi AI &amp; Job Scam</span></button>
-        <button type="button" class="nav-item" data-open-page="bao-ve-man-hinh"><svg class="icon"><use href="#i-target" /></svg><span>Quay Màn Hình Live · Mặt &amp; PIN</span></button>
-        <button type="button" class="nav-item" data-open-page="trustpay-ai"><svg class="icon"><use href="#i-shield" /></svg><span>TrustPay AI (Nguyên Bản)</span></button>
-        <button type="button" class="nav-item" data-open-page="pos-shield"><svg class="icon"><use href="#i-receipt" /></svg><span>POS Chống Bill Giả &amp; Loa IPN</span></button>
-        <button type="button" class="nav-item" data-open-page="hoc-vien"><svg class="icon"><use href="#i-book" /></svg><span>Học Viện 60 Kịch Bản</span></button>
-        <button type="button" class="nav-item" data-open-page="phap-ly-vn"><svg class="icon"><use href="#i-file" /></svg><span>Pháp Lý VN &amp; Đơn A05</span></button>
-        <button type="button" class="nav-item" data-open-page="bot-da-kenh"><svg class="icon"><use href="#i-message" /></svg><span>Bot Telegram, Zalo &amp; BTS</span></button>
-        <button type="button" class="nav-item" data-open-page="di-dong-sdk"><svg class="icon"><use href="#i-phone" /></svg><span>Mobile PWA &amp; Bank SDK</span></button>
+        <details class="nav-fold" open>
+          <summary><span data-i18n="nav.c1">Kiểm tra nhanh</span><span class="nav-count">4</span><svg class="icon icon-s" aria-hidden="true"><use href="#i-chevron" /></svg></summary>
+          <button type="button" class="nav-item" data-open-page="tin-nhan"><svg class="icon"><use href="#i-message" /></svg><span data-i18n="page.tin-nhan">Tin nhắn và link lừa đảo</span></button>
+          <button type="button" class="nav-item" data-open-page="bien-lai"><svg class="icon"><use href="#i-receipt" /></svg><span data-i18n="page.bien-lai">Ảnh biên lai và mã QR</span></button>
+          <button type="button" class="nav-item" data-open-page="cuoc-goi"><svg class="icon"><use href="#i-phone" /></svg><span data-i18n="page.cuoc-goi">Cuộc gọi và deepfake</span></button>
+          <button type="button" class="nav-item" data-open-page="tro-ly-ai"><svg class="icon"><use href="#i-bot" /></svg><span data-i18n="page.tro-ly-ai">Trợ lý AI hỏi đáp và cấp cứu</span></button>
+        </details>
+        <details class="nav-fold">
+          <summary><span data-i18n="nav.c2">Bảo vệ trực tiếp và giao dịch</span><span class="nav-count">5</span><svg class="icon icon-s" aria-hidden="true"><use href="#i-chevron" /></svg></summary>
+          <button type="button" class="nav-item" data-open-page="ghi-am-viec-lam"><svg class="icon"><use href="#i-phone" /></svg><span data-i18n="page.ghi-am-viec-lam">Ghi âm cuộc gọi, tin tuyển dụng</span></button>
+          <button type="button" class="nav-item" data-open-page="bao-ve-man-hinh"><svg class="icon"><use href="#i-target" /></svg><span data-i18n="page.bao-ve-man-hinh">Canh màn hình, khuôn mặt và PIN</span></button>
+          <button type="button" class="nav-item" data-open-page="trustpay-ai"><svg class="icon"><use href="#i-shield" /></svg><span data-i18n="page.trustpay-ai">TrustPay AI trước khi chuyển tiền</span></button>
+          <button type="button" class="nav-item" data-open-page="pos-shield"><svg class="icon"><use href="#i-receipt" /></svg><span data-i18n="page.pos-shield">Chống bill giả tại quầy</span></button>
+          <button type="button" class="nav-item" data-open-page="giam-ho"><svg class="icon"><use href="#i-shield" /></svg><span data-i18n="page.giam-ho">Người giám hộ và XAI</span></button>
+        </details>
+        <details class="nav-fold">
+          <summary><span data-i18n="nav.c3">Kiểm tra chuyên sâu</span><span class="nav-count">3</span><svg class="icon icon-s" aria-hidden="true"><use href="#i-chevron" /></svg></summary>
+          <button type="button" class="nav-item" data-open-page="email-web"><svg class="icon"><use href="#i-mail" /></svg><span data-i18n="page.email-web">Email và web giả</span></button>
+          <button type="button" class="nav-item" data-open-page="apk-crypto"><svg class="icon"><use href="#i-package" /></svg><span data-i18n="page.apk-crypto">Mã độc APK và crypto</span></button>
+          <button type="button" class="nav-item" data-open-page="do-thi"><svg class="icon"><use href="#i-graph" /></svg><span data-i18n="page.do-thi">Đồ thị và mật mã</span></button>
+        </details>
+        <details class="nav-fold">
+          <summary><span data-i18n="nav.c4">Báo cáo, học phòng vệ, kênh khác</span><span class="nav-count">6</span><svg class="icon icon-s" aria-hidden="true"><use href="#i-chevron" /></svg></summary>
+          <button type="button" class="nav-item" data-open-page="phap-ly-vn"><svg class="icon"><use href="#i-file" /></svg><span data-i18n="page.phap-ly-vn">Pháp lý và đơn A05</span></button>
+          <button type="button" class="nav-item" data-open-page="ho-so"><svg class="icon"><use href="#i-file" /></svg><span data-i18n="page.ho-so">Tra cứu và hồ sơ A05</span></button>
+          <button type="button" class="nav-item" data-open-page="hoc-vien"><svg class="icon"><use href="#i-book" /></svg><span data-i18n="page.hoc-vien">Học viện 60 kịch bản</span></button>
+          <button type="button" class="nav-item" data-open-page="dojo"><svg class="icon"><use href="#i-target" /></svg><span data-i18n="page.dojo">Luyện phản xạ Dojo</span></button>
+          <button type="button" class="nav-item" data-open-page="bot-da-kenh"><svg class="icon"><use href="#i-message" /></svg><span data-i18n="page.bot-da-kenh">Bot Telegram, Zalo và SMS giả</span></button>
+          <button type="button" class="nav-item" data-open-page="di-dong-sdk"><svg class="icon"><use href="#i-phone" /></svg><span data-i18n="page.di-dong-sdk">App điện thoại và SDK ngân hàng</span></button>
+        </details>
       </nav>
 
       <nav class="nav" data-persona="ENTERPRISE_SOC" aria-label="Công cụ cho doanh nghiệp">
-        <p class="nav-group" data-i18n="nav.e1">Phòng thủ lõi</p>
-        <button type="button" class="nav-item" data-open-page="tuong-lua"><svg class="icon"><use href="#i-wall" /></svg><span data-i18n="page.tuong-lua">Tường lửa LLM và che PII</span></button>
-        <button type="button" class="nav-item" data-open-page="rag"><svg class="icon"><use href="#i-book" /></svg><span data-i18n="page.rag">Kiểm chứng RAG và ảo giác</span></button>
-        <button type="button" class="nav-item" data-open-page="agent-mcp"><svg class="icon"><use href="#i-bot" /></svg><span data-i18n="page.agent-mcp">Bảo vệ AI agent và MCP</span></button>
-        <p class="nav-group" data-i18n="nav.e2">Quản trị và dữ liệu</p>
-        <button type="button" class="nav-item" data-open-page="du-lieu"><svg class="icon"><use href="#i-database" /></svg><span data-i18n="page.du-lieu">Quét DLP và két AES-256</span></button>
-        <button type="button" class="nav-item" data-open-page="ma-nguon"><svg class="icon"><use href="#i-code" /></svg><span data-i18n="page.ma-nguon">Kiểm định code và đa tác tử</span></button>
-        <button type="button" class="nav-item" data-open-page="chinh-sach"><svg class="icon"><use href="#i-sliders" /></svg><span data-i18n="page.chinh-sach">Chính sách động</span></button>
-        <p class="nav-group" data-i18n="nav.e3">Giám sát SOC</p>
-        <button type="button" class="nav-item" data-open-page="giam-sat"><svg class="icon"><use href="#i-activity" /></svg><span data-i18n="page.giam-sat">Bản đồ và luồng sự kiện</span></button>
-        <button type="button" class="nav-item soc-tab" data-soc-tab="redteam" data-open-page="red-team"><svg class="icon"><use href="#i-crosshair" /></svg><span data-i18n="page.red-team">Đấu trường red-team</span></button>
-        <button type="button" class="nav-item" data-open-page="nhat-ky"><svg class="icon"><use href="#i-jar" /></svg><span data-i18n="page.nhat-ky">Honeypot và nhật ký</span></button>
-        <p class="nav-group">Hạ tầng mở rộng &amp; Vệ tinh</p>
-        <button type="button" class="nav-item" data-open-page="ban-do-sandbox"><svg class="icon"><use href="#i-globe" /></svg><span>Bản Đồ ESA 10m &amp; Sandbox</span></button>
-        <button type="button" class="nav-item" data-open-page="soc-ops"><svg class="icon"><use href="#i-shield" /></svg><span>SOC Ops &amp; SIEM / KMS</span></button>
-        <button type="button" class="nav-item" data-open-page="mcp-gateway"><svg class="icon"><use href="#i-bot" /></svg><span>MCP Security Gateway</span></button>
-        <button type="button" class="nav-item" data-open-page="taxii-exchange"><svg class="icon"><use href="#i-graph" /></svg><span>Sàn Tình Báo TAXII 2.1</span></button>
-        <button type="button" class="nav-item" data-open-page="cong-api"><svg class="icon"><use href="#i-code" /></svg><span>Cổng OpenAPI (AI &amp; Scam)</span></button>
+        <details class="nav-fold" open>
+          <summary><span data-i18n="nav.e1">Phòng thủ AI và agent</span><span class="nav-count">4</span><svg class="icon icon-s" aria-hidden="true"><use href="#i-chevron" /></svg></summary>
+          <button type="button" class="nav-item" data-open-page="tuong-lua"><svg class="icon"><use href="#i-wall" /></svg><span data-i18n="page.tuong-lua">Tường lửa LLM và che PII</span></button>
+          <button type="button" class="nav-item" data-open-page="rag"><svg class="icon"><use href="#i-book" /></svg><span data-i18n="page.rag">Kiểm chứng RAG và ảo giác</span></button>
+          <button type="button" class="nav-item" data-open-page="agent-mcp"><svg class="icon"><use href="#i-bot" /></svg><span data-i18n="page.agent-mcp">Bảo vệ AI agent và MCP</span></button>
+          <button type="button" class="nav-item" data-open-page="mcp-gateway"><svg class="icon"><use href="#i-bot" /></svg><span data-i18n="page.mcp-gateway">Cổng bảo mật MCP</span></button>
+        </details>
+        <details class="nav-fold">
+          <summary><span data-i18n="nav.e2">Dữ liệu, mã nguồn, chính sách</span><span class="nav-count">3</span><svg class="icon icon-s" aria-hidden="true"><use href="#i-chevron" /></svg></summary>
+          <button type="button" class="nav-item" data-open-page="du-lieu"><svg class="icon"><use href="#i-database" /></svg><span data-i18n="page.du-lieu">Quét DLP và két AES-256</span></button>
+          <button type="button" class="nav-item" data-open-page="ma-nguon"><svg class="icon"><use href="#i-code" /></svg><span data-i18n="page.ma-nguon">Kiểm định code và đa tác tử</span></button>
+          <button type="button" class="nav-item" data-open-page="chinh-sach"><svg class="icon"><use href="#i-sliders" /></svg><span data-i18n="page.chinh-sach">Chính sách động</span></button>
+        </details>
+        <details class="nav-fold">
+          <summary><span data-i18n="nav.e3">Giám sát SOC và diễn tập</span><span class="nav-count">4</span><svg class="icon icon-s" aria-hidden="true"><use href="#i-chevron" /></svg></summary>
+          <button type="button" class="nav-item" data-open-page="giam-sat"><svg class="icon"><use href="#i-activity" /></svg><span data-i18n="page.giam-sat">Bản đồ và luồng sự kiện</span></button>
+          <button type="button" class="nav-item" data-open-page="ban-do-sandbox"><svg class="icon"><use href="#i-globe" /></svg><span data-i18n="page.ban-do-sandbox">Bản đồ vệ tinh và sandbox</span></button>
+          <button type="button" class="nav-item" data-open-page="soc-ops"><svg class="icon"><use href="#i-shield" /></svg><span data-i18n="page.soc-ops">SOC Ops, SIEM và KMS</span></button>
+          <button type="button" class="nav-item soc-tab" data-soc-tab="redteam" data-open-page="red-team"><svg class="icon"><use href="#i-crosshair" /></svg><span data-i18n="page.red-team">Đấu trường red-team</span></button>
+        </details>
+        <details class="nav-fold">
+          <summary><span data-i18n="nav.e4">Tình báo, honeypot và API</span><span class="nav-count">3</span><svg class="icon icon-s" aria-hidden="true"><use href="#i-chevron" /></svg></summary>
+          <button type="button" class="nav-item" data-open-page="nhat-ky"><svg class="icon"><use href="#i-jar" /></svg><span data-i18n="page.nhat-ky">Honeypot và nhật ký</span></button>
+          <button type="button" class="nav-item" data-open-page="taxii-exchange"><svg class="icon"><use href="#i-graph" /></svg><span data-i18n="page.taxii-exchange">Sàn tình báo TAXII 2.1</span></button>
+          <button type="button" class="nav-item" data-open-page="cong-api"><svg class="icon"><use href="#i-code" /></svg><span data-i18n="page.cong-api">Cổng OpenAPI</span></button>
+        </details>
       </nav>
 
       <button id="botFab" type="button" class="nav-item nav-foot"><svg class="icon"><use href="#i-message" /></svg><span data-i18n="menu.bot">Chat thử với bot Zalo, Telegram</span></button>
@@ -197,6 +221,12 @@
     <div id="navScrim" class="nav-scrim"></div>
 
     <main id="workspace" class="workspace" tabindex="-1">
+      <div id="guideWelcome" class="guide-welcome" role="note" hidden>
+        <p>Lần đầu dùng? Xem nhanh nên mở mục nào cho chuyện bạn đang gặp.</p>
+        <button id="btnWelcomeGuide" type="button" class="btn" data-open-guide>Xem hướng dẫn nhanh</button>
+        <button id="btnWelcomeDismiss" type="button" class="quiet-btn">Đã hiểu</button>
+      </div>
+
       <div id="seniorQuickPanel" class="senior hidden" aria-label="Ba việc hay gặp">
         <h2 data-i18n="senior.title">Bác đang gặp chuyện nào?</h2>
         <div class="senior-grid">
@@ -1427,6 +1457,39 @@
     </div>
   </div>
 
+  <dialog id="userGuide" class="guide" aria-labelledby="userGuideTitle">
+    <header class="guide-head">
+      <h2 id="userGuideTitle" data-i18n="guide.title">Hướng dẫn sử dụng và chọn nhanh theo tình huống</h2>
+      <button id="btnCloseUserGuide" type="button" class="icon-btn" aria-label="Đóng hướng dẫn"><svg class="icon"><use href="#i-close" /></svg></button>
+    </header>
+    <div class="tool-tabs guide-tabs" role="tablist" aria-label="Các phần hướng dẫn">
+      <button id="guideTabSituation" type="button" role="tab" class="tool-tab" aria-controls="guideSituation" aria-selected="true"><span data-i18n="guide.tab1">Bạn đang gặp chuyện gì?</span></button>
+      <button id="guideTabFeatures" type="button" role="tab" class="tool-tab" aria-controls="guideFeatures" aria-selected="false"><span data-i18n="guide.tab2">Tra cứu tính năng</span></button>
+      <button id="guideTabStart" type="button" role="tab" class="tool-tab" aria-controls="guideStart" aria-selected="false"><span data-i18n="guide.tab3">Bắt đầu trong 30 giây</span></button>
+    </div>
+    <div class="guide-body">
+      <section id="guideSituation" role="tabpanel" aria-labelledby="guideTabSituation">
+        <div id="guideSituationList"></div>
+        <button id="btnGuideOtherMode" type="button" class="btn" aria-pressed="false"></button>
+      </section>
+      <section id="guideFeatures" role="tabpanel" aria-labelledby="guideTabFeatures" hidden>
+        <label class="field"><span class="sr-only">Tìm tính năng</span><input id="guideSearch" type="search" placeholder="Tìm theo tên hoặc tình huống, ví dụ: bill, otp, mcp" autocomplete="off" spellcheck="false" /></label>
+        <p id="guideSearchEmpty" class="hint" role="status" hidden>Chưa có tính năng nào khớp. Thử một từ ngắn hơn như bill, gọi, otp.</p>
+        <div id="guideFeatureList"></div>
+      </section>
+      <section id="guideStart" role="tabpanel" aria-labelledby="guideTabStart" hidden>
+        <ol class="guide-steps">
+          <li><strong>Chọn chế độ của bạn</strong><p>Người dân kiểm tra tin nhắn, cuộc gọi, biên lai. Doanh nghiệp bảo vệ hệ thống AI và dữ liệu.</p>
+            <div class="actions"><button type="button" class="btn" data-guide-mode="CITIZEN_SHIELD">Người dân</button><button type="button" class="btn" data-guide-mode="ENTERPRISE_SOC">Doanh nghiệp</button></div></li>
+          <li><strong>Chọn chuyện đang gặp, hoặc hỏi trợ lý</strong><p>Không biết bắt đầu từ đâu thì kể cho Trợ lý AI như đang nhắn cho người thân.</p>
+            <div class="actions"><button id="btnGuideToSituation" type="button" class="btn">Xem các tình huống</button><button type="button" class="btn" data-open-page="tro-ly-ai">Hỏi Trợ lý AI</button></div></li>
+          <li><strong>Cài ra màn hình chính</strong><p>Mất mạng vẫn mở được trang số khẩn cấp và tổng đài ngân hàng. Phần kiểm tra cần có mạng.</p>
+            <div class="actions"><button type="button" class="btn" data-install-trigger>Cài ứng dụng</button></div></li>
+        </ol>
+      </section>
+    </div>
+  </dialog>
+
   <div id="toast" class="toast hidden" role="alert"></div>
 
   <script src="/ui-shell.js"></script>
@@ -1450,5 +1513,6 @@
   <script src="/i18n-engine.js"></script>
   <script src="/motion-polish.js"></script>
   <script src="/unified-apps.js"></script>
+  <script src="/user-guide.js"></script>
 </body>
 </html>
