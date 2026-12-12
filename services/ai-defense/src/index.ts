@@ -23,6 +23,12 @@ import {
   handleOpenAiChatCompletions,
   type OpenAiChatCompletionRequest,
 } from "./openai-proxy";
+import {
+  getActivePolicy,
+  updateActivePolicy,
+  type TenantDefensePolicy,
+  type TenantPolicyPatch,
+} from "./policy-engine";
 import { inspectPromptMultiLayer } from "./prompt-firewall";
 import { factCheckClaimWithRag, getRagKnowledgeBaseSize } from "./rag-fact-checker";
 import { evaluateMultiTurnSession } from "./session-guard";
@@ -33,6 +39,11 @@ import {
   registerSseClient,
   type SocMetricsSnapshot,
 } from "./soc-telemetry";
+import {
+  inspectAgentToolCall,
+  type ToolCallInspectRequest,
+  type ToolCallInspectResponse,
+} from "./tool-call-guard";
 
 /**
  * MÁY 2 (NHÂN) — AI DEFENSE SERVICE (Port 4001)
@@ -91,6 +102,7 @@ export function createAiDefenseServer(): Server {
     const baseSecHeaders = buildCorsAndSecurityHeaders(req.headers.origin);
     const secHeaders: Record<string, string> = {
       ...baseSecHeaders,
+      "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
       "Access-Control-Allow-Headers": `${baseSecHeaders["Access-Control-Allow-Headers"]}, X-Session-Id`,
       "Access-Control-Expose-Headers": EXPOSED_DEFENSE_HEADERS,
     };
@@ -577,7 +589,160 @@ export function createAiDefenseServer(): Server {
       return;
     }
 
-    // 10. GET /api/v1/defense/metrics — Live SOC Metrics cho Dashboard M4
+    // 10. POST /api/v1/defense/inspect-tool-call — AI Agent Tool-Call & MCP Guard (OWASP LLM06)
+    if (req.method === "POST" && pathname === "/api/v1/defense/inspect-tool-call") {
+      const parsed = await readJsonBody<ToolCallInspectRequest>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const result = inspectAgentToolCall(parsed.data);
+      const latencyMs = Math.round(performance.now() - started);
+      const auditEntry = recordAuditEvent("TOOL_CALL_GUARD", {
+        toolName: result.toolName,
+        agentId: result.agentId ?? "unknown",
+        verdict: result.verdict,
+        riskScore: result.riskScore,
+        riskLevel: result.riskLevel,
+        violationCount: result.violations.length,
+        primaryCategory: result.violations[0]?.category ?? "NONE",
+      });
+
+      const mappedVerdict =
+        result.verdict === "BLOCK"
+          ? "BLOCK"
+          : result.verdict === "REQUIRE_HUMAN_APPROVAL"
+            ? "HOLD_GUARDIAN"
+            : "ALLOW";
+
+      recordTelemetry({
+        endpoint: "toolCallGuard",
+        verdict: mappedVerdict,
+        attackType: result.violations.length > 0 ? "EXCESSIVE_AGENCY_TOOL_CALL" : undefined,
+        latencyMs,
+      });
+
+      if (result.verdict !== "ALLOW") {
+        emitSocAlert({
+          id: requestId,
+          timestamp: new Date().toISOString(),
+          source: "TOOL_CALL_GUARD",
+          verdict: result.verdict,
+          riskLevel: result.riskLevel,
+          riskScore: result.riskScore,
+          attackType: result.violations[0]?.category ?? "EXCESSIVE_AGENCY_TOOL_CALL",
+          piiRedactedCount: 0,
+          summary: `Tool-Call Guard (${result.verdict}) on '${result.toolName}': ${result.violations[0]?.detail ?? result.recommendation}`,
+          auditHash: auditEntry.hash,
+        });
+      }
+
+      sendEnvelope<ToolCallInspectResponse>(
+        200,
+        {
+          success: true,
+          data: result,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs,
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 11. GET & PUT /api/v1/defense/policies — Dynamic Tenant Policy Engine
+    if (req.method === "GET" && pathname === "/api/v1/defense/policies") {
+      sendEnvelope<TenantDefensePolicy>(
+        200,
+        {
+          success: true,
+          data: getActivePolicy(),
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs: Math.round(performance.now() - started),
+            engine: "deterministic-rules-fallback",
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    if (req.method === "PUT" && pathname === "/api/v1/defense/policies") {
+      const parsed = await readJsonBody<TenantPolicyPatch>(req);
+      if (!parsed.ok) {
+        sendEnvelope(
+          400,
+          {
+            success: false,
+            error: { code: "INVALID_BODY", message: parsed.error },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
+
+      const updated = updateActivePolicy(parsed.data);
+      const auditEntry = recordAuditEvent("POLICY_UPDATED", {
+        mode: updated.mode,
+        blockPromptInjection: updated.blockPromptInjection,
+        redactPii: updated.redactPii,
+        crescendoBlockThreshold: updated.crescendoBlockThreshold,
+        customKeywordsCount: updated.customBlockedKeywords.length,
+        requireHumanApprovalOverVnd: updated.requireHumanApprovalOverVnd,
+        version: updated.version,
+      });
+
+      sendEnvelope<TenantDefensePolicy>(
+        200,
+        {
+          success: true,
+          data: updated,
+          meta: {
+            requestId,
+            service: "ai-defense",
+            latencyMs: Math.round(performance.now() - started),
+            engine: "deterministic-rules-fallback",
+            auditHash: auditEntry.hash,
+            timestamp: new Date().toISOString(),
+          },
+        },
+        rateHeaders,
+      );
+      return;
+    }
+
+    // 12. GET /api/v1/defense/metrics — Live SOC Metrics cho Dashboard M4
     if (req.method === "GET" && pathname === "/api/v1/defense/metrics") {
       const snapshot = getSocMetricsSnapshot();
       sendEnvelope<SocMetricsSnapshot>(

@@ -11,7 +11,13 @@ import { getSessionGuardStats } from "./session-guard";
 export interface SocAlertEvent {
   id: string;
   timestamp: string;
-  source: "PROMPT_FIREWALL" | "OPENAI_PROXY" | "RAG_FACT_CHECK" | "OUTPUT_GUARD" | "EDGE_RATE_LIMIT";
+  source:
+    | "PROMPT_FIREWALL"
+    | "OPENAI_PROXY"
+    | "RAG_FACT_CHECK"
+    | "OUTPUT_GUARD"
+    | "TOOL_CALL_GUARD"
+    | "EDGE_RATE_LIMIT";
   verdict: string;
   riskLevel: RiskLevel;
   riskScore: number;
@@ -40,6 +46,7 @@ export interface SocMetricsSnapshot {
     openaiProxy: number;
     factCheck: number;
     guardOutput: number;
+    toolCallGuard: number;
   };
   sessions: {
     activeSessions: number;
@@ -72,6 +79,7 @@ const attackBreakdown: Record<string, number> = {
   CRESCENDO_MULTI_TURN: 0,
   CANARY_LEAK: 0,
   MARKDOWN_EXFIL: 0,
+  EXCESSIVE_AGENCY_TOOL_CALL: 0,
 };
 
 const piiByKind: Record<PiiKind, number> = {
@@ -89,6 +97,7 @@ const endpointCounts = {
   openaiProxy: 0,
   factCheck: 0,
   guardOutput: 0,
+  toolCallGuard: 0,
 };
 
 const latencySamples: number[] = [];
@@ -117,7 +126,12 @@ export function recordPiiSaved(entities: readonly PiiEntityMatch[]): number {
 export function recordTelemetry(params: {
   endpoint: keyof typeof endpointCounts;
   verdict?: ActionVerdict;
-  attackType?: InjectionAttackType | "CRESCENDO_MULTI_TURN" | "CANARY_LEAK" | "MARKDOWN_EXFIL";
+  attackType?:
+    | InjectionAttackType
+    | "CRESCENDO_MULTI_TURN"
+    | "CANARY_LEAK"
+    | "MARKDOWN_EXFIL"
+    | "EXCESSIVE_AGENCY_TOOL_CALL";
   extraAttackTags?: string[];
   piiEntities?: readonly PiiEntityMatch[];
   latencyMs: number;

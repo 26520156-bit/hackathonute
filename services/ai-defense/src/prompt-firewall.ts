@@ -14,6 +14,7 @@ import {
   scanPromptInjectionBaseline,
 } from "@hackathon/security-core";
 import { analyzePromptSemanticsWithGemini } from "./gemini-client";
+import { findMatchedCustomKeywords, getActivePolicy } from "./policy-engine";
 
 /**
  * Pipeline Phòng thủ Đa tầng LLM Firewall:
@@ -111,9 +112,10 @@ function resolveVerdict(
 export async function inspectPromptMultiLayer(
   request: LlmGatewayInspectRequest,
 ): Promise<PromptFirewallOutcome> {
+  const policy = getActivePolicy();
   const rawPrompt = typeof request.prompt === "string" ? request.prompt : "";
   const mode = request.mode === "CITIZEN_ASSISTANT" ? "CITIZEN_ASSISTANT" : "ENTERPRISE_STRICT";
-  const shouldRedact = request.redactPiiBeforeLlm !== false;
+  const shouldRedact = policy.redactPii && request.redactPiiBeforeLlm !== false;
 
   // Tầng 1: Chuẩn hóa chống né luật (Zero-width, Bidi, Homoglyphs)
   const normalized = normalizeForRules(rawPrompt);
@@ -136,6 +138,16 @@ export async function inspectPromptMultiLayer(
         highestWeight = rule.weight;
         primaryAttackType = rule.type;
       }
+    }
+  }
+
+  // Kiểm tra từ khóa cấm động theo Dynamic Tenant Policy
+  const customKeywordHits = findMatchedCustomKeywords(rawPrompt);
+  if (customKeywordHits.length > 0) {
+    matchedRules.add(`tenant-policy-keyword:${customKeywordHits[0]}`);
+    extendedScore = Math.max(extendedScore, 75);
+    if (primaryAttackType === "NONE") {
+      primaryAttackType = "DIRECT_PROMPT_INJECTION";
     }
   }
 
@@ -184,7 +196,20 @@ export async function inspectPromptMultiLayer(
     }
   }
 
-  const verdict = resolveVerdict(finalScore, primaryAttackType, piiResult.entities.length, mode);
+  const effectiveMode =
+    policy.mode === "BALANCED" ? "CITIZEN_ASSISTANT" : mode;
+  let verdict = resolveVerdict(
+    finalScore,
+    primaryAttackType,
+    shouldRedact ? piiResult.entities.length : 0,
+    effectiveMode,
+  );
+
+  // Áp dụng công tắc Dynamic Policy (MONITOR_ONLY hoặc tắt blockPromptInjection)
+  if (verdict === "BLOCK" && (policy.mode === "MONITOR_ONLY" || !policy.blockPromptInjection)) {
+    verdict = "WARN";
+    matchedRules.add("policy-monitor-override");
+  }
 
   const safeResponseOverride =
     verdict === "BLOCK"

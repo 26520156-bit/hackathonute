@@ -6,6 +6,7 @@ import {
   inspectLlmOutputSafety,
   redactPiiForLlm,
 } from "@hackathon/security-core";
+import { getActivePolicy } from "./policy-engine";
 import { inspectPromptMultiLayer } from "./prompt-firewall";
 import { evaluateMultiTurnSession, type MultiTurnAssessment } from "./session-guard";
 
@@ -181,12 +182,13 @@ export async function handleOpenAiChatCompletions(
   body: OpenAiChatCompletionRequest,
   sessionHeader?: string,
 ): Promise<OpenAiProxyResult> {
+  const policy = getActivePolicy();
   const model = body.model?.trim() || "ai-defense-shield-v1";
   const messages = Array.isArray(body.messages) ? body.messages : [];
   const mode = body.mode === "CITIZEN_ASSISTANT" ? "CITIZEN_ASSISTANT" : "ENTERPRISE_STRICT";
   const sessionId = body.session_id?.trim() || sessionHeader?.trim() || body.user?.trim() || "";
 
-  // 1. Trích xuất toàn bộ nội dung user để quét Prompt Injection & Che PII
+  // 1. Trích xuất toàn bộ nội dung user để quét Prompt Injection & Che PII (theo Dynamic Policy)
   const userTexts: string[] = [];
   const sanitizedMessages: Array<{ role: string; content: string }> = [];
   const allPiiMap = new Map<string, PiiEntityMatch>();
@@ -196,17 +198,24 @@ export async function handleOpenAiChatCompletions(
     if (msg.role === "user") {
       userTexts.push(rawText);
     }
-    const pii = redactPiiForLlm(rawText);
-    for (const entity of pii.entities) {
-      const k = `${entity.kind}:${entity.maskedValue}`;
-      const existing = allPiiMap.get(k);
-      if (existing) existing.count += entity.count;
-      else allPiiMap.set(k, { ...entity });
+    if (policy.redactPii) {
+      const pii = redactPiiForLlm(rawText);
+      for (const entity of pii.entities) {
+        const k = `${entity.kind}:${entity.maskedValue}`;
+        const existing = allPiiMap.get(k);
+        if (existing) existing.count += entity.count;
+        else allPiiMap.set(k, { ...entity });
+      }
+      sanitizedMessages.push({
+        role: msg.role,
+        content: pii.sanitizedText,
+      });
+    } else {
+      sanitizedMessages.push({
+        role: msg.role,
+        content: rawText,
+      });
     }
-    sanitizedMessages.push({
-      role: msg.role,
-      content: pii.sanitizedText,
-    });
   }
 
   const combinedUserPrompt = userTexts.join("\n").trim();
