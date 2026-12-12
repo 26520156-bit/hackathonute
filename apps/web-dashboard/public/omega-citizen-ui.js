@@ -16,29 +16,19 @@
       .replace(/"/g, "&quot;");
   }
 
-  async function postJson(url, body) {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    return res.json();
-  }
+  const ui = window.ui;
+  const { postJson } = ui;
 
   function renderBadge(id, env) {
-    if (typeof window.renderSourceBadge === "function") {
-      window.renderSourceBadge(id, env, ":4002");
-    }
+    window.renderSourceBadge(id, env, ":4002");
   }
 
   // ========================================================================
   // 1. BINARY JPEG DQT 8x8 THERMAL MATRIX + STIX 2.1 DOWNLOAD
   // ========================================================================
-  function dqtHeatStyle(val, refVal) {
+  function dqtHeatClass(val, refVal) {
     const diff = Math.abs(val - refVal);
-    if (diff === 0) return "background:rgba(16,185,129,0.18);color:#a7f3d0;border-color:rgba(16,185,129,0.4)";
-    if (diff <= 3) return "background:rgba(245,158,11,0.24);color:#fde68a;border-color:rgba(245,158,11,0.55)";
-    return "background:rgba(239,68,68,0.34);color:#fee2e2;border-color:#ef4444";
+    return diff === 0 ? "" : diff <= 3 ? "near" : "far";
   }
 
   async function runBinaryDqt(preset) {
@@ -56,23 +46,22 @@
         for (let c = 0; c < mat[r].length; c++) {
           const v = mat[r][c];
           const rv = ref[r]?.[c] ?? v;
-          html += `<span class="dqt-cell mono" style="${dqtHeatStyle(v, rv)}" title="DQT[${r},${c}]=${v} (Chuẩn điện thoại=${rv})">${v}</span>`;
+          html += `<span class="dqt-cell ${dqtHeatClass(v, rv)}" title="Ô ${r + 1},${c + 1}: ${v}, ảnh điện thoại: ${rv}">${v}</span>`;
         }
       }
       grid.innerHTML = html;
     }
 
-    const banner = $("dqtVerdictBanner");
-    if (banner) {
-      const bad = d.verdict !== "AUTHENTIC_LIKELY";
-      banner.className = `big-verdict-banner ${bad ? "danger" : "safe"}`;
-      banner.innerHTML = `<span>${escapeHtml(d.dqtSignature)}</span><span class="mono">${d.verdict} (${d.riskScore}/100)</span>`;
-    }
+    const bad = d.verdict !== "AUTHENTIC_LIKELY";
+    ui.verdict(
+      "dqtVerdictBanner",
+      bad ? "danger" : "safe",
+      bad ? "Bảng nén không phải của điện thoại. Ảnh đã đi qua phần mềm chỉnh sửa." : "Bảng nén đúng của ảnh chụp bằng điện thoại.",
+      `${d.dqtSignature}. Điểm nghi ngờ ${d.riskScore}/100`,
+    );
     if ($("dqtExifStatus")) $("dqtExifStatus").textContent = d.exifStatus;
-    if ($("dqtCopyMoveCount")) $("dqtCopyMoveCount").textContent = `${d.copyMoveClonedBlocks} cặp khối`;
-    if ($("dqtSignalsList")) {
-      $("dqtSignalsList").innerHTML = (d.signals || []).map((s) => `<li>${escapeHtml(s)}</li>`).join("");
-    }
+    if ($("dqtCopyMoveCount")) $("dqtCopyMoveCount").textContent = d.copyMoveClonedBlocks ? `${d.copyMoveClonedBlocks} cặp` : "Không có";
+    ui.list("dqtSignalsList", d.signals);
   }
 
   async function downloadStixBundle() {
@@ -94,7 +83,7 @@
     URL.revokeObjectURL(url);
 
     if ($("stixDownloadStatus")) {
-      $("stixDownloadStatus").textContent = `✓ Đã xuất OASIS STIX 2.1 (${env.data.objectCount} objects · SHA-256: ${String(env.data.bundleSha256).slice(0, 14)}…)`;
+      $("stixDownloadStatus").textContent = `Đã tải, gồm ${env.data.objectCount} đối tượng.`;
     }
   }
 
@@ -113,16 +102,19 @@
 
     $("omegaNlpResult")?.classList.remove("hidden");
     const bad = d.verdict === "BLOCK";
-    $("omegaNlpBanner").className = `big-verdict-banner ${bad ? "danger" : d.verdict === "WARN" ? "warn" : "safe"}`;
-    $("omegaNlpBanner").innerHTML = `<span>Giải mã: "${escapeHtml(d.decodedText)}"</span><span class="mono">${d.verdict} (${d.riskScore}/100)</span>`;
+    ui.verdict(
+      "omegaNlpBanner",
+      bad ? "danger" : d.verdict === "WARN" ? "warn" : "safe",
+      `Câu thật là: "${d.decodedText}"`,
+      `Điểm rủi ro ${d.riskScore}/100`,
+    );
 
     $("omegaNlpLayers").innerHTML = (d.layers || [])
       .map(
         (l) => `
-          <div class="nlp-step-row ${l.changed ? "changed" : ""}">
-            <span class="mono step-num">L${l.step}</span>
-            <strong>${escapeHtml(l.name)}</strong>
-            <code class="mono">${escapeHtml(l.output)}</code>
+          <div class="step ${l.changed ? "" : "same"}">
+            <strong>${escapeHtml(l.name.replace(/^Tầng \d+ · /, ""))}</strong>
+            <p class="mono">${l.changed ? escapeHtml(l.output) : "Không đổi"}</p>
           </div>
         `,
       )
@@ -152,7 +144,7 @@
     if (!q) return;
 
     if (progressEl) {
-      progressEl.textContent = `Tình huống ${dojoState.currentIdx + 1} / ${dojoState.questions.length} · Kênh: ${q.channel}`;
+      progressEl.textContent = `Tình huống ${dojoState.currentIdx + 1} trong ${dojoState.questions.length}, qua ${q.channel}`;
     }
     if ($("dojoQuestionTitle")) $("dojoQuestionTitle").textContent = q.title;
     if ($("dojoQuestionPrompt")) $("dojoQuestionPrompt").textContent = q.prompt;
@@ -161,26 +153,47 @@
     $("dojoQuestionCard")?.classList.remove("hidden");
   }
 
+  function waitForNext(label, next) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-primary";
+    btn.textContent = label;
+    btn.style.marginTop = "20px";
+    $("dojoFeedbackBox").after(btn);
+    btn.focus({ preventScroll: true });
+    btn.addEventListener("click", () => {
+      btn.remove();
+      setAnswering(true);
+      next();
+    });
+  }
+
+  function setAnswering(on) {
+    $("btnDojoSafe").disabled = !on;
+    $("btnDojoScam").disabled = !on;
+  }
+
   async function answerDojo(choice) {
     const q = dojoState.questions[dojoState.currentIdx];
     if (!q) return;
+    setAnswering(false);
     dojoState.answers[q.id] = choice;
     const isCorrect = choice === q.correctAnswer;
 
     const fb = $("dojoFeedbackBox");
     if (fb) {
       fb.classList.remove("hidden");
-      fb.className = `audit-banner ${isCorrect ? "ok" : "fail"}`;
-      fb.textContent = `${isCorrect ? "✅ CHÍNH XÁC!" : "❌ CHƯA ĐÚNG!"} ${q.explanation}`;
+      fb.className = `audit-banner ${isCorrect ? "done" : "fail"}`;
+      fb.textContent = `${isCorrect ? "Đúng rồi." : "Chưa đúng."} ${ui.clean(q.explanation)}`;
     }
 
     if (dojoState.currentIdx + 1 < dojoState.questions.length) {
-      setTimeout(() => {
+      waitForNext("Câu tiếp theo", () => {
         dojoState.currentIdx += 1;
         renderDojoQuestion();
-      }, 950);
+      });
     } else {
-      setTimeout(() => finishDojo(), 850);
+      waitForNext("Xem kết quả", finishDojo);
     }
   }
 
@@ -196,7 +209,7 @@
     $("dojoQuestionCard")?.classList.add("hidden");
     $("dojoCertCard")?.classList.remove("hidden");
     if ($("dojoScoreNum")) $("dojoScoreNum").textContent = `${d.immunityScore}/100`;
-    if ($("dojoRankText")) $("dojoRankText").textContent = `${d.rank} (${d.correctCount}/${d.totalQuestions} câu đúng)`;
+    if ($("dojoRankText")) $("dojoRankText").textContent = `Đúng ${d.correctCount} trong ${d.totalQuestions} câu`;
     if ($("dojoCertPlayer")) $("dojoCertPlayer").textContent = d.playerName;
     if ($("dojoCertId")) $("dojoCertId").textContent = d.certId;
     if ($("dojoCertHash")) $("dojoCertHash").textContent = d.certificateSha256;
@@ -219,6 +232,8 @@
     $("btnDojoSafe")?.addEventListener("click", () => answerDojo("SAFE"));
     $("btnDojoScam")?.addEventListener("click", () => answerDojo("SCAM"));
     $("btnDojoQuickComplete")?.addEventListener("click", () => {
+      $("dojoFeedbackBox").nextElementSibling?.remove();
+      setAnswering(true);
       dojoState.questions.forEach((q) => {
         dojoState.answers[q.id] = q.correctAnswer;
       });
@@ -226,8 +241,8 @@
     });
     $("btnDojoRestart")?.addEventListener("click", loadDojo);
 
-    runBinaryDqt("PHOTOSHOP_ZALO_NO_EXIF");
-    loadDojo();
+    ui.onFirstOpen("dqt", () => runBinaryDqt("IPHONE_ORIGINAL"));
+    ui.onFirstOpen("dojo", loadDojo);
   }
 
   if (document.readyState === "loading") {

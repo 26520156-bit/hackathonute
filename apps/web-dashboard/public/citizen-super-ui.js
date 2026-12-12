@@ -14,26 +14,11 @@
       .replace(/>/g, "&gt;");
   }
 
-  async function postJson(url, body) {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    return res.json();
-  }
+  const ui = window.ui;
+  const { postJson } = ui;
 
   function setBadge(id, envOrMeta) {
-    if (typeof window.renderSourceBadge === "function") {
-      window.renderSourceBadge(id, envOrMeta, ":4002");
-      return;
-    }
-    const el = $(id);
-    if (!el || !envOrMeta) return;
-    const isLive = envOrMeta.viaLiveService === true || envOrMeta.service === "anti-scam";
-    const ms = envOrMeta.meta?.latencyMs ?? envOrMeta.latencyMs ?? 1;
-    el.className = `engine-badge ${isLive ? "live" : "fallback"}`;
-    el.textContent = isLive ? `● LIVE BACKEND (:4002) · ${ms}ms` : `⚡ LOCAL FALLBACK · ${ms}ms`;
+    window.renderSourceBadge(id, envOrMeta, ":4002");
   }
 
   // ========================================================================
@@ -62,24 +47,27 @@
     setBadge("xaiBadge", env.meta);
 
     $("xaiResult").classList.remove("hidden");
-    const tone = d.totalRiskScore >= 75 ? "danger" : d.totalRiskScore >= 45 ? "warn" : "safe";
-    $("xaiVerdictBanner").className = `big-verdict-banner ${tone}`;
-    $("xaiVerdictBanner").innerHTML = `<span>${escapeHtml(d.summary)}</span><span>XAI Score: ${d.totalRiskScore}/100 · GPS: ${d.haversineSpeedKmh.toLocaleString("vi-VN")} km/h</span>`;
+    const tone = ["BLOCK", "HOLD_GUARDIAN"].includes(d.verdict) ? "danger" : d.verdict === "WARN" ? "warn" : "safe";
+    ui.verdict(
+      "xaiVerdictBanner",
+      tone,
+      tone === "danger"
+        ? "Giao dịch này cần người giám hộ duyệt và chờ 30 giây."
+        : tone === "warn"
+          ? "Có điểm bất thường. Xác minh người nhận trước khi chuyển."
+          : "Bảy yếu tố đều trong mức bình thường.",
+      `Điểm rủi ro ${d.totalRiskScore}/100`,
+    );
 
-    $("xaiBarsContainer").innerHTML = (d.factors || [])
+    $("xaiBarsContainer").innerHTML = [...(d.factors || [])]
+      .sort((a, b) => b.score - a.score)
       .map((f) => {
         const pct = Math.min(100, Math.round((f.score / Math.max(1, f.maxWeight)) * 100));
-        const barCls = f.triggered ? (pct >= 75 ? "danger" : "warn") : "safe";
         return `
-          <div class="xai-bar-row">
-            <div class="xai-bar-head">
-              <strong>${escapeHtml(f.label)}</strong>
-              <span class="mono">+${f.score} / ${f.maxWeight}đ</span>
-            </div>
-            <div class="xai-bar-track">
-              <div class="xai-bar-fill ${barCls}" style="width:${pct}%"></div>
-            </div>
-            <div class="xai-bar-note">${escapeHtml(f.explanation)}</div>
+          <div class="bar-row">
+            <div><span>${escapeHtml(f.label.replace(/^\d+\.\s*/, ""))}</span><strong>${f.triggered ? `+${f.score}` : "0"}</strong></div>
+            ${f.triggered ? `<div class="bar-track"><div style="width:${pct}%"></div></div>` : ""}
+            <p>${escapeHtml(ui.clean(f.explanation))}</p>
           </div>
         `;
       })
@@ -114,8 +102,12 @@
 
     guardianState.challengeId = String(d.challengeId || "");
     guardianState.countdown = Number(d.coolingOffSeconds || 30);
-    $("grdStatusBox").className = "audit-banner ok";
-    $("grdStatusBox").textContent = `${d.message} (Mã phiên: ${guardianState.challengeId})`;
+    $("grdStatusBox").className = `audit-banner ${d.ok === false ? "fail" : "ok"}`;
+    $("grdStatusBox").textContent = ui.clean(d.message);
+    if (d.ok === false) {
+      updateRing(0);
+      return;
+    }
     $("grdControls").classList.remove("hidden");
 
     if (guardianState.timerId) clearInterval(guardianState.timerId);
@@ -143,8 +135,8 @@
     if (!env.success || !env.data) return;
     const d = env.data;
     const isOk = d.status === "APPROVED" || d.status === "REJECTED";
-    $("grdStatusBox").className = `audit-banner ${isOk ? "ok" : "fail"}`;
-    $("grdStatusBox").textContent = d.message;
+    $("grdStatusBox").className = `audit-banner ${isOk ? "done" : "fail"}`;
+    $("grdStatusBox").textContent = ui.clean(d.message);
   }
 
   async function triggerPanicLock24h() {
@@ -158,14 +150,14 @@
     if (guardianState.timerId) clearInterval(guardianState.timerId);
     updateRing(0);
     $("grdStatusBox").className = "audit-banner fail";
-    $("grdStatusBox").textContent = `${d.message} · Mã niêm phong: ${d.freezeCode} (SHA-256: ${String(env.meta?.auditHash || "").slice(0, 14)}…)`;
+    $("grdStatusBox").textContent = `${ui.clean(d.message)} Mã khóa: ${d.freezeCode}.`;
   }
 
   // ========================================================================
   // 3. CRYPTO / PIG-BUTCHERING & WEB3 DRAINER SCANNER
   // ========================================================================
   const CRYPTO_SAMPLES = {
-    pig: "Chúc mừng tài khoản sàn USDT lãi suất 18% ngày đạt 45,000 USDT! Để giải băng tài khoản USDT và rút tiền, anh cần đóng thuế 20% (9,000 USDT) trong hôm nay.",
+    pig: "Chúc mừng tài khoản sàn USDT lãi suất 18% ngày đạt 45,000 USDT! Anh cần đóng thuế 20% (9,000 USDT) và phí giải băng trong hôm nay thì mới rút được tiền.",
     seed: "Bộ phận hỗ trợ ví MetaMask/TrustWallet yêu cầu anh nhập 12 từ khóa Seed Phrase (cụm từ khôi phục) vào https://wallet-sync.example để tránh mất tài sản.",
     drainer:
       "Claim Airdrop 5,000 USDT -> Connect Wallet -> Sign tx: 0x095ea7b3 approve(0xEvilDrainer, MAX_UINT256 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff) & setApprovalForAll(true)",
@@ -183,10 +175,18 @@
 
     $("cryptoResult").classList.remove("hidden");
     const tone = d.riskScore >= 60 ? "danger" : d.riskScore >= 30 ? "warn" : "safe";
-    $("cryptoVerdictBanner").className = `big-verdict-banner ${tone}`;
-    $("cryptoVerdictBanner").innerHTML = `<span>${tone === "danger" ? "🚨 NGUY HIỂM WEB3 / LỪA ĐẢO CRYPTO!" : "✅ CHƯA PHÁT HIỆN RỦI RO CRYPTO"}</span><span>${d.scamType} (${d.riskScore}/100)</span>`;
-    $("cryptoIndicators").innerHTML = (d.indicators || []).map((i) => `<li>${escapeHtml(i)}</li>`).join("");
-    $("cryptoAdvice").textContent = d.urgentAdvice;
+    ui.verdict(
+      "cryptoVerdictBanner",
+      tone,
+      tone === "danger"
+        ? "Đây là kiểu lừa lấy tiền số. Đừng chuyển thêm, đừng ký và đừng đưa cụm từ khôi phục."
+        : tone === "warn"
+          ? "Có điểm đáng ngờ. Kiểm tra tên miền sàn trước khi làm tiếp."
+          : "Không thấy kiểu lừa quen thuộc. Vẫn đừng đưa cụm từ khôi phục cho ai.",
+      `Điểm rủi ro ${d.riskScore}/100`,
+    );
+    ui.list("cryptoIndicators", d.indicators, "Không có dấu hiệu cụ thể nào.");
+    $("cryptoAdvice").textContent = ui.clean(d.urgentAdvice);
   }
 
   function initCitizenSuperUi() {

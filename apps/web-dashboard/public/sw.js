@@ -1,8 +1,9 @@
-const CACHE_NAME = "ai-defense-shield-2026-v7";
+const CACHE_NAME = "ai-defense-shield-2026-v8";
 const APP_SHELL = [
   "/",
   "/index.html",
   "/styles.css",
+  "/ui-shell.js",
   "/app.js",
   "/ela-xray.js",
   "/graph-visualizer.js",

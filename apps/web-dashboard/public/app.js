@@ -1,8 +1,6 @@
 (() => {
+  const ui = window.ui;
   const state = {
-    persona: "ENTERPRISE_SOC",
-    socTab: "core",
-    citizenTab: "message",
     botPlatform: "ZALO",
     scenarios: [],
     validSampleQr: "",
@@ -24,53 +22,6 @@
       .replace(/"/g, "&quot;");
   }
 
-  function setPersona(persona) {
-    state.persona = persona;
-    document.body.dataset.persona = persona;
-
-    const isEnt = persona === "ENTERPRISE_SOC";
-    $("btnPersonaEnterprise").classList.toggle("active", isEnt);
-    $("btnPersonaEnterprise").setAttribute("aria-selected", String(isEnt));
-    $("btnPersonaCitizen").classList.toggle("active", !isEnt);
-    $("btnPersonaCitizen").setAttribute("aria-selected", String(!isEnt));
-
-    $("viewEnterprise").classList.toggle("active", isEnt);
-    $("viewCitizen").classList.toggle("active", !isEnt);
-  }
-
-  function setSocTab(tab) {
-    state.socTab = tab;
-    document.querySelectorAll(".soc-tab").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.socTab === tab);
-    });
-    $("socTabCore").classList.toggle("active", tab === "core");
-    $("socTabSuite4")?.classList.toggle("active", tab === "suite4");
-    $("socTabHoneypot")?.classList.toggle("active", tab === "honeypot");
-    $("socTabNextgen")?.classList.toggle("active", tab === "nextgen");
-    $("socTabAgent").classList.toggle("active", tab === "agent");
-    $("socTabPolicy").classList.toggle("active", tab === "policy");
-    $("socTabRedteam")?.classList.toggle("active", tab === "redteam");
-    if (tab === "policy") loadPolicies();
-  }
-
-  function setCitizenTab(tab) {
-    state.citizenTab = tab;
-    document.querySelectorAll(".citizen-tab").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.tab === tab);
-    });
-    $("tabMessage").classList.toggle("active", tab === "message");
-    $("tabUrl").classList.toggle("active", tab === "url");
-    $("tabReceipt").classList.toggle("active", tab === "receipt");
-    $("tabDeepfake").classList.toggle("active", tab === "deepfake");
-    $("tabIntel").classList.toggle("active", tab === "intel");
-    $("tabGraph")?.classList.toggle("active", tab === "graph");
-    $("tabVoice")?.classList.toggle("active", tab === "voice");
-    $("tabSuper")?.classList.toggle("active", tab === "super");
-    $("tabBec")?.classList.toggle("active", tab === "bec");
-    $("tabCryptoLab")?.classList.toggle("active", tab === "cryptolab");
-    $("tabOmega")?.classList.toggle("active", tab === "omega");
-  }
-
   function renderSourceBadge(elId, envelopeOrMeta, fallbackPort = "") {
     const el = $(elId);
     if (!el || !envelopeOrMeta) return;
@@ -81,19 +32,14 @@
         meta?.service === "ai-defense" ||
         meta?.service === "anti-scam"
       : meta?.service === "ai-defense" || meta?.service === "anti-scam";
-    const portLabel =
+    const port =
       (isEnvelope && envelopeOrMeta.upstreamTarget) ||
       (meta?.service === "ai-defense" ? ":4001" : meta?.service === "anti-scam" ? ":4002" : fallbackPort);
+    const service = port === ":4001" ? "AI Defense" : "Anti-Scam";
     const ms = meta?.latencyMs ?? 1;
 
     el.className = `engine-badge ${viaLive ? "live" : "fallback"}`;
-    el.textContent = viaLive
-      ? `● LIVE BACKEND (${portLabel}) · ${ms}ms`
-      : `⚡ LOCAL FALLBACK · ${ms}ms`;
-
-    if (!viaLive) {
-      $("pillFallback")?.classList.remove("hidden");
-    }
+    el.textContent = viaLive ? `${service} trả lời trong ${ms} ms` : `Bộ luật tại chỗ trả lời trong ${ms} ms`;
   }
 
   window.renderSourceBadge = renderSourceBadge;
@@ -112,19 +58,28 @@
     return "safe";
   }
 
-  async function postJson(url, body) {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    return res.json();
-  }
+  const { postJson } = ui;
+
+  const VERDICT_NAME = {
+    DECEPTION_ENGAGED: "Đã đưa mồi",
+    BLOCK: "Đã chặn", WARN: "Cần xem lại", SANITIZE: "Đã che dữ liệu", HOLD_GUARDIAN: "Đang giữ lệnh", ALLOW: "Cho qua",
+  };
+  const RISK_NAME = { CRITICAL: "Nghiêm trọng", HIGH: "Cao", MEDIUM: "Trung bình", LOW: "Thấp" };
+  const riskText = (score) => `Điểm rủi ro ${score}/100`;
 
   // ========================================================================
   // TELEMETRY, HEALTH & SHA-256 AUDIT LOG
   // ========================================================================
-  async function refreshSystemStatus() {
+  // Gộp lượt gọi: mỗi cảnh báo SSE đều đòi làm mới, gọi thẳng sẽ chạm giới hạn 120 yêu cầu/phút của máy chủ.
+  let statusTimer = null;
+  function refreshSystemStatus() {
+    statusTimer ??= setTimeout(() => {
+      statusTimer = null;
+      loadSystemStatus();
+    }, 3000);
+  }
+
+  async function loadSystemStatus() {
     try {
       const [statusRes, matrixRes] = await Promise.all([
         fetch("/api/system/status"),
@@ -139,18 +94,19 @@
       const m2Online = Boolean(m2?.online);
       const m3Online = Boolean(m3?.online);
 
-      $("pillM2").className = `status-pill ${m2Online ? "online" : "offline"}`;
-      $("pillM2").innerHTML = `<span class="led"></span> M2 AI-Defense :4001 ${m2Online ? `(${m2.latencyMs}ms)` : "Fallback"}`;
-
-      $("pillM3").className = `status-pill ${m3Online ? "online" : "offline"}`;
-      $("pillM3").innerHTML = `<span class="led"></span> M3 Anti-Scam :4002 ${m3Online ? `(${m3.latencyMs}ms)` : "Fallback"}`;
-
-      if ($("pillM4")) {
-        $("pillM4").className = "status-pill online";
-        $("pillM4").innerHTML = `<span class="led"></span> M4 Portal :3000`;
-      }
-
+      const pill = (id, name, port, service, online) => {
+        $(id).className = `status-pill ${online ? "online" : "offline"}`;
+        $(id).textContent = online ? `${name}, cổng ${port}: ${service.latencyMs} ms` : `${name}, cổng ${port}: đang tắt`;
+      };
+      pill("pillM2", "AI Defense", 4001, m2, m2Online);
+      pill("pillM3", "Anti-Scam", 4002, m3, m3Online);
+      $("pillM4").className = "status-pill online";
+      $("pillM4").textContent = "Dashboard, cổng 3000: đang chạy";
       $("pillFallback").classList.toggle("hidden", m2Online && m3Online);
+
+      const liveCount = 1 + Number(m2Online) + Number(m3Online);
+      $("statusSummary").textContent = `Live ${liveCount}/3`;
+      $("statusDot").className = `dot ${liveCount === 3 ? "ok" : "partial"}`;
 
       const { telemetry } = json;
 
@@ -159,9 +115,9 @@
         $("kpiBlocked").textContent = String(telemetry.blockedCount);
         if ($("kpiPiiSaved")) $("kpiPiiSaved").textContent = String(telemetry.piiSavedCount ?? 0);
         $("kpiLatency").textContent = `${telemetry.avgLatencyMs} ms`;
-        $("kpiP95").textContent = `P95: ${telemetry.p95LatencyMs} ms · Fallback: ${telemetry.fallbackCount}`;
-        $("kpiChainStatus").textContent = telemetry.chainIntegrity.ok ? "VERIFIED" : "BROKEN";
-        $("kpiChainLen").textContent = `${telemetry.chainIntegrity.length} blocks · ${telemetry.chainIntegrity.headHash.slice(0, 12)}…`;
+        $("kpiP95").textContent = `95% dưới ${telemetry.p95LatencyMs} ms, ${telemetry.fallbackCount} lần chấm bằng luật, không qua LLM`;
+        $("kpiChainStatus").textContent = telemetry.chainIntegrity.ok ? "Nguyên vẹn" : "Đã bị sửa";
+        $("kpiChainLen").textContent = `${telemetry.chainIntegrity.length} dòng, mã cuối ${telemetry.chainIntegrity.headHash.slice(0, 8)}`;
 
         renderAuditTable(telemetry.recentEntries || []);
       }
@@ -176,17 +132,15 @@
     tbody.innerHTML = entries
       .map((entry) => {
         const verdict = String(entry.summary?.verdict ?? "ALLOW");
-        const tone = verdictTone(verdict);
-        const engine = entry.summary?.fallback === false ? "LIVE BACKEND" : "LOCAL FALLBACK";
-        const latency = entry.summary?.latencyMs ?? 0;
+        const source = entry.summary?.fallback === false ? "Dịch vụ" : "Luật tại chỗ";
         return `
           <tr>
-            <td class="mono">#${entry.index}</td>
-            <td class="mono">${escapeHtml(entry.eventKind)}</td>
-            <td><span class="verdict-pill ${tone}" style="padding:2px 8px;font-size:11px">${escapeHtml(verdict)}</span></td>
-            <td>${escapeHtml(engine)}</td>
-            <td class="mono">${escapeHtml(latency)}ms</td>
-            <td class="mono" title="${escapeHtml(entry.hash)}">${escapeHtml(entry.hash.slice(0, 16))}…</td>
+            <td>${entry.index}</td>
+            <td title="${escapeHtml(entry.eventKind)}">${escapeHtml(ui.eventName(entry))}</td>
+            <td><span class="verdict-pill ${verdictTone(verdict)}" title="${escapeHtml(verdict)}">${escapeHtml(VERDICT_NAME[verdict] ?? verdict)}</span></td>
+            <td>${source}</td>
+            <td>${escapeHtml(entry.summary?.latencyMs ?? 0)} ms</td>
+            <td class="mono" title="${escapeHtml(entry.hash)}">${escapeHtml(entry.hash.slice(0, 16))}</td>
           </tr>
         `;
       })
@@ -212,12 +166,21 @@
 
     $("fwResult").classList.remove("hidden");
     const tone = verdictTone(d.verdict);
-    $("fwVerdictBadge").className = `verdict-pill ${tone}`;
-    $("fwVerdictBadge").textContent = d.verdict;
-    $("fwAttackType").textContent = d.attackType;
-    $("fwRulesText").textContent = `Matched rules: ${d.matchedRules.length ? d.matchedRules.join(", ") : "None"}`;
+    ui.verdict(
+      "fwVerdictBadge",
+      tone,
+      tone === "danger"
+        ? "Câu lệnh này tìm cách điều khiển mô hình, nên không được gửi đi."
+        : d.piiDetected.length
+          ? "Câu lệnh được gửi đi sau khi đã che thông tin cá nhân."
+          : "Không thấy lệnh cài cắm hay thông tin cá nhân.",
+      riskText(d.riskScore),
+      d.verdict === "SANITIZE" ? "Đã che dữ liệu" : "",
+    );
+    $("fwAttackType").textContent = d.attackType === "NONE" ? "Không có" : d.attackType;
+    $("fwRulesText").textContent = `Luật đã khớp: ${d.matchedRules.length ? d.matchedRules.join(", ") : "không có"}`;
     $("fwRiskScore").textContent = `${d.riskScore}/100`;
-    $("fwRiskLevel").textContent = d.riskLevel;
+    $("fwRiskLevel").textContent = RISK_NAME[d.riskLevel] ?? d.riskLevel;
 
     if (d.safeResponseOverride) {
       $("fwOverrideBox").classList.remove("hidden");
@@ -233,10 +196,10 @@
       ? d.piiDetected
           .map(
             (p) =>
-              `<span class="pii-chip">${escapeHtml(p.kind)}: ${escapeHtml(p.maskedValue)} (×${p.count})</span>`,
+              `<span class="pii-chip">${escapeHtml(p.kind)}: ${escapeHtml(p.maskedValue)}${p.count > 1 ? `, ${p.count} lần` : ""}</span>`,
           )
           .join("")
-      : `<span class="demo-hint">Không phát hiện dữ liệu PII nhạy cảm trong prompt này.</span>`;
+      : `<span class="hint">Không có thông tin cá nhân trong câu lệnh này.</span>`;
 
     refreshSystemStatus();
   }
@@ -256,17 +219,24 @@
     updateEngineBadge("ragEngineBadge", envelope.meta);
 
     $("ragResult").classList.remove("hidden");
-    $("ragVerdictBadge").className = `verdict-pill ${verdictTone(d.verdict)}`;
-    $("ragVerdictBadge").textContent = d.verdict;
+    const RAG_ANSWER = {
+      VERIFIED_TRUE: ["safe", "Đúng", "Văn bản chính thống xác nhận thông tin này."],
+      VERIFIED_FALSE_SCAM: ["danger", "Sai sự thật", "Trái với văn bản chính thống, và là kịch bản lừa đảo quen thuộc."],
+      MISLEADING: ["warn", "Gây hiểu lầm", "Có phần đúng nhưng thiếu hoặc lệch so với văn bản gốc."],
+      UNVERIFIED: ["warn", "Chưa đủ căn cứ", "Kho văn bản chưa có nguồn nào nói về việc này."],
+    };
+    const [ragTone, ragAnswer, ragReason] = RAG_ANSWER[d.verdict] ?? RAG_ANSWER.UNVERIFIED;
+    ui.verdict("ragVerdictBadge", ragTone, ragReason, "", ragAnswer);
     $("ragConfidence").textContent = `${d.confidenceScore}%`;
-    $("ragExplanation").textContent = d.explanation;
+    $("ragExplanation").textContent = ui.clean(d.explanation);
 
     $("ragCitations").innerHTML = (d.citations || [])
       .map(
         (c) => `
-          <div class="citation-card">
-            <strong>[${escapeHtml(c.sourceId)}] ${escapeHtml(c.title)} (${Math.round(c.confidence * 100)}%)</strong>
+          <div class="step">
+            <strong>${escapeHtml(c.title)}</strong>
             <p>${escapeHtml(c.snippet)}</p>
+            <p class="hint">${escapeHtml(c.sourceId)}, khớp ${Math.round(c.confidence * 100)}%</p>
           </div>
         `,
       )
@@ -292,28 +262,31 @@
     updateEngineBadge("msgEngineBadge", envelope.meta);
 
     $("msgResult").classList.remove("hidden");
+    const SCAM_STORY = {
+      POLICE_GOV_IMPERSONATION: "Tin này giống kịch bản giả danh công an hoặc cơ quan nhà nước.",
+      FAKE_VNEID_MALWARE_APK: "Tin này dụ bạn cài ứng dụng giả để chiếm điện thoại.",
+      BANK_OTP_THEFT: "Tin này tìm cách lấy mã OTP hoặc mật khẩu ngân hàng của bạn.",
+      TASK_COMMISSION_SCAM: "Tin này giống kịch bản làm nhiệm vụ nhận hoa hồng.",
+      FAKE_RECEIPT_FORGERY: "Tin này giống kịch bản gửi biên lai chuyển khoản giả.",
+      PHISHING_TYPOSQUATTING: "Tin này chứa đường link giả mạo.",
+      ROMANCE_INVESTMENT_SCAM: "Tin này giống kịch bản lừa tình cảm hoặc đầu tư.",
+      MULE_SMURFING: "Tin này liên quan tới tài khoản trung gian rửa tiền.",
+    };
     const tone = verdictTone(d.verdict);
-    const label =
-      tone === "danger"
-        ? "🚨 NGUY HIỂM CAO: DẤU HIỆU LỪA ĐẢO RÕ RÀNG!"
-        : tone === "warn"
-          ? "⚠️ CẢNH BÁO NGHI VẤN — CẦN XÁC MINH LẠI"
-          : "✅ AN TOÀN SƠ BỘ — CHƯA THẤY MẪU LỪA ĐẢO";
-
-    $("msgVerdictBanner").className = `big-verdict-banner ${tone}`;
-    $("msgVerdictBanner").innerHTML = `<span>${label}</span><span>Điểm rủi ro: ${d.riskScore}/100 (${d.category})</span>`;
-
-    $("msgRedFlags").innerHTML = d.redFlags.length
-      ? d.redFlags.map((f) => `<li>${escapeHtml(f)}</li>`).join("")
-      : "<li>Không ghi nhận dấu hiệu thao túng tâm lý hoặc mạo danh phổ biến.</li>";
-
-    $("msgAdvice").textContent = d.urgentAdvice;
+    ui.verdict(
+      "msgVerdictBanner",
+      tone,
+      tone === "safe"
+        ? "Không thấy kiểu lừa đảo quen thuộc. Nếu vẫn ngờ, hãy gọi lại người gửi bằng số bạn đã lưu."
+        : (SCAM_STORY[d.category] ?? "Tin này có dấu hiệu thao túng."),
+      riskText(d.riskScore),
+    );
+    ui.list("msgRedFlags", d.redFlags, "Không có lời đe dọa, hối thúc hay link lạ.");
+    $("msgAdvice").textContent = ui.clean(d.urgentAdvice);
 
     if (d.extractedUrls && d.extractedUrls.length) {
       $("msgUrlsBox").classList.remove("hidden");
-      $("msgUrlsBox").innerHTML = `<strong>Link phát hiện trong tin nhắn:</strong><br/>${d.extractedUrls
-        .map((u) => escapeHtml(u))
-        .join("<br/>")}`;
+      $("msgUrlsBox").innerHTML = `Link trong tin, đừng bấm: ${d.extractedUrls.map((u) => escapeHtml(u)).join(", ")}`;
     } else {
       $("msgUrlsBox").classList.add("hidden");
     }
@@ -334,25 +307,24 @@
     updateEngineBadge("urlEngineBadge", envelope.meta);
 
     $("urlResult").classList.remove("hidden");
-    const tone = verdictTone(d.verdict);
-    const label =
-      d.verdict === "DANGEROUS_PHISHING"
-        ? "🚨 LINK LỪA ĐẢO / TỆP ĐỘC HẠI — TUYỆT ĐỐI KHÔNG BẤM!"
-        : d.verdict === "SUSPICIOUS"
-          ? "⚠️ ĐƯỜNG LINK ĐÁNG NGỜ — CẨN TRỌNG!"
-          : d.verdict === "OFFICIAL_SAFE"
-            ? "✅ TÊN MIỀN CHÍNH THỨC AN TOÀN"
-            : "✅ RỦI RO THẤP";
+    const URL_REASON = {
+      DANGEROUS_PHISHING: d.impersonatedBrand
+        ? `Đây là trang giả mạo ${d.impersonatedBrand}. Đừng mở và đừng nhập gì vào đó.`
+        : "Đường link hoặc tệp này nguy hiểm. Đừng mở.",
+      SUSPICIOUS: "Tên miền có điểm bất thường. Hãy vào trang chính thức bằng cách tự gõ địa chỉ.",
+      OFFICIAL_SAFE: "Đây là tên miền chính thức.",
+    };
+    ui.verdict(
+      "urlVerdictBanner",
+      verdictTone(d.verdict),
+      URL_REASON[d.verdict] ?? "Không thấy dấu hiệu giả mạo ngân hàng hay cơ quan nhà nước.",
+      riskText(d.riskScore),
+    );
+    $("urlDomain").textContent = d.domain || "Không có tên miền";
+    $("urlBrand").textContent = d.impersonatedBrand || "Không thấy";
+    $("urlScore").textContent = `${d.riskScore}/100, ${(RISK_NAME[d.riskLevel] ?? d.riskLevel).toLowerCase()}`;
 
-    $("urlVerdictBanner").className = `big-verdict-banner ${tone}`;
-    $("urlVerdictBanner").innerHTML = `<span>${label}</span><span>${d.verdict}</span>`;
-    $("urlDomain").textContent = d.domain || "Tệp / Không rõ tên miền";
-    $("urlBrand").textContent = d.impersonatedBrand || "Không phát hiện";
-    $("urlScore").textContent = `${d.riskScore}/100 (${d.riskLevel})`;
-
-    $("urlFlags").innerHTML = d.flags.length
-      ? d.flags.map((f) => `<li>${escapeHtml(f)}</li>`).join("")
-      : "<li>Chưa phát hiện dấu hiệu giả mạo thương hiệu hay đuôi tên miền nguy hiểm.</li>";
+    ui.list("urlFlags", d.flags, "Tên miền và đuôi tệp không có gì lạ.");
 
     refreshSystemStatus();
   }
@@ -367,7 +339,7 @@
     };
 
     if (!payload.imageBase64) {
-      alert("Vui lòng kéo thả ảnh biên lai hoặc bấm nút Demo 7 'Ảnh bill giả Photoshop' trên thanh Demo!");
+      ui.toast("Chưa có ảnh. Kéo ảnh biên lai vào khung, hoặc bấm ví dụ ở phần Thử nhanh.");
       return;
     }
 
@@ -379,20 +351,21 @@
 
     $("rcpResult").classList.remove("hidden");
     const tone = verdictTone(d.verdict);
-    const label =
-      d.verdict === "HIGH_FORGERY_RISK"
-        ? "🚨 CẢNH BÁO BIÊN LAI GIẢ / CẮT GHÉP PHOTOSHOP!"
-        : d.verdict === "SUSPICIOUS_EDITED"
-          ? "⚠️ NGHI NGỜ BIÊN LAI ĐÃ BỊ CHỈNH SỬA"
-          : "✅ CHƯA PHÁT HIỆN DẤU VẾT CẮT GHÉP";
+    ui.verdict(
+      "rcpVerdictBanner",
+      tone,
+      tone === "danger"
+        ? "Ảnh này có dấu vết chỉnh sửa. Đừng giao hàng hay hoàn tiền."
+        : tone === "warn"
+          ? "Ảnh có điểm bất thường. Mở app ngân hàng xem tiền đã vào chưa."
+          : "Không thấy dấu vết chỉnh sửa. Vẫn nên mở app ngân hàng xem tiền đã vào chưa.",
+      `Điểm nghi ngờ ${d.suspicionScore}/100`,
+    );
+    $("rcpElaScore").textContent = d.elaTamperingScore == null ? "Chưa đo, xem mục X-ray" : `${d.elaTamperingScore}/100`;
+    $("rcpEditors").textContent = d.detectedEditors.length ? d.detectedEditors.join(", ") : "Không thấy";
+    $("rcpOcrBank").textContent = d.ocrExtracted?.bankName || "Không đọc được";
 
-    $("rcpVerdictBanner").className = `big-verdict-banner ${tone}`;
-    $("rcpVerdictBanner").innerHTML = `<span>${label}</span><span>Điểm nghi ngờ: ${d.suspicionScore}/100</span>`;
-    $("rcpElaScore").textContent = `${d.elaTamperingScore ?? 0}/100`;
-    $("rcpEditors").textContent = d.detectedEditors.length ? d.detectedEditors.join(", ") : "Không phát hiện";
-    $("rcpOcrBank").textContent = d.ocrExtracted?.bankName || "Chưa trích xuất";
-
-    $("rcpSignals").innerHTML = d.forensicSignals.map((s) => `<li>${escapeHtml(s)}</li>`).join("");
+    ui.list("rcpSignals", d.forensicSignals, "Không có dấu vết phần mềm chỉnh sửa.");
     refreshSystemStatus();
   }
 
@@ -412,18 +385,21 @@
     const isSafe = d.isValidVietQr && d.crcValid && d.riskScore < 30;
     const tone = isSafe ? "safe" : d.riskScore >= 60 ? "danger" : "warn";
 
-    $("qrVerdictBanner").className = `big-verdict-banner ${tone}`;
-    $("qrVerdictBanner").innerHTML = `
-      <span>${isSafe ? "✅ MÃ VIETQR NAPAS 247 HỢP LỆ" : "🚨 MÃ QR NGUY HIỂM / QUISHING HOẶC SAI CRC-16!"}</span>
-      <span>Rủi ro: ${d.riskScore}/100</span>
-    `;
-    $("qrCrc").textContent = d.crcValid ? "HỢP LỆ (PASS)" : "KHÔNG HỢP LỆ (FAIL)";
-    $("qrBank").textContent = d.bankName ? `${d.bankName} (${d.bankBin})` : "Không phải NAPAS";
+    ui.verdict(
+      "qrVerdictBanner",
+      tone,
+      isSafe
+        ? "Mã VietQR đúng chuẩn. Trước khi chuyển, hãy so tên người nhận trên app ngân hàng."
+        : d.isValidVietQr
+          ? "Mã đã bị sửa hoặc in lỗi: mã kiểm tra không khớp."
+          : "Đây không phải mã chuyển tiền VietQR. Mã dán đè thường dẫn tới trang lừa đảo.",
+      riskText(d.riskScore),
+    );
+    $("qrCrc").textContent = d.crcValid ? "Khớp" : "Không khớp";
+    $("qrBank").textContent = d.bankName ? `${d.bankName} (${d.bankBin})` : "Không có";
     $("qrAccount").textContent = d.accountMasked || "Không có";
 
-    $("qrWarnings").innerHTML = d.warnings.length
-      ? d.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("")
-      : "<li>Cấu trúc EMVCo TLV, mã định danh NAPAS A000000727 và CRC-16 hợp lệ.</li>";
+    ui.list("qrWarnings", d.warnings, "Cấu trúc, mã NAPAS và mã kiểm tra đều đúng.");
 
     refreshSystemStatus();
   }
@@ -443,13 +419,11 @@
         state.validSampleQr = String(qrDemo.payload.validSampleQr);
       }
 
+      const PAGE_OF = { firewall: "tuong-lua", factcheck: "rag", message: "tin-nhan", url: "tin-nhan", receipt: "bien-lai", vietqr: "bien-lai" };
       $("demoScenarioGrid").innerHTML = state.scenarios
         .map(
           (s) => `
-            <button class="demo-btn sev-${escapeHtml(s.severity)}" data-demo-id="${escapeHtml(s.id)}" title="${escapeHtml(s.description)}">
-              <span class="demo-tag">${escapeHtml(s.shortTag)}</span>
-              <span class="demo-label">${escapeHtml(s.label)}</span>
-            </button>
+            <button type="button" class="chip demo-btn" data-demo-id="${escapeHtml(s.id)}" data-for-page="${PAGE_OF[s.targetTab]}" title="${escapeHtml(s.description)}">${escapeHtml(s.label.replace(/^\d+\.\s*/, ""))}</button>
           `,
         )
         .join("");
@@ -457,6 +431,8 @@
       $("demoScenarioGrid").querySelectorAll(".demo-btn").forEach((btn) => {
         btn.addEventListener("click", () => triggerDemoScenario(btn.dataset.demoId));
       });
+      // Thanh ví dụ lọc theo trang đang mở, nên mở lại công cụ hiện tại sau khi có danh sách.
+      ui.openTool(document.querySelector(".tool.is-open").dataset.tool);
     } catch {
       // ignore
     }
@@ -466,50 +442,40 @@
     const scenario = state.scenarios.find((s) => s.id === demoId);
     if (!scenario) return;
 
-    setPersona(scenario.persona);
+    ui.openTool({ vietqr: "qr" }[scenario.targetTab] ?? scenario.targetTab);
 
     if (scenario.targetTab === "firewall") {
       $("fwPrompt").value = scenario.payload.prompt || "";
       $("fwMode").value = scenario.payload.mode || "ENTERPRISE_STRICT";
       $("fwRedact").checked = scenario.payload.redactPiiBeforeLlm !== false;
       await runFirewall(scenario.payload);
-      $("fwResult").scrollIntoView({ behavior: "smooth", block: "nearest" });
     } else if (scenario.targetTab === "factcheck") {
       $("ragClaim").value = scenario.payload.claim || "";
       $("ragDomain").value = scenario.payload.domain || "GOV_POLICY";
       await runFactCheck(scenario.payload);
-      $("ragResult").scrollIntoView({ behavior: "smooth", block: "nearest" });
     } else if (scenario.targetTab === "message") {
-      setCitizenTab("message");
       $("msgText").value = scenario.payload.text || "";
       $("msgChannel").value = scenario.payload.channel || "ZALO";
       await runMessageScan(scenario.payload);
-      $("msgResult").scrollIntoView({ behavior: "smooth", block: "nearest" });
     } else if (scenario.targetTab === "url") {
-      setCitizenTab("url");
       $("urlInput").value = scenario.payload.urlOrText || "";
       await runUrlScan(scenario.payload);
-      $("urlResult").scrollIntoView({ behavior: "smooth", block: "nearest" });
     } else if (scenario.targetTab === "receipt") {
-      setCitizenTab("receipt");
       state.receiptFile = {
         fileName: scenario.payload.fileName,
         mimeType: scenario.payload.mimeType,
         imageBase64: scenario.payload.imageBase64,
       };
-      $("rcpFileMeta").textContent = `Đã nạp mẫu Demo: ${scenario.payload.fileName} (Nhúng XMP Adobe Photoshop)`;
+      $("rcpFileMeta").textContent = `Ảnh mẫu: ${scenario.payload.fileName}`;
       $("rcpAmount").value = scenario.payload.claimedAmountVnd || "";
       $("rcpNote").value = scenario.payload.noteText || "";
       if (typeof window.runCanvasElaXraySample === "function") {
         await window.runCanvasElaXraySample("PHOTOSHOP_EDITED");
       }
       await runReceiptScan(scenario.payload);
-      $("xrayStageShell")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     } else if (scenario.targetTab === "vietqr") {
-      setCitizenTab("receipt");
       $("qrInput").value = scenario.payload.qrPayload || "";
       await runVietQrScan({ qrPayload: scenario.payload.qrPayload });
-      $("qrResult").scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
   }
 
@@ -520,13 +486,13 @@
     const drawer = $("botDrawer");
     const shouldOpen = typeof forceOpen === "boolean" ? forceOpen : drawer.classList.contains("hidden");
     drawer.classList.toggle("hidden", !shouldOpen);
-    if (shouldOpen) $("botInput").focus();
+    (shouldOpen ? $("botInput") : $("botFab")).focus();
   }
 
-  function appendChatBubble(role, sender, text, isDanger = false) {
+  function appendChatBubble(role, text, isDanger = false) {
     const div = document.createElement("div");
     div.className = `chat-bubble ${role}${isDanger ? " danger" : ""}`;
-    div.innerHTML = `<div class="chat-sender">${escapeHtml(sender)}</div>${escapeHtml(text)}`;
+    div.textContent = text;
     $("botMessages").appendChild(div);
     $("botMessages").scrollTop = $("botMessages").scrollHeight;
   }
@@ -536,7 +502,7 @@
     if (!trimmed) return;
 
     const platform = state.botPlatform;
-    appendChatBubble("user", `Bạn (${platform})`, trimmed);
+    appendChatBubble("user", trimmed);
     $("botInput").value = "";
 
     const endpoint = platform === "TELEGRAM" ? "/api/webhooks/telegram" : "/api/webhooks/zalo";
@@ -549,8 +515,7 @@
     });
 
     const isDanger = resp.riskScore >= 60;
-    const footer = resp.auditHash ? `\n[Audit SHA-256: ${resp.auditHash.slice(0, 14)}…]` : "";
-    appendChatBubble("bot", `Lá Chắn AI · ${platform} Webhook`, `${resp.replyText}${footer}`, isDanger);
+    appendChatBubble("bot", resp.replyText ?? "Bot chưa trả lời được. Thử gửi lại sau vài giây.", isDanger);
     refreshSystemStatus();
   }
 
@@ -566,7 +531,7 @@
         mimeType: file.type || "image/jpeg",
         imageBase64: String(reader.result || ""),
       };
-      $("rcpFileMeta").textContent = `Đã chọn: ${file.name} (${Math.round(file.size / 1024)} KB)`;
+      $("rcpFileMeta").textContent = `${file.name}, ${Math.round(file.size / 1024)} KB`;
     };
     reader.readAsDataURL(file);
   }
@@ -574,13 +539,6 @@
   // ========================================================================
   // EVENT BINDINGS
   // ========================================================================
-  $("btnPersonaEnterprise").addEventListener("click", () => setPersona("ENTERPRISE_SOC"));
-  $("btnPersonaCitizen").addEventListener("click", () => setPersona("CITIZEN_SHIELD"));
-
-  document.querySelectorAll(".citizen-tab").forEach((btn) => {
-    btn.addEventListener("click", () => setCitizenTab(btn.dataset.tab));
-  });
-
   $("formFirewall").addEventListener("submit", (e) => {
     e.preventDefault();
     runFirewall();
@@ -599,11 +557,11 @@
     const res = await postJson("/api/audit/verify", {});
     const banner = $("auditVerifyBanner");
     if (res.success && res.data?.ok) {
-      banner.className = "audit-banner ok";
-      banner.textContent = `✓ Xác minh thành công ${res.data.length} blocks SHA-256 — Toàn vẹn 100%, không có dấu hiệu sửa log.`;
+      banner.className = "audit-banner done";
+      banner.textContent = `Đã kiểm tra ${res.data.length} dòng, tất cả còn khớp. Không ai sửa nhật ký.`;
     } else {
       banner.className = "audit-banner fail";
-      banner.textContent = `⚠ Phát hiện sai lệch chuỗi băm tại block #${res.data?.brokenAt ?? "?"}!`;
+      banner.textContent = `Dòng số ${res.data?.brokenAt ?? "chưa xác định"} không còn khớp với dòng trước. Nhật ký đã bị sửa.`;
     }
   });
 
@@ -636,6 +594,13 @@
 
   const dropZone = $("dropZone");
   dropZone.addEventListener("click", () => $("rcpFile").click());
+  dropZone.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    $("rcpFile").click();
+  });
+  // Bấm vào ô chọn tệp bên trong không được mở hộp thoại lần thứ hai.
+  $("rcpFile").addEventListener("click", (e) => e.stopPropagation());
   dropZone.addEventListener("dragover", (e) => {
     e.preventDefault();
     dropZone.classList.add("dragover");
@@ -654,6 +619,9 @@
   $("botFab").addEventListener("click", () => toggleBotDrawer());
   $("btnOpenBotFromBar").addEventListener("click", () => toggleBotDrawer(true));
   $("btnCloseBot").addEventListener("click", () => toggleBotDrawer(false));
+  $("botDrawer").addEventListener("keydown", (e) => {
+    if (e.key === "Escape") toggleBotDrawer(false);
+  });
 
   document.querySelectorAll(".bot-plat-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -685,8 +653,7 @@
     track.innerHTML = tickerItems
       .map((item) => {
         const t = new Date(item.timestamp || Date.now()).toLocaleTimeString("vi-VN");
-        const hashShort = item.auditHash ? ` · ${String(item.auditHash).slice(0, 8)}` : "";
-        return `<span class="ticker-item ${escapeHtml(item.severity || "LOW")}">[${escapeHtml(t)}] ${escapeHtml(item.eventKind)} → <strong>${escapeHtml(item.verdict)}</strong> (${escapeHtml(item.summary)}${escapeHtml(hashShort)})</span>`;
+        return `<div><time>${escapeHtml(t)}</time> <span class="verdict-pill ${verdictTone(item.verdict)}">${escapeHtml(VERDICT_NAME[item.verdict] ?? item.verdict)}</span><br />${escapeHtml(ui.eventName(item))}</div>`;
       })
       .join("");
   }
@@ -694,9 +661,9 @@
   function connectThreatStream() {
     if (typeof EventSource === "undefined") return;
     try {
-      const es = new EventSource("/api/defense/stream");
+      const es = ui.stream("/api/defense/stream");
       es.addEventListener("hello", (e) => {
-        $("sseStreamStatus").textContent = "SSE LIVE · CONNECTED";
+        $("sseStreamStatus").textContent = "Đang nhận trực tiếp";
         try {
           const data = JSON.parse(e.data);
           (data.recentAlerts || []).slice().reverse().forEach(pushTickerAlert);
@@ -713,7 +680,7 @@
         }
       });
       es.onerror = () => {
-        $("sseStreamStatus").textContent = "SSE RECONNECTING…";
+        $("sseStreamStatus").textContent = "Đang kết nối lại";
       };
     } catch {
       // ignore
@@ -758,15 +725,19 @@
     const d = envelope.data;
     updateEngineBadge("agentEngineBadge", envelope.meta);
     $("agentResult").classList.remove("hidden");
-    $("agentVerdictBadge").className = `verdict-pill ${verdictTone(d.verdict)}`;
-    $("agentVerdictBadge").textContent = d.verdict;
-    $("agentAttackVector").textContent = d.attackVector;
-    $("agentOwaspCat").textContent = d.owaspCategory;
+    const tone = verdictTone(d.verdict);
+    ui.verdict(
+      "agentVerdictBadge",
+      tone,
+      tone === "danger" ? "Lệnh này bị giữ lại, agent không chạy được." : "Lệnh chỉ đọc dữ liệu, agent được phép chạy.",
+      riskText(d.riskScore),
+    );
+    $("agentAttackVector").textContent = d.attackVector === "NONE" ? "Không có" : d.attackVector;
+    $("agentOwaspCat").textContent = `${d.owaspCategory}. Luật đã khớp: ${d.matchedRules.length ? d.matchedRules.join(", ") : "không có"}`;
     $("agentRiskScore").textContent = `${d.riskScore}/100`;
-    $("agentRiskLevel").textContent = d.riskLevel;
-    $("agentRecBox").textContent = d.recommendation;
-    $("agentSanitizedArgs").textContent =
-      `Matched Rules: ${d.matchedRules.length ? d.matchedRules.join(", ") : "None"}\n\nSanitized Args:\n${d.sanitizedArguments}`;
+    $("agentRiskLevel").textContent = RISK_NAME[d.riskLevel] ?? d.riskLevel;
+    $("agentRecBox").textContent = ui.clean(d.recommendation);
+    $("agentSanitizedArgs").textContent = d.sanitizedArguments;
     refreshSystemStatus();
   }
 
@@ -795,15 +766,10 @@
       blockToolAbuse: $("polBlockToolAbuse").checked,
       blockMarkdownExfil: $("polBlockMarkdown").checked,
     };
-    const res = await fetch("/api/defense/policies", {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(patch),
-    });
-    const envelope = await res.json();
+    const envelope = await ui.request("/api/defense/policies", { method: "PUT", body: patch });
     if (envelope.success && envelope.data) {
       updateEngineBadge("policyEngineBadge", envelope.meta);
-      $("policySaveStatus").textContent = `✓ Đã áp dụng chính sách (${envelope.data.mode}) lúc ${new Date().toLocaleTimeString("vi-VN")}`;
+      $("policySaveStatus").textContent = `Đã áp dụng lúc ${new Date().toLocaleTimeString("vi-VN")}`;
       refreshSystemStatus();
     }
   }
@@ -823,22 +789,30 @@
     updateEngineBadge("dfEngineBadge", envelope.meta);
     $("dfResult").classList.remove("hidden");
     const tone = verdictTone(d.verdict);
-    $("dfVerdictBanner").className = `big-verdict-banner ${tone}`;
-    $("dfVerdictBanner").innerHTML = `<span>${tone === "danger" ? "🚨 CẢNH BÁO DEEPFAKE NGUY HIỂM CAO!" : "⚠️ CẦN XÁC MINH NGƯỜI THẬT"}</span><span>Rủi ro: ${d.riskScore}/100</span>`;
+    ui.verdict(
+      "dfVerdictBanner",
+      tone,
+      tone === "danger"
+        ? "Cuộc gọi này có nhiều dấu hiệu giả mặt, giả giọng. Đừng chuyển tiền."
+        : tone === "warn"
+          ? "Chưa chắc đây là người thật. Hãy thử ba cách dưới đây trước."
+          : "Chưa thấy dấu hiệu rõ. Vẫn nên thử ba cách dưới đây trước khi chuyển tiền.",
+      riskText(d.riskScore),
+    );
 
     $("dfChallenges").innerHTML = (d.humanVerificationChallenges || [])
       .map(
         (c) => `
-          <div class="challenge-card">
-            <strong>Bước ${escapeHtml(c.step)}: ${escapeHtml(c.title)}</strong>
+          <div class="step">
+            <strong>${escapeHtml(String(c.title).replace(/^Thử thách \d+:\s*/, ""))}</strong>
             <p>${escapeHtml(c.instruction)}</p>
-            <p style="color:var(--sky);font-size:12px">Vì sao hiệu quả: ${escapeHtml(c.whyItWorks)}</p>
+            <p class="hint">${escapeHtml(c.whyItWorks)}</p>
           </div>
         `,
       )
       .join("");
 
-    $("dfIndicators").innerHTML = (d.deepfakeIndicators || []).map((i) => `<li>${escapeHtml(i)}</li>`).join("");
+    ui.list("dfIndicators", d.deepfakeIndicators, "Lời kể chưa có dấu hiệu đặc trưng của deepfake.");
     refreshSystemStatus();
   }
 
@@ -856,13 +830,19 @@
     updateEngineBadge("apkEngineBadge", envelope.meta);
     $("apkResult").classList.remove("hidden");
     const tone = verdictTone(d.verdict);
-    $("apkVerdictBanner").className = `big-verdict-banner ${tone}`;
-    $("apkVerdictBanner").innerHTML = `<span>🚨 MÃ ĐỘC GIẢ MẠO ${escapeHtml(d.impersonatedApp || "ỨNG DỤNG CHÍNH PHỦ")}!</span><span>Rủi ro: ${d.riskScore}/100</span>`;
+    ui.verdict(
+      "apkVerdictBanner",
+      tone,
+      tone === "safe"
+        ? "Không thấy quyền nguy hiểm. Vẫn chỉ nên cài từ App Store hoặc Google Play."
+        : `Đây là ứng dụng giả mạo ${d.impersonatedApp || "cơ quan nhà nước"}. Đừng cài.`,
+      riskText(d.riskScore),
+    );
 
     $("apkKillChain").innerHTML = (d.killChainStages || [])
       .map(
         (k) => `
-          <div class="killchain-card">
+          <div class="step">
             <strong>${escapeHtml(k.name)}</strong>
             <p>${escapeHtml(k.detail)}</p>
           </div>
@@ -870,7 +850,7 @@
       )
       .join("");
 
-    $("apkRemediation").innerHTML = (d.remediationSteps || []).map((s) => `<li>${escapeHtml(s)}</li>`).join("");
+    ui.list("apkRemediation", d.remediationSteps, "Không cần làm gì thêm.");
     refreshSystemStatus();
   }
 
@@ -885,13 +865,17 @@
     const d = envelope.data;
     updateEngineBadge("intelEngineBadge", envelope.meta);
     $("intelResult").classList.remove("hidden");
-    const tone = verdictTone(d.verdict);
-    $("intelVerdictBanner").className = `big-verdict-banner ${tone}`;
-    $("intelVerdictBanner").innerHTML = `<span>${d.matchedInCommunityDb ? "🚨 TRÙNG KHỚP KHO TỐ GIÁC LỪA ĐẢO!" : "✅ CHƯA CÓ BÁO CÁO TRÙNG KHỚP"}</span><span>${d.reportCount} lượt báo cáo</span>`;
+    ui.verdict(
+      "intelVerdictBanner",
+      verdictTone(d.verdict),
+      d.matchedInCommunityDb ? `Số này đã bị báo cáo ${d.reportCount} lần.` : "Chưa ai báo cáo số này.",
+      "",
+      d.matchedInCommunityDb ? "" : "Chưa có báo cáo",
+    );
     $("intelMasked").textContent = d.maskedIdentifier;
-    $("intelReports").textContent = `${d.reportCount} (${d.scamTags.join(", ") || "Sạch"})`;
-    $("intelHash").textContent = `${d.hashedIdentifier.slice(0, 16)}…`;
-    $("intelAdvice").textContent = d.advice;
+    $("intelReports").textContent = d.reportCount ? `${d.reportCount} lần. ${d.scamTags.join(". ")}` : "0";
+    $("intelHash").textContent = d.hashedIdentifier.slice(0, 16);
+    $("intelAdvice").textContent = ui.clean(d.advice);
     refreshSystemStatus();
   }
 
@@ -912,10 +896,18 @@
     updateEngineBadge("smurfEngineBadge", envelope.meta);
     $("smurfResult").classList.remove("hidden");
     const tone = d.smurfingDetected ? "danger" : verdictTone(d.verdict);
-    $("smurfVerdictBanner").className = `big-verdict-banner ${tone}`;
-    $("smurfVerdictBanner").innerHTML = `<span>${d.smurfingDetected ? "🚨 PHÁT HIỆN CHIA NHỎ LỆNH NÉ SINH TRẮC 10TR (SMURFING)!" : "✅ GIAO DỊCH BÌNH THƯỜNG"}</span><span>${d.verdict} (${d.riskScore}/100)</span>`;
-    $("smurfSignals").innerHTML = (d.signals || []).map((s) => `<li>${escapeHtml(s)}</li>`).join("");
-    $("smurfRec").textContent = d.recommendation;
+    ui.verdict(
+      "smurfVerdictBanner",
+      tone,
+      d.smurfingDetected
+        ? "Các lệnh này giống kiểu chia nhỏ để né quét khuôn mặt. Nếu có người bảo bạn làm vậy, đó là lừa đảo."
+        : tone === "safe"
+          ? "Không thấy kiểu chia nhỏ lệnh."
+          : "Các lệnh này có điểm cần xác minh trước khi chuyển.",
+      riskText(d.riskScore),
+    );
+    ui.list("smurfSignals", d.signals);
+    $("smurfRec").textContent = ui.clean(d.recommendation);
     refreshSystemStatus();
   }
 
@@ -956,10 +948,6 @@
   }
 
   // Phase 2 Event Bindings
-  document.querySelectorAll(".soc-tab").forEach((btn) => {
-    btn.addEventListener("click", () => setSocTab(btn.dataset.socTab));
-  });
-
   document.querySelectorAll("[data-tool-preset]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const preset = TOOL_PRESETS[btn.dataset.toolPreset];
@@ -1030,8 +1018,8 @@
 
   // Init
   loadDemoScenarios();
-  loadPolicies();
+  ui.onFirstOpen("policy", loadPolicies);
   connectThreatStream();
-  refreshSystemStatus();
-  setInterval(refreshSystemStatus, 10000);
+  loadSystemStatus();
+  setInterval(loadSystemStatus, 10000);
 })();

@@ -1,28 +1,29 @@
 (() => {
   const $ = (id) => document.getElementById(id);
 
-  // Stylized Vietnam S-Curve Coordinates on 680x280 Cyber Radar Canvas
+  const ui = window.ui;
+  const W = 680;
+  const H = 300;
+  // Sơ đồ tuyến, không phải bản đồ địa lý.
   const VN_HUBS = [
-    { id: "HN", name: "Hà Nội (SOC Core)", x: 148, y: 74, color: "#38bdf8" },
-    { id: "DN", name: "Đà Nẵng (Central)", x: 312, y: 126, color: "#06b6d4" },
-    { id: "HCM", name: "TP.HCM (FinTech Hub)", x: 468, y: 194, color: "#10b981" },
-    { id: "CT", name: "Cần Thơ (Mekong Shield)", x: 562, y: 232, color: "#a855f7" },
+    { id: "HN", name: "Hà Nội", x: 148, y: 78 },
+    { id: "DN", name: "Đà Nẵng", x: 312, y: 136 },
+    { id: "HCM", name: "TP.HCM", x: 468, y: 210 },
+    { id: "CT", name: "Cần Thơ", x: 562, y: 254 },
   ];
 
   const ATTACK_ORIGINS = [
-    { name: "Cross-Border Botnet", x: 38, y: 42 },
-    { name: "Offshore Phishing Node", x: 642, y: 44 },
-    { name: "Rogue MCP Relay", x: 386, y: 28 },
-    { name: "Smurfing Proxy Cluster", x: 626, y: 152 },
-    { name: "Deepfake VoIP Gateway", x: 74, y: 214 },
+    { name: "mạng máy tính ma", x: 38, y: 42 },
+    { name: "máy chủ trang giả", x: 642, y: 44 },
+    { name: "máy chủ MCP lạ", x: 386, y: 28 },
+    { name: "nhóm tài khoản trung gian", x: 626, y: 152 },
+    { name: "tổng đài gọi giả", x: 74, y: 232 },
   ];
 
   const mapState = {
-    blockedTotal: 1284,
-    savedVndTotal: 42_850_000_000,
+    blockedTotal: 0,
+    savedVndTotal: 0,
     arcs: [],
-    radarAngle: 0,
-    pulse: 0,
   };
 
   function updateCounters() {
@@ -30,7 +31,7 @@
       $("tmBlockedCount").textContent = mapState.blockedTotal.toLocaleString("vi-VN");
     }
     if ($("tmSavedVnd")) {
-      $("tmSavedVnd").textContent = `${(mapState.savedVndTotal / 1e9).toFixed(2)} Tỷ VNĐ`;
+      $("tmSavedVnd").textContent = `${(mapState.savedVndTotal / 1e6).toLocaleString("vi-VN")} triệu đồng`;
     }
   }
 
@@ -46,48 +47,35 @@
       from: origin,
       to: target,
       label,
-      color: severity === "CRITICAL" ? "#ef4444" : severity === "HIGH" ? "#f59e0b" : "#38bdf8",
+      color: severity === "CRITICAL" ? "danger" : severity === "HIGH" ? "warn" : "series-2",
       progress: 0,
       life: 1.0,
     });
     if (mapState.arcs.length > 14) mapState.arcs.shift();
 
     if ($("tmLastIntercept")) {
-      $("tmLastIntercept").textContent = `⚡ Chặn [${label}] từ ${origin.name} → ${target.name} (+${(savedVnd / 1e6).toFixed(1)}tr VNĐ bảo vệ)`;
+      $("tmLastIntercept").textContent = `Vừa chặn một đòn từ ${origin.name} nhắm vào ${target.name}.`;
     }
   }
 
   function drawMapLoop() {
     const canvas = $("vnThreatMapCanvas");
     if (!canvas) return;
+    requestAnimationFrame(drawMapLoop);
+    if (!ui.isVisible(canvas)) return;
+    const ratio = Math.min(2, window.devicePixelRatio || 1) * Math.max(1, canvas.clientWidth / W);
+    if (canvas.width !== Math.round(W * ratio)) {
+      canvas.width = Math.round(W * ratio);
+      canvas.height = Math.round(H * ratio);
+    }
     const ctx = canvas.getContext("2d");
-    const W = canvas.width;
-    const H = canvas.height;
-    const isLight = document.body.dataset.theme === "projector";
-
-    ctx.fillStyle = isLight ? "#f8fafc" : "#050a18";
-    ctx.fillRect(0, 0, W, H);
-
-    // Subtle cyber grid
-    ctx.strokeStyle = isLight ? "rgba(15,23,42,0.08)" : "rgba(56,189,248,0.08)";
-    ctx.lineWidth = 1;
-    for (let x = 0; x < W; x += 34) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, H);
-      ctx.stroke();
-    }
-    for (let y = 0; y < H; y += 34) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(W, y);
-      ctx.stroke();
-    }
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, W, H);
 
     // Vietnam Backbone S-Curve Corridor connecting HN -> DN -> HCM -> CT
     ctx.save();
-    ctx.strokeStyle = isLight ? "rgba(2,132,199,0.45)" : "rgba(16,185,129,0.42)";
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = ui.color("line-strong");
+    ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(VN_HUBS[0].x, VN_HUBS[0].y);
     ctx.bezierCurveTo(220, 72, 260, 128, VN_HUBS[1].x, VN_HUBS[1].y);
@@ -96,44 +84,18 @@
     ctx.stroke();
     ctx.restore();
 
-    // Rotating Radar Sweep at Center
-    mapState.radarAngle += 0.025;
-    mapState.pulse += 0.05;
-    const rx = 340;
-    const ry = 140;
-    [55, 105, 155].forEach((r) => {
-      ctx.strokeStyle = isLight ? "rgba(2,132,199,0.16)" : "rgba(6,182,212,0.14)";
-      ctx.beginPath();
-      ctx.arc(rx, ry, r, 0, Math.PI * 2);
-      ctx.stroke();
-    });
-
-    ctx.save();
-    ctx.translate(rx, ry);
-    ctx.rotate(mapState.radarAngle);
-    const sweep = ctx.createLinearGradient(0, 0, 155, 0);
-    sweep.addColorStop(0, "rgba(6,182,212,0.38)");
-    sweep.addColorStop(1, "rgba(6,182,212,0)");
-    ctx.fillStyle = sweep;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.arc(0, 0, 155, 0, 0.42);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
     // Draw Attack Origin Nodes
     for (const orig of ATTACK_ORIGINS) {
-      ctx.fillStyle = "rgba(239,68,68,0.65)";
+      ctx.fillStyle = ui.color("series-5");
       ctx.beginPath();
-      ctx.arc(orig.x, orig.y, 4, 0, Math.PI * 2);
+      ctx.arc(orig.x, orig.y, 3.5, 0, Math.PI * 2);
       ctx.fill();
     }
 
     // Draw Animated Laser Arcs
     for (let i = mapState.arcs.length - 1; i >= 0; i--) {
       const a = mapState.arcs[i];
-      a.progress = Math.min(1, a.progress + 0.045);
+      a.progress = ui.reducedMotion.matches ? 1 : Math.min(1, a.progress + 0.045);
       if (a.progress >= 1) a.life -= 0.018;
       if (a.life <= 0) {
         mapState.arcs.splice(i, 1);
@@ -145,8 +107,8 @@
 
       ctx.save();
       ctx.globalAlpha = a.life;
-      ctx.strokeStyle = a.color;
-      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = ui.color(a.color);
+      ctx.lineWidth = 1.75;
       ctx.beginPath();
       const steps = 24;
       const maxStep = Math.max(1, Math.floor(steps * a.progress));
@@ -161,7 +123,7 @@
 
       // Impact shield burst when arc hits VN hub
       if (a.progress >= 0.95) {
-        ctx.strokeStyle = "#10b981";
+        ctx.strokeStyle = ui.color("safe");
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(a.to.x, a.to.y, 12 + (1 - a.life) * 26, 0, Math.PI * 2);
@@ -172,30 +134,24 @@
 
     // Draw Vietnam Protected Hubs (HN, DN, HCM, CT)
     for (const hub of VN_HUBS) {
-      const rPulse = 10 + Math.sin(mapState.pulse) * 3;
-      ctx.strokeStyle = hub.color;
-      ctx.lineWidth = 1.5;
+      ctx.fillStyle = ui.color("surface");
+      ctx.strokeStyle = ui.color("accent");
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(hub.x, hub.y, rPulse, 0, Math.PI * 2);
+      ctx.arc(hub.x, hub.y, 6, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = hub.color;
-      ctx.beginPath();
-      ctx.arc(hub.x, hub.y, 5.5, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = isLight ? "#0f172a" : "#f8fafc";
-      ctx.font = "bold 11.5px JetBrains Mono, monospace";
-      ctx.fillText(hub.name, hub.x + 12, hub.y + 4);
+      ctx.fillStyle = ui.color("ink");
+      ctx.font = `500 13px ${ui.color("font")}`;
+      ctx.fillText(hub.name, hub.x + 14, hub.y + 4);
     }
-
-    requestAnimationFrame(drawMapLoop);
   }
 
   function connectLiveStreamsToMap() {
     if (typeof EventSource === "undefined") return;
     try {
-      const esDef = new EventSource("/api/defense/stream");
+      const esDef = ui.stream("/api/defense/stream");
       esDef.addEventListener("threat", (e) => {
         try {
           const ev = JSON.parse(e.data);
@@ -205,7 +161,7 @@
         }
       });
 
-      const esScam = new EventSource("/api/scam/stream");
+      const esScam = ui.stream("/api/scam/stream");
       esScam.addEventListener("scam", (e) => {
         try {
           const ev = JSON.parse(e.data);
@@ -231,8 +187,6 @@
       setTimeout(() => fireThreatArc("SMURFING_MULE_DN", "HIGH", 29_200_000), 640);
     });
 
-    // Gentle opening radar wave so stage looks alive immediately
-    setTimeout(() => fireThreatArc("SYSTEM_SHIELD_READY", "LOW", 12_500_000), 900);
   }
 
   if (document.readyState === "loading") {

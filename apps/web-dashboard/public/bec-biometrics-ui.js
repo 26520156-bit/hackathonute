@@ -15,28 +15,11 @@
       .replace(/"/g, "&quot;");
   }
 
-  async function postJson(url, body) {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    return res.json();
-  }
+  const ui = window.ui;
+  const { postJson } = ui;
 
   function renderBadge(id, env, portLabel) {
-    if (typeof window.renderSourceBadge === "function") {
-      window.renderSourceBadge(id, env, portLabel);
-      return;
-    }
-    const el = $(id);
-    if (!el || !env) return;
-    const live = env.viaLiveService === true;
-    const ms = env.meta?.latencyMs ?? 1;
-    el.className = `engine-badge ${live ? "live" : "fallback"}`;
-    el.textContent = live
-      ? `● LIVE BACKEND (${env.upstreamTarget || portLabel}) · ${ms}ms`
-      : `⚡ LOCAL FALLBACK · ${ms}ms`;
+    window.renderSourceBadge(id, env, portLabel);
   }
 
   // ========================================================================
@@ -72,10 +55,18 @@
 
     $("becResult").classList.remove("hidden");
     const tone = d.verdict === "BLOCK" ? "danger" : d.verdict === "WARN" ? "warn" : "safe";
-    $("becVerdictBanner").className = `big-verdict-banner ${tone}`;
-    $("becVerdictBanner").innerHTML = `<span>${tone === "danger" ? "🚨 EMAIL BEC / CEO FRAUD & MÃ ĐỘC .PDF.EXE!" : "✅ EMAIL CHƯA PHÁT HIỆN RỦI RO BEC"}</span><span>${d.verdict} (${d.riskScore}/100)</span>`;
-    $("becFlagsList").innerHTML = (d.flags || []).map((f) => `<li>${escapeHtml(f)}</li>`).join("");
-    $("becRecText").textContent = d.recommendation || "";
+    ui.verdict(
+      "becVerdictBanner",
+      tone,
+      tone === "danger"
+        ? "Email này giả danh để lừa chuyển tiền hoặc phát tán mã độc. Gọi cho người gửi bằng số đã lưu."
+        : tone === "warn"
+          ? "Email có điểm bất thường. Xác minh trước khi làm theo."
+          : "Không thấy dấu hiệu giả danh.",
+      `Điểm rủi ro ${d.riskScore}/100`,
+    );
+    ui.list("becFlagsList", d.flags, "Địa chỉ gửi và tệp đính kèm không có gì lạ.");
+    $("becRecText").textContent = ui.clean(d.recommendation || "Không cần làm gì thêm.");
   }
 
   // ========================================================================
@@ -110,8 +101,12 @@
 
     $("domResult").classList.remove("hidden");
     const bad = d.verdict === "BLOCK";
-    $("domVerdictBanner").className = `big-verdict-banner ${bad ? "danger" : "safe"}`;
-    $("domVerdictBanner").innerHTML = `<span>${escapeHtml(d.summary)}</span><span>${d.verdict} (${d.riskScore}/100)</span>`;
+    ui.verdict(
+      "domVerdictBanner",
+      bad ? "danger" : "safe",
+      bad ? "Trang này lấy thông tin bạn nhập và gửi cho kẻ gian." : "Không thấy đoạn mã gửi dữ liệu ra ngoài.",
+      `Điểm rủi ro ${d.riskScore}/100`,
+    );
 
     const hitMap = new Map();
     for (const f of d.flaggedLines || []) hitMap.set(f.lineNumber, f);
@@ -121,13 +116,11 @@
       .map((line, idx) => {
         const ln = idx + 1;
         const hit = hitMap.get(ln);
-        return `<div class="code-line ${hit ? "code-line-hit" : ""}"><span class="ln">${ln}</span><code>${escapeHtml(line || " ")}</code>${hit ? `<span class="cwe-pill">${escapeHtml(hit.severity)} · EXFIL</span>` : ""}</div>`;
+        return `<div class="code-line ${hit ? "code-line-hit" : ""}"><span class="ln">${ln}</span><code>${escapeHtml(line || " ")}</code>${hit ? `<span class="cwe-pill">gửi dữ liệu ra ngoài</span>` : ""}</div>`;
       })
       .join("");
 
-    $("domFlagsList").innerHTML = (d.flaggedLines || [])
-      .map((f) => `<li><strong>Dòng ${f.lineNumber}:</strong> ${escapeHtml(f.reason)}</li>`)
-      .join("");
+    ui.list("domFlagsList", d.flaggedLines?.map((f) => `Dòng ${f.lineNumber}: ${f.reason}`), "Không có dòng nào đáng ngờ.");
   }
 
   // ========================================================================
@@ -136,10 +129,9 @@
   function updateLiveIntervalsPreview() {
     const el = $("bioLiveIntervals");
     if (!el) return;
-    const arr = keystrokeState.intervals.slice(-14);
-    el.textContent = arr.length
-      ? `Nhịp gõ đo được (${keystrokeState.intervals.length} phím): [${arr.join("ms, ")}ms] · Paste: ${keystrokeState.pasteDetected ? "CÓ" : "KHÔNG"}`
-      : "Hãy gõ trực tiếp vào ô trên để hệ thống đo khoảng cách từng cú gõ phím (ms thật)...";
+    const recent = keystrokeState.intervals.slice(-8);
+    const keys = recent.length ? `Đã đo ${keystrokeState.intervals.length + 1} phím. Khoảng cách gần nhất: ${recent.join(", ")} ms.` : "Chưa đo được phím nào.";
+    el.textContent = keystrokeState.pasteDetected ? `${keys} Có dán nội dung.` : keys;
   }
 
   async function submitBehavioralScore(overridePayload) {
@@ -156,13 +148,19 @@
     renderBadge("bioBadge", env, ":4002");
 
     $("bioResult").classList.remove("hidden");
-    const tone = d.verdict === "BLOCK" || d.verdict === "HOLD_GUARDIAN" ? "danger" : d.verdict === "WARN" ? "warn" : "safe";
-    $("bioVerdictBanner").className = `big-verdict-banner ${tone}`;
-    $("bioVerdictBanner").innerHTML = `<span>${escapeHtml(d.behavioralProfile)}</span><span>${d.verdict} (${d.riskScore}/100)</span>`;
+    const PROFILE = {
+      AUTOMATED_RAT_BOT_KEYSTROKES: ["danger", "Nhịp gõ đều như máy. Có thể ai đó đang điều khiển thiết bị từ xa."],
+      REMOTE_CONTROL_SESSION: ["danger", "Màn hình đang được chia sẻ hoặc điều khiển từ xa."],
+      COERCED_VICTIM_PASTE_IN_CALL: ["warn", "Dán số tài khoản khi đang nghe người lạ: có thể bạn đang bị hướng dẫn từng bước."],
+      ORGANIC_HUMAN_TYPING: ["safe", "Nhịp gõ tự nhiên của người."],
+      INSUFFICIENT_DATA: ["warn", "Chưa đủ phím để kết luận. Gõ thêm vài số nữa."],
+    };
+    const [tone, reason] = PROFILE[d.behavioralProfile] ?? ["warn", "Nhịp gõ có điểm lạ."];
+    ui.verdict("bioVerdictBanner", tone, reason, `Điểm rủi ro ${d.riskScore}/100`, d.behavioralProfile === "INSUFFICIENT_DATA" ? "Chưa kết luận" : "");
     $("bioMeanMs").textContent = `${d.metrics?.meanIntervalMs ?? 0} ms`;
     $("bioStdDevMs").textContent = `${d.metrics?.stdDevMs ?? 0} ms`;
     $("bioSampleCount").textContent = `${d.metrics?.sampleCount ?? 0} phím`;
-    $("bioSignalsList").innerHTML = (d.signals || []).map((s) => `<li>${escapeHtml(s)}</li>`).join("");
+    ui.list("bioSignalsList", d.signals);
   }
 
   function initBecAndBiometrics() {
@@ -183,7 +181,9 @@
 
     const input = $("bioTypingInput");
     if (input) {
-      input.addEventListener("keydown", () => {
+      input.addEventListener("keydown", (e) => {
+        // Giữ phím tạo ra nhịp đều như máy, không phải người dùng gõ.
+        if (e.repeat) return;
         const now = performance.now();
         if (keystrokeState.lastKeyTime > 0) {
           const delta = Math.round(now - keystrokeState.lastKeyTime);
@@ -212,7 +212,7 @@
       const botIntervals = [8, 8, 9, 8, 8, 8, 7, 8, 8, 9, 8, 8];
       keystrokeState.intervals = botIntervals;
       keystrokeState.pasteDetected = false;
-      if ($("bioTypingInput")) $("bioTypingInput").value = "990000000101 (RAT Bot 8ms)";
+      if ($("bioTypingInput")) $("bioTypingInput").value = "990000000101";
       updateLiveIntervalsPreview();
       submitBehavioralScore({
         interKeyIntervalsMs: botIntervals,
@@ -226,7 +226,7 @@
       keystrokeState.intervals = [420];
       keystrokeState.pasteDetected = true;
       if ($("bioActiveCall")) $("bioActiveCall").checked = true;
-      if ($("bioTypingInput")) $("bioTypingInput").value = "990000000101 (Dán trong cuộc gọi)";
+      if ($("bioTypingInput")) $("bioTypingInput").value = "990000000101";
       updateLiveIntervalsPreview();
       submitBehavioralScore({
         interKeyIntervalsMs: [420],
