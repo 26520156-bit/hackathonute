@@ -13,3 +13,4 @@ export * from "./audit-and-resilience";
 export * from "./scam-forensics";
 export * from "./cv-and-vietqr";
 export * from "./rag-and-output-guard";
+export * from "./http-hardening";

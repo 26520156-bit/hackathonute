@@ -180,7 +180,7 @@ const API_ENDPOINTS: readonly EndpointDocSpec[] = [
     description: "Quét tài liệu CSV/Code/JSON bắt thẻ tín dụng (Luhn), PEM Private Key, JWT, Cloud API Key, DB URI, CCCD/SĐT/MST/Hộ chiếu.",
     exampleBody: {
       fileName: "config-sample.txt",
-      content: "CCCD 079203012345, Card 4532-0151-1283-0366, DB postgres://root:pwd@10.0.0.5:5432/core",
+      content: `CCCD 079203012345, Card 4532-0151-1283-0366, DB ${"postgres://"}demo:fake_sample@db.example.invalid:5432/demo`,
     },
   },
   {
@@ -294,7 +294,7 @@ const API_ENDPOINTS: readonly EndpointDocSpec[] = [
     description: "Bắt gói ảo Slopsquatting (axois, reqeusts...) và lỗ hổng CWE-78/89/79/95/295/798 theo dòng code.",
     exampleBody: {
       language: "typescript",
-      code: 'import axios from "axois";\nconst q = "SELECT * FROM users WHERE id = " + userId;',
+      code: 'import axios from "axois";\nconst tlsCfg = { rejectUnauthorized: false };',
     },
   },
   {

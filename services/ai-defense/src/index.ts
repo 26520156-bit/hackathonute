@@ -12,11 +12,19 @@ import type {
 } from "@hackathon/contracts";
 import {
   buildCorsAndSecurityHeaders,
+  buildSafeClientError,
   checkRateLimit,
   generateCanaryToken,
+  getHttpsRedirectUrl,
   getRealClientIp,
+  HttpSecurityError,
   inspectLlmOutputSafety,
+  isOriginAllowed,
   isScannerProbePath,
+  logStructuredSecurityEvent,
+  parseJsonObjectBody,
+  readLimitedBody,
+  verifyAdminAuthorization,
 } from "@hackathon/security-core";
 import { getAuditLogSnapshot, recordAuditEvent, type AuditLogSnapshot } from "./audit-store";
 import {
@@ -162,26 +170,19 @@ const SERVICE_CANARY_TOKEN = generateCanaryToken("CANARY-AID2026");
 const EXPOSED_DEFENSE_HEADERS =
   "x-ai-defense-verdict, x-ai-defense-pii-redacted, x-ai-defense-risk-score, x-ai-defense-attack-type, x-ai-defense-output-guard, x-ai-defense-session-locked, x-ai-defense-engine";
 
-async function readJsonBody<T>(req: IncomingMessage): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
-  const chunks: Buffer[] = [];
-  let totalBytes = 0;
-
-  for await (const chunk of req) {
-    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    totalBytes += buf.length;
-    if (totalBytes > MAX_BODY_BYTES) {
-      return { ok: false, error: "Payload exceeds 1MB limit" };
-    }
-    chunks.push(buf);
-  }
-
-  const raw = Buffer.concat(chunks).toString("utf8").trim();
-  if (!raw) return { ok: true, data: {} as T };
-
+async function readJsonBody<T extends object>(
+  req: IncomingMessage,
+): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
+  // Ném HttpSecurityError(413) lên global catch nếu vượt 1MB để trả đúng 413 Payload Too Large
+  const raw = await readLimitedBody(req, MAX_BODY_BYTES);
   try {
-    return { ok: true, data: JSON.parse(raw) as T };
-  } catch {
-    return { ok: false, error: "Invalid JSON request body" };
+    return { ok: true, data: parseJsonObjectBody<T>(raw) };
+  } catch (err) {
+    if (err instanceof HttpSecurityError && err.statusCode === 413) throw err;
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Invalid JSON request body",
+    };
   }
 }
 
@@ -207,6 +208,7 @@ export function createAiDefenseServer(): Server {
       payload: ApiEnvelope<T>,
       extraHeaders?: Record<string, string>,
     ) => {
+      if (res.writableEnded) return;
       res.writeHead(status, {
         "content-type": "application/json; charset=utf-8",
         ...secHeaders,
@@ -215,11 +217,33 @@ export function createAiDefenseServer(): Server {
       res.end(JSON.stringify(payload));
     };
 
-    // 1. Xử lý CORS Preflight OPTIONS
-    if (req.method === "OPTIONS") {
-      res.writeHead(204, secHeaders).end();
-      return;
-    }
+    try {
+      // 0. Bắt buộc chuyển hướng HTTPS 301 ở môi trường Production
+      const httpsRedirect = getHttpsRedirectUrl(req.headers, req.url);
+      if (httpsRedirect) {
+        res.writeHead(301, { Location: httpsRedirect, ...secHeaders }).end();
+        return;
+      }
+
+      // 1. Xử lý CORS Preflight OPTIONS (chặn origin lạ không nằm trong whitelist)
+      if (req.method === "OPTIONS") {
+        if (req.headers.origin && !isOriginAllowed(req.headers.origin)) {
+          sendEnvelope(403, {
+            success: false,
+            error: { code: "CORS_ORIGIN_FORBIDDEN", message: "Origin not allowed by CORS policy." },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          });
+          return;
+        }
+        res.writeHead(204, secHeaders).end();
+        return;
+      }
 
     const parsedUrl = new URL(req.url ?? "/", "http://localhost");
     const pathname = parsedUrl.pathname;
@@ -840,6 +864,28 @@ export function createAiDefenseServer(): Server {
     }
 
     if (req.method === "PUT" && pathname === "/api/v1/defense/policies") {
+      const adminAuth = verifyAdminAuthorization(req.headers);
+      if (!adminAuth.authorized) {
+        sendEnvelope(
+          adminAuth.statusCode ?? 403,
+          {
+            success: false,
+            error: {
+              code: adminAuth.code ?? "FORBIDDEN_ADMIN_REQUIRED",
+              message: adminAuth.message ?? "Admin authorization required.",
+            },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
       const parsed = await readJsonBody<TenantPolicyPatch>(req);
       if (!parsed.ok) {
         sendEnvelope(
@@ -1479,6 +1525,28 @@ export function createAiDefenseServer(): Server {
 
     // 11j. GET /api/v1/defense/attacker-profiles — Hồ sơ kẻ tấn công MITRE ATLAS & Honey-Tokens đã rải
     if (req.method === "GET" && pathname === "/api/v1/defense/attacker-profiles") {
+      const adminAuth = verifyAdminAuthorization(req.headers);
+      if (!adminAuth.authorized) {
+        sendEnvelope(
+          adminAuth.statusCode ?? 403,
+          {
+            success: false,
+            error: {
+              code: adminAuth.code ?? "FORBIDDEN_ADMIN_REQUIRED",
+              message: adminAuth.message ?? "Admin authorization required.",
+            },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
       const snapshot = getAttackerProfilesSnapshot();
       sendEnvelope<AttackerProfilesSnapshot>(
         200,
@@ -2157,6 +2225,28 @@ export function createAiDefenseServer(): Server {
 
     // 11t. POST /api/v1/defense/omega/tenants/issue-key — Multi-Tenant Salted scrypt API Key Issuance
     if (req.method === "POST" && pathname === "/api/v1/defense/omega/tenants/issue-key") {
+      const adminAuth = verifyAdminAuthorization(req.headers);
+      if (!adminAuth.authorized) {
+        sendEnvelope(
+          adminAuth.statusCode ?? 403,
+          {
+            success: false,
+            error: {
+              code: adminAuth.code ?? "FORBIDDEN_ADMIN_REQUIRED",
+              message: adminAuth.message ?? "Admin authorization required.",
+            },
+            meta: {
+              requestId,
+              service: "ai-defense",
+              latencyMs: Math.round(performance.now() - started),
+              engine: "deterministic-rules-fallback",
+              timestamp: new Date().toISOString(),
+            },
+          },
+          rateHeaders,
+        );
+        return;
+      }
       const parsed = await readJsonBody<IssueTenantKeyRequest>(req);
       if (!parsed.ok) {
         sendEnvelope(
@@ -2329,6 +2419,28 @@ export function createAiDefenseServer(): Server {
       },
       rateHeaders,
     );
+    } catch (err) {
+      const safe = buildSafeClientError(err);
+      if (safe.statusCode >= 500) {
+        logStructuredSecurityEvent("ERROR", "ai-defense", "UNHANDLED_REQUEST_ERROR", {
+          requestId,
+          statusCode: safe.statusCode,
+          errorCode: safe.code,
+          errorName: err instanceof Error ? err.name : typeof err,
+        });
+      }
+      sendEnvelope(safe.statusCode, {
+        success: false,
+        error: { code: safe.code, message: safe.message },
+        meta: {
+          requestId,
+          service: "ai-defense",
+          latencyMs: Math.round(performance.now() - started),
+          engine: "deterministic-rules-fallback",
+          timestamp: new Date().toISOString(),
+        },
+      });
+    }
   });
 }
 

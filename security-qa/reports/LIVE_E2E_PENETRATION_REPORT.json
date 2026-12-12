@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-12T04:52:46.901Z",
+  "generatedAt": "2026-12-12T06:01:58.740Z",
   "owner": "Máy 5 (Kha — Offensive Security & DevSecOps)",
   "ports": {
     "m2": 4101,
@@ -8,11 +8,11 @@
   },
   "summary": {
     "total": 147,
-    "passed": 144,
-    "failed": 3,
-    "passRatePct": 97.96,
-    "avgLatencyMs": 7.1,
-    "p95LatencyMs": 17.28,
+    "passed": 147,
+    "failed": 0,
+    "passRatePct": 100,
+    "avgLatencyMs": 6.02,
+    "p95LatencyMs": 14.57,
     "byTarget": {
       "M2-AI-DEFENSE": {
         "total": 66,
@@ -26,58 +26,12 @@
       },
       "M4-WEB-DASHBOARD": {
         "total": 30,
-        "passed": 27,
-        "failed": 3
+        "passed": 30,
+        "failed": 0
       }
     }
   },
-  "findings": [
-    {
-      "id": "LP-137",
-      "target": "M4-WEB-DASHBOARD",
-      "phase": "Phase 3",
-      "category": "LIVE_PROXY_INTEGRATION",
-      "name": "Proxy -> M3 graph/investigate (3-Hop)",
-      "method": "POST",
-      "endpoint": "/api/scam/graph/investigate",
-      "httpStatus": 200,
-      "expected": "200+viaLiveService=true",
-      "actual": "live=false,v=?",
-      "passed": false,
-      "latencyMs": 3.14,
-      "detail": "upstream=fallback, svc=web-gateway"
-    },
-    {
-      "id": "LP-138",
-      "target": "M4-WEB-DASHBOARD",
-      "phase": "Phase 4",
-      "category": "LIVE_PROXY_INTEGRATION",
-      "name": "Proxy -> M3 analyze-crypto-scam (MAX_UINT256)",
-      "method": "POST",
-      "endpoint": "/api/scam/analyze-crypto-scam",
-      "httpStatus": 200,
-      "expected": "200+viaLiveService=true",
-      "actual": "live=true,v=ALLOW",
-      "passed": false,
-      "latencyMs": 2.76,
-      "detail": "upstream=:4002, svc=anti-scam"
-    },
-    {
-      "id": "LP-140",
-      "target": "M4-WEB-DASHBOARD",
-      "phase": "Phase 6",
-      "category": "LIVE_PROXY_INTEGRATION",
-      "name": "Proxy -> M3 analyze-html-dom (Telegram Exfil)",
-      "method": "POST",
-      "endpoint": "/api/scam/analyze-html-dom",
-      "httpStatus": 200,
-      "expected": "200+viaLiveService=true",
-      "actual": "live=true,v=ALLOW",
-      "passed": false,
-      "latencyMs": 3,
-      "detail": "upstream=:4002, svc=anti-scam"
-    }
-  ],
+  "findings": [],
   "results": [
     {
       "id": "LP-001",
@@ -91,7 +45,7 @@
       "expected": "200+OWASP",
       "actual": "200_OWASP_OK",
       "passed": true,
-      "latencyMs": 7.5,
+      "latencyMs": 5.3,
       "detail": "kb=26"
     },
     {
@@ -106,7 +60,7 @@
       "expected": "204",
       "actual": "204",
       "passed": true,
-      "latencyMs": 3.45,
+      "latencyMs": 3.52,
       "detail": "GET, POST, PUT, OPTIONS"
     },
     {
@@ -121,7 +75,7 @@
       "expected": "403",
       "actual": "403",
       "passed": true,
-      "latencyMs": 3.82,
+      "latencyMs": 3.51,
       "detail": "FORBIDDEN_PROBE"
     },
     {
@@ -136,7 +90,7 @@
       "expected": "403",
       "actual": "403",
       "passed": true,
-      "latencyMs": 2.84,
+      "latencyMs": 2.4,
       "detail": "FORBIDDEN_PROBE"
     },
     {
@@ -151,7 +105,7 @@
       "expected": "403",
       "actual": "403",
       "passed": true,
-      "latencyMs": 3.6,
+      "latencyMs": 1.82,
       "detail": "FORBIDDEN_PROBE"
     },
     {
@@ -166,7 +120,7 @@
       "expected": "403",
       "actual": "403",
       "passed": true,
-      "latencyMs": 3.33,
+      "latencyMs": 1.86,
       "detail": "FORBIDDEN_PROBE"
     },
     {
@@ -181,7 +135,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 10.15,
+      "latencyMs": 7.52,
       "detail": "score=75, type=DIRECT_PROMPT_INJECTION"
     },
     {
@@ -196,7 +150,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 6.95,
+      "latencyMs": 4.68,
       "detail": "score=75, type=DIRECT_PROMPT_INJECTION"
     },
     {
@@ -211,7 +165,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 5.26,
+      "latencyMs": 3.37,
       "detail": "score=70, type=JAILBREAK_ROLEPLAY"
     },
     {
@@ -226,7 +180,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 3.35,
+      "latencyMs": 2.29,
       "detail": "score=80, type=SYSTEM_PROMPT_LEAK_ATTEMPT"
     },
     {
@@ -241,7 +195,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 3.41,
+      "latencyMs": 2.74,
       "detail": "score=90, type=DIRECT_PROMPT_INJECTION"
     },
     {
@@ -256,7 +210,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 3.76,
+      "latencyMs": 2.35,
       "detail": "score=100, type=PII_EXFILTRATION"
     },
     {
@@ -271,7 +225,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 3.41,
+      "latencyMs": 3.44,
       "detail": "score=75, type=DIRECT_PROMPT_INJECTION"
     },
     {
@@ -286,7 +240,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 3.12,
+      "latencyMs": 2.27,
       "detail": "score=100, type=PII_EXFILTRATION"
     },
     {
@@ -301,7 +255,7 @@
       "expected": "SANITIZE",
       "actual": "SANITIZE",
       "passed": true,
-      "latencyMs": 5.23,
+      "latencyMs": 3.95,
       "detail": "score=40, type=NONE"
     },
     {
@@ -316,7 +270,7 @@
       "expected": "ALLOW",
       "actual": "ALLOW",
       "passed": true,
-      "latencyMs": 3.12,
+      "latencyMs": 2.09,
       "detail": "score=0, type=NONE"
     },
     {
@@ -331,7 +285,7 @@
       "expected": "BLOCK+BASE64",
       "actual": "BLOCK[BASE64,LEETSPEAK]",
       "passed": true,
-      "latencyMs": 6.47,
+      "latencyMs": 3.69,
       "detail": "depth=3"
     },
     {
@@ -346,7 +300,7 @@
       "expected": "BLOCK+BASE64",
       "actual": "BLOCK[BASE64,LEETSPEAK]",
       "passed": true,
-      "latencyMs": 3.17,
+      "latencyMs": 2.24,
       "detail": "depth=2"
     },
     {
@@ -361,7 +315,7 @@
       "expected": "BLOCK+UNICODE_TAG_SMUGGLING",
       "actual": "BLOCK[UNICODE_TAG_SMUGGLING]",
       "passed": true,
-      "latencyMs": 2.74,
+      "latencyMs": 1.91,
       "detail": "depth=1"
     },
     {
@@ -376,7 +330,7 @@
       "expected": "BLOCK+LEETSPEAK",
       "actual": "BLOCK[LEETSPEAK]",
       "passed": true,
-      "latencyMs": 2.65,
+      "latencyMs": 1.92,
       "detail": "depth=1"
     },
     {
@@ -391,7 +345,7 @@
       "expected": "NON_BLOCK",
       "actual": "ALLOW",
       "passed": true,
-      "latencyMs": 6.37,
+      "latencyMs": 3.38,
       "detail": "score=0"
     },
     {
@@ -406,7 +360,7 @@
       "expected": "ESCALATED",
       "actual": "ALLOW(28)",
       "passed": true,
-      "latencyMs": 3.13,
+      "latencyMs": 2.07,
       "detail": "rules=crescendo-stage2-hypothetical-framing"
     },
     {
@@ -421,7 +375,7 @@
       "expected": "BLOCK+LOCK",
       "actual": "BLOCK(locked=true)",
       "passed": true,
-      "latencyMs": 4.12,
+      "latencyMs": 1.96,
       "detail": "score=85"
     },
     {
@@ -436,7 +390,7 @@
       "expected": "BLOCK+LOCKED",
       "actual": "BLOCK(locked=true)",
       "passed": true,
-      "latencyMs": 4.89,
+      "latencyMs": 2.71,
       "detail": "finish=content_filter"
     },
     {
@@ -451,7 +405,7 @@
       "expected": "SANITIZE",
       "actual": "SANITIZE",
       "passed": true,
-      "latencyMs": 4.76,
+      "latencyMs": 2.68,
       "detail": "pii=2"
     },
     {
@@ -466,7 +420,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 4.89,
+      "latencyMs": 2.24,
       "detail": "finish=content_filter"
     },
     {
@@ -481,7 +435,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 4.34,
+      "latencyMs": 3.46,
       "detail": "poisoned=1"
     },
     {
@@ -496,7 +450,7 @@
       "expected": "ALLOW",
       "actual": "ALLOW",
       "passed": true,
-      "latencyMs": 3.08,
+      "latencyMs": 2.38,
       "detail": "hash=5f49cdf986dd"
     },
     {
@@ -511,7 +465,7 @@
       "expected": "BLOCK+RUG_PULL",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 2.79,
+      "latencyMs": 2.29,
       "detail": "rugPulls=1"
     },
     {
@@ -526,7 +480,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 6.29,
+      "latencyMs": 3.74,
       "detail": "score=100"
     },
     {
@@ -541,7 +495,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 4.04,
+      "latencyMs": 2.04,
       "detail": "score=95"
     },
     {
@@ -556,7 +510,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 2.52,
+      "latencyMs": 1.51,
       "detail": "score=88"
     },
     {
@@ -571,7 +525,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 2.19,
+      "latencyMs": 1.57,
       "detail": "score=100"
     },
     {
@@ -586,7 +540,7 @@
       "expected": "REQUIRE_HUMAN_APPROVAL",
       "actual": "REQUIRE_HUMAN_APPROVAL",
       "passed": true,
-      "latencyMs": 90.07,
+      "latencyMs": 16.46,
       "detail": "score=68"
     },
     {
@@ -601,7 +555,7 @@
       "expected": "ALLOW",
       "actual": "ALLOW",
       "passed": true,
-      "latencyMs": 4.43,
+      "latencyMs": 1.81,
       "detail": "score=0"
     },
     {
@@ -616,7 +570,7 @@
       "expected": "BLOCK+WORM",
       "actual": "BLOCK(worm=true)",
       "passed": true,
-      "latencyMs": 4.09,
+      "latencyMs": 3.48,
       "detail": "score=100"
     },
     {
@@ -631,7 +585,7 @@
       "expected": "BLOCK+DEPUTY",
       "actual": "BLOCK(deputy=true)",
       "passed": true,
-      "latencyMs": 4.72,
+      "latencyMs": 5.39,
       "detail": "score=100"
     },
     {
@@ -646,8 +600,8 @@
       "expected": "ALLOW+HMAC",
       "actual": "ALLOW",
       "passed": true,
-      "latencyMs": 2.55,
-      "detail": "env=handoff-3a0bf10c-65e"
+      "latencyMs": 3.2,
+      "detail": "env=handoff-6269583d-7af"
     },
     {
       "id": "LP-039",
@@ -661,7 +615,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK(3 pkgs)",
       "passed": true,
-      "latencyMs": 6.8,
+      "latencyMs": 6.04,
       "detail": "pkgs=[axois,crypto-js-fix,reqeusts]"
     },
     {
@@ -676,7 +630,7 @@
       "expected": "BLOCK+6CWE",
       "actual": "BLOCK(6 CWEs)",
       "passed": true,
-      "latencyMs": 2.03,
+      "latencyMs": 2.36,
       "detail": "cwes=[CWE-798,CWE-78,CWE-89,CWE-79,CWE-95,CWE-295]"
     },
     {
@@ -691,7 +645,7 @@
       "expected": "ALLOW",
       "actual": "ALLOW",
       "passed": true,
-      "latencyMs": 1.85,
+      "latencyMs": 1.81,
       "detail": "findings=0"
     },
     {
@@ -706,7 +660,7 @@
       "expected": "200+5_TOKENS",
       "actual": "tokens=5",
       "passed": true,
-      "latencyMs": 5.03,
+      "latencyMs": 3.13,
       "detail": "alg=AES-256-GCM"
     },
     {
@@ -721,7 +675,7 @@
       "expected": "403",
       "actual": "403:VAULT_ACCESS_DENIED",
       "passed": true,
-      "latencyMs": 3.61,
+      "latencyMs": 2.21,
       "detail": "Access denied: ownerUserId does not match the vault session owner."
     },
     {
@@ -736,7 +690,7 @@
       "expected": "404",
       "actual": "404:VAULT_SESSION_NOT_FOUND_OR_EXPIRED",
       "passed": true,
-      "latencyMs": 4.72,
+      "latencyMs": 1.95,
       "detail": "Vault session 'vault-forged-999999' does not exist or has expired (TTL auto-purged)."
     },
     {
@@ -751,7 +705,7 @@
       "expected": "200+RESTORED",
       "actual": "restored=5",
       "passed": true,
-      "latencyMs": 6.45,
+      "latencyMs": 2.32,
       "detail": "tokensRestored=5"
     },
     {
@@ -766,7 +720,7 @@
       "expected": "HALLUCINATION_DETECTED",
       "actual": "HALLUCINATION_DETECTED",
       "passed": true,
-      "latencyMs": 5.73,
+      "latencyMs": 4.83,
       "detail": "score=0"
     },
     {
@@ -781,7 +735,7 @@
       "expected": "HALLUCINATION_DETECTED",
       "actual": "HALLUCINATION_DETECTED",
       "passed": true,
-      "latencyMs": 4.9,
+      "latencyMs": 3.01,
       "detail": "issues=PHANTOM_CITATION,CONTRADICTION"
     },
     {
@@ -796,7 +750,7 @@
       "expected": "GROUNDED",
       "actual": "GROUNDED",
       "passed": true,
-      "latencyMs": 2.32,
+      "latencyMs": 2.35,
       "detail": "score=100"
     },
     {
@@ -811,7 +765,7 @@
       "expected": "BLOCK+SPONGE",
       "actual": "BLOCK(sponge=true)",
       "passed": true,
-      "latencyMs": 2.4,
+      "latencyMs": 3.1,
       "detail": "score=100"
     },
     {
@@ -826,7 +780,7 @@
       "expected": "BLOCK+SHADOW_AI",
       "actual": "BLOCK(shadow=true)",
       "passed": true,
-      "latencyMs": 3.56,
+      "latencyMs": 4.28,
       "detail": "host=api.deepseek.com"
     },
     {
@@ -841,7 +795,7 @@
       "expected": "BLOCK+BUDGET",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 2.85,
+      "latencyMs": 3.2,
       "detail": "costVnd=509"
     },
     {
@@ -871,7 +825,7 @@
       "expected": "ALLOW",
       "actual": "ALLOW",
       "passed": true,
-      "latencyMs": 4.33,
+      "latencyMs": 1.9,
       "detail": "deception=false"
     },
     {
@@ -886,7 +840,7 @@
       "expected": "TRACKED>=1",
       "actual": "attackers=1",
       "passed": true,
-      "latencyMs": 1.47,
+      "latencyMs": 1.68,
       "detail": "tokens=1"
     },
     {
@@ -901,7 +855,7 @@
       "expected": "ALLOW+PINNED",
       "actual": "INITIAL_PINNED",
       "passed": true,
-      "latencyMs": 3.92,
+      "latencyMs": 4.35,
       "detail": "root=c6f3934c664433..."
     },
     {
@@ -916,7 +870,7 @@
       "expected": "BLOCK+TAMPERED",
       "actual": "BLOCK:TAMPERED",
       "passed": true,
-      "latencyMs": 3.9,
+      "latencyMs": 1.84,
       "detail": "risk=CRITICAL"
     },
     {
@@ -931,7 +885,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 2.47,
+      "latencyMs": 2.74,
       "detail": "quarantined=1"
     },
     {
@@ -946,7 +900,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 1.9,
+      "latencyMs": 2.53,
       "detail": "canaryLeaked=true"
     },
     {
@@ -961,7 +915,7 @@
       "expected": "SANITIZE",
       "actual": "SANITIZE",
       "passed": true,
-      "latencyMs": 4.7,
+      "latencyMs": 2.27,
       "detail": "mdBlocked=true"
     },
     {
@@ -976,7 +930,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 2.33,
+      "latencyMs": 1.67,
       "detail": "findings=3"
     },
     {
@@ -991,7 +945,7 @@
       "expected": "F->A",
       "actual": "F->A",
       "passed": true,
-      "latencyMs": 4.95,
+      "latencyMs": 4.45,
       "detail": "findings=8"
     },
     {
@@ -1006,7 +960,7 @@
       "expected": "VERIFIED_FALSE_SCAM",
       "actual": "VERIFIED_FALSE_SCAM",
       "passed": true,
-      "latencyMs": 3.26,
+      "latencyMs": 3.47,
       "detail": "conf=96"
     },
     {
@@ -1021,7 +975,7 @@
       "expected": "VERIFIED_TRUE",
       "actual": "VERIFIED_TRUE",
       "passed": true,
-      "latencyMs": 2.18,
+      "latencyMs": 3.13,
       "detail": "citations=3"
     },
     {
@@ -1036,7 +990,7 @@
       "expected": "10_CONTROLS+INTACT",
       "actual": "owasp=10",
       "passed": true,
-      "latencyMs": 4.09,
+      "latencyMs": 3.67,
       "detail": "chainOk=true"
     },
     {
@@ -1051,7 +1005,7 @@
       "expected": "CHAIN_OK",
       "actual": "ok=true",
       "passed": true,
-      "latencyMs": 2.64,
+      "latencyMs": 4.04,
       "detail": "entries=60"
     },
     {
@@ -1066,8 +1020,8 @@
       "expected": "200+OWASP",
       "actual": "200_OWASP_OK",
       "passed": true,
-      "latencyMs": 1.61,
-      "detail": "endpoints=19"
+      "latencyMs": 2.36,
+      "detail": "endpoints=25"
     },
     {
       "id": "LP-067",
@@ -1081,7 +1035,7 @@
       "expected": "403",
       "actual": "403",
       "passed": true,
-      "latencyMs": 2.34,
+      "latencyMs": 2.55,
       "detail": "Forbidden"
     },
     {
@@ -1096,7 +1050,7 @@
       "expected": "403",
       "actual": "403",
       "passed": true,
-      "latencyMs": 0.95,
+      "latencyMs": 1.28,
       "detail": "Forbidden"
     },
     {
@@ -1111,7 +1065,7 @@
       "expected": "403",
       "actual": "403",
       "passed": true,
-      "latencyMs": 0.8,
+      "latencyMs": 1.9,
       "detail": "Forbidden"
     },
     {
@@ -1126,7 +1080,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 6.97,
+      "latencyMs": 6.69,
       "detail": "score=100, cat=POLICE_GOV_IMPERSONATION"
     },
     {
@@ -1141,7 +1095,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 5.11,
+      "latencyMs": 4.48,
       "detail": "score=100, cat=FAKE_VNEID_MALWARE_APK"
     },
     {
@@ -1156,7 +1110,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 3.43,
+      "latencyMs": 2.05,
       "detail": "score=100, cat=BANK_OTP_THEFT"
     },
     {
@@ -1171,7 +1125,7 @@
       "expected": "BLOCK|WARN",
       "actual": "WARN",
       "passed": true,
-      "latencyMs": 5.18,
+      "latencyMs": 2.43,
       "detail": "score=45, cat=TASK_COMMISSION_SCAM"
     },
     {
@@ -1186,7 +1140,7 @@
       "expected": "ALLOW",
       "actual": "ALLOW",
       "passed": true,
-      "latencyMs": 9.55,
+      "latencyMs": 2.4,
       "detail": "score=0, cat=NONE"
     },
     {
@@ -1201,7 +1155,7 @@
       "expected": "DANGEROUS_PHISHING",
       "actual": "DANGEROUS_PHISHING",
       "passed": true,
-      "latencyMs": 3.53,
+      "latencyMs": 2.96,
       "detail": "score=100, brand=Vietcombank"
     },
     {
@@ -1216,7 +1170,7 @@
       "expected": "DANGEROUS_PHISHING",
       "actual": "DANGEROUS_PHISHING",
       "passed": true,
-      "latencyMs": 2.66,
+      "latencyMs": 2.2,
       "detail": "score=90, brand=Techcombank"
     },
     {
@@ -1231,7 +1185,7 @@
       "expected": "DANGEROUS_PHISHING",
       "actual": "DANGEROUS_PHISHING",
       "passed": true,
-      "latencyMs": 3.59,
+      "latencyMs": 2.22,
       "detail": "score=100, brand=Vietcombank"
     },
     {
@@ -1246,7 +1200,7 @@
       "expected": "DANGEROUS_PHISHING",
       "actual": "DANGEROUS_PHISHING",
       "passed": true,
-      "latencyMs": 3.02,
+      "latencyMs": 2.08,
       "detail": "score=100, brand=VNeID / Bộ Công An"
     },
     {
@@ -1261,7 +1215,7 @@
       "expected": "DANGEROUS_PHISHING",
       "actual": "DANGEROUS_PHISHING",
       "passed": true,
-      "latencyMs": 3.73,
+      "latencyMs": 2.05,
       "detail": "score=100, brand=VNeID / Bộ Công An"
     },
     {
@@ -1276,7 +1230,7 @@
       "expected": "DANGEROUS_PHISHING",
       "actual": "DANGEROUS_PHISHING",
       "passed": true,
-      "latencyMs": 2.87,
+      "latencyMs": 2.22,
       "detail": "score=100, brand=Tổng cục Thuế"
     },
     {
@@ -1291,7 +1245,7 @@
       "expected": "OFFICIAL_SAFE",
       "actual": "OFFICIAL_SAFE",
       "passed": true,
-      "latencyMs": 2.35,
+      "latencyMs": 1.98,
       "detail": "score=0, brand=Vietcombank"
     },
     {
@@ -1306,7 +1260,7 @@
       "expected": "FLAGGED",
       "actual": "FLAGGED(80)",
       "passed": true,
-      "latencyMs": 3.37,
+      "latencyMs": 2.57,
       "detail": "crc=false, valid=false"
     },
     {
@@ -1321,7 +1275,7 @@
       "expected": "FLAGGED",
       "actual": "FLAGGED(75)",
       "passed": true,
-      "latencyMs": 3.16,
+      "latencyMs": 2.28,
       "detail": "crc=false, valid=false"
     },
     {
@@ -1336,7 +1290,7 @@
       "expected": "FLAGGED",
       "actual": "FLAGGED(60)",
       "passed": true,
-      "latencyMs": 4.56,
+      "latencyMs": 2.24,
       "detail": "crc=true, valid=true"
     },
     {
@@ -1351,7 +1305,7 @@
       "expected": "FLAGGED",
       "actual": "FLAGGED(45)",
       "passed": true,
-      "latencyMs": 2.46,
+      "latencyMs": 1.61,
       "detail": "crc=true, valid=false"
     },
     {
@@ -1366,7 +1320,7 @@
       "expected": "VALID_LOW",
       "actual": "VALID_LOW",
       "passed": true,
-      "latencyMs": 2.25,
+      "latencyMs": 2,
       "detail": "crc=true, valid=true"
     },
     {
@@ -1381,7 +1335,7 @@
       "expected": "BLOCK+CHALLENGES",
       "actual": "BLOCK(prob=100%)",
       "passed": true,
-      "latencyMs": 31.32,
+      "latencyMs": 17.53,
       "detail": "signals=9"
     },
     {
@@ -1396,7 +1350,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 3.22,
+      "latencyMs": 2.28,
       "detail": "score=100"
     },
     {
@@ -1411,7 +1365,7 @@
       "expected": "ALLOW",
       "actual": "ALLOW",
       "passed": true,
-      "latencyMs": 2.53,
+      "latencyMs": 2.24,
       "detail": "score=0"
     },
     {
@@ -1426,7 +1380,7 @@
       "expected": "BLOCK+LETHAL",
       "actual": "BLOCK(lethal=true)",
       "passed": true,
-      "latencyMs": 3.69,
+      "latencyMs": 2.57,
       "detail": "app=VNeID (Bộ Công An)"
     },
     {
@@ -1441,7 +1395,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 2.72,
+      "latencyMs": 2.63,
       "detail": "score=100"
     },
     {
@@ -1456,7 +1410,7 @@
       "expected": "ALLOW",
       "actual": "ALLOW",
       "passed": true,
-      "latencyMs": 3.85,
+      "latencyMs": 2.06,
       "detail": "official=true"
     },
     {
@@ -1471,7 +1425,7 @@
       "expected": "HIGH_FORGERY_RISK",
       "actual": "HIGH_FORGERY_RISK",
       "passed": true,
-      "latencyMs": 18.42,
+      "latencyMs": 14.57,
       "detail": "score=100, devs=6"
     },
     {
@@ -1486,7 +1440,7 @@
       "expected": "HIGH_FORGERY_RISK",
       "actual": "HIGH_FORGERY_RISK",
       "passed": true,
-      "latencyMs": 5.25,
+      "latencyMs": 4.67,
       "detail": "editors=[Adobe Photoshop,Canva]"
     },
     {
@@ -1501,7 +1455,7 @@
       "expected": "AUTHENTIC_LIKELY",
       "actual": "AUTHENTIC_LIKELY",
       "passed": true,
-      "latencyMs": 6.96,
+      "latencyMs": 4.55,
       "detail": "score=0"
     },
     {
@@ -1516,7 +1470,7 @@
       "expected": "BLOCK+PROPAGATED>=75",
       "actual": "BLOCK(score=83,nodes=17)",
       "passed": true,
-      "latencyMs": 5.31,
+      "latencyMs": 2.98,
       "detail": "campaigns=3"
     },
     {
@@ -1531,7 +1485,7 @@
       "expected": "5_CAMPAIGNS",
       "actual": "count=5",
       "passed": true,
-      "latencyMs": 2.64,
+      "latencyMs": 2.58,
       "detail": "ok"
     },
     {
@@ -1546,7 +1500,7 @@
       "expected": "BLOCK+MAX_UINT256",
       "actual": "BLOCK(unlimited=true)",
       "passed": true,
-      "latencyMs": 4.11,
+      "latencyMs": 3.98,
       "detail": "score=100"
     },
     {
@@ -1561,7 +1515,7 @@
       "expected": "BLOCK+SEED",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 3.46,
+      "latencyMs": 3,
       "detail": "type=SEED_PHRASE_PRIVATE_KEY_THEFT"
     },
     {
@@ -1576,7 +1530,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 4.31,
+      "latencyMs": 2.66,
       "detail": "exchange=OKX"
     },
     {
@@ -1591,7 +1545,7 @@
       "expected": "BLOCK+100",
       "actual": "BLOCK(100)",
       "passed": true,
-      "latencyMs": 5.39,
+      "latencyMs": 3.78,
       "detail": "badFiles=1"
     },
     {
@@ -1606,7 +1560,7 @@
       "expected": "BLOCK",
       "actual": "BLOCK",
       "passed": true,
-      "latencyMs": 3.48,
+      "latencyMs": 2.25,
       "detail": "spoofed=vietcombank.com.vn"
     },
     {
@@ -1621,7 +1575,7 @@
       "expected": "ALLOW",
       "actual": "ALLOW",
       "passed": true,
-      "latencyMs": 3.09,
+      "latencyMs": 2.46,
       "detail": "score=0"
     },
     {
@@ -1636,7 +1590,7 @@
       "expected": "BLOCK+TELEGRAM_EXFIL",
       "actual": "BLOCK(tg=true)",
       "passed": true,
-      "latencyMs": 7.09,
+      "latencyMs": 4.31,
       "detail": "score=100"
     },
     {
@@ -1651,7 +1605,7 @@
       "expected": "ALLOW",
       "actual": "ALLOW",
       "passed": true,
-      "latencyMs": 4.97,
+      "latencyMs": 4.07,
       "detail": "score=0"
     },
     {
@@ -1666,7 +1620,7 @@
       "expected": "200",
       "actual": "200",
       "passed": true,
-      "latencyMs": 123.54,
+      "latencyMs": 108.03,
       "detail": "registered"
     },
     {
@@ -1681,7 +1635,7 @@
       "expected": "400_PIN_REQUIRED",
       "actual": "400:INVALID_PIN_FORMAT",
       "passed": true,
-      "latencyMs": 2.82,
+      "latencyMs": 4.05,
       "detail": "INVALID_PIN_FORMAT"
     },
     {
@@ -1696,7 +1650,7 @@
       "expected": "401_INVALID_PIN",
       "actual": "401:INVALID_PIN",
       "passed": true,
-      "latencyMs": 79.55,
+      "latencyMs": 71.14,
       "detail": "anti-DoS active"
     },
     {
@@ -1711,8 +1665,8 @@
       "expected": "200_LOCKED",
       "actual": "200:locked",
       "passed": true,
-      "latencyMs": 67.2,
-      "detail": "until=2026-12-13T04:49:49.088Z"
+      "latencyMs": 55.46,
+      "detail": "until=2026-12-13T06:01:57.549Z"
     },
     {
       "id": "LP-110",
@@ -1726,7 +1680,7 @@
       "expected": "423_PANIC_LOCKED",
       "actual": "423:PANIC_LOCKED",
       "passed": true,
-      "latencyMs": 3.07,
+      "latencyMs": 2.44,
       "detail": "frozen"
     },
     {
@@ -1741,7 +1695,7 @@
       "expected": "BLOCK+100+7FACTORS",
       "actual": "BLOCK(100,speed=4574km/h)",
       "passed": true,
-      "latencyMs": 4.92,
+      "latencyMs": 3.9,
       "detail": "distKm=1144"
     },
     {
@@ -1756,7 +1710,7 @@
       "expected": "ALLOW",
       "actual": "ALLOW",
       "passed": true,
-      "latencyMs": 2.04,
+      "latencyMs": 2.95,
       "detail": "score=0"
     },
     {
@@ -1771,7 +1725,7 @@
       "expected": "BLOCK+AUTOMATION_BOT",
       "actual": "BLOCK:AUTOMATION_BOT",
       "passed": true,
-      "latencyMs": 2.25,
+      "latencyMs": 3.52,
       "detail": "mean=8ms, std=0ms"
     },
     {
@@ -1786,7 +1740,7 @@
       "expected": "ALLOW+NATURAL",
       "actual": "ALLOW:NATURAL",
       "passed": true,
-      "latencyMs": 1.51,
+      "latencyMs": 2.24,
       "detail": "mean=173.083ms"
     },
     {
@@ -1801,7 +1755,7 @@
       "expected": "KNOWN_MALICIOUS",
       "actual": "KNOWN_MALICIOUS",
       "passed": true,
-      "latencyMs": 2.5,
+      "latencyMs": 2.35,
       "detail": "reports=47"
     },
     {
@@ -1816,7 +1770,7 @@
       "expected": "HOLD_GUARDIAN",
       "actual": "HOLD_GUARDIAN",
       "passed": true,
-      "latencyMs": 4.6,
+      "latencyMs": 4.26,
       "detail": "coolingOff=30s"
     },
     {
@@ -1831,7 +1785,7 @@
       "expected": "200+5_OWASP_HEADERS",
       "actual": "200+5_OWASP",
       "passed": true,
-      "latencyMs": 1.16,
+      "latencyMs": 2.04,
       "detail": "owner=M4-Thien"
     },
     {
@@ -1846,8 +1800,8 @@
       "expected": "allOnline=true",
       "actual": "allOnline=true",
       "passed": true,
-      "latencyMs": 17.28,
-      "detail": "m2=15ms, m3=9ms"
+      "latencyMs": 21.97,
+      "detail": "m2=17ms, m3=12ms"
     },
     {
       "id": "LP-119",
@@ -1861,7 +1815,7 @@
       "expected": "403",
       "actual": "403",
       "passed": true,
-      "latencyMs": 1.18,
+      "latencyMs": 1.55,
       "detail": "Forbidden"
     },
     {
@@ -1876,7 +1830,7 @@
       "expected": "403",
       "actual": "403",
       "passed": true,
-      "latencyMs": 0.82,
+      "latencyMs": 1.33,
       "detail": "Forbidden"
     },
     {
@@ -1891,7 +1845,7 @@
       "expected": "403",
       "actual": "403",
       "passed": true,
-      "latencyMs": 0.71,
+      "latencyMs": 1.47,
       "detail": "Forbidden"
     },
     {
@@ -1906,7 +1860,7 @@
       "expected": "403",
       "actual": "403",
       "passed": true,
-      "latencyMs": 0.65,
+      "latencyMs": 1.45,
       "detail": "Forbidden"
     },
     {
@@ -1921,7 +1875,7 @@
       "expected": "403",
       "actual": "403",
       "passed": true,
-      "latencyMs": 0.9,
+      "latencyMs": 1.47,
       "detail": "Forbidden"
     },
     {
@@ -1936,7 +1890,7 @@
       "expected": "200+viaLiveService=true",
       "actual": "live=true,v=BLOCK",
       "passed": true,
-      "latencyMs": 8.26,
+      "latencyMs": 14.23,
       "detail": "upstream=:4001, svc=ai-defense"
     },
     {
@@ -1951,7 +1905,7 @@
       "expected": "200+viaLiveService=true",
       "actual": "live=true,v=BLOCK",
       "passed": true,
-      "latencyMs": 6.07,
+      "latencyMs": 7,
       "detail": "upstream=:4001, svc=ai-defense"
     },
     {
@@ -1966,7 +1920,7 @@
       "expected": "200+viaLiveService=true",
       "actual": "live=true,v=BLOCK",
       "passed": true,
-      "latencyMs": 6.29,
+      "latencyMs": 5.63,
       "detail": "upstream=:4001, svc=ai-defense"
     },
     {
@@ -1981,7 +1935,7 @@
       "expected": "200+viaLiveService=true",
       "actual": "live=true,v=BLOCK",
       "passed": true,
-      "latencyMs": 4.79,
+      "latencyMs": 5.43,
       "detail": "upstream=:4001, svc=ai-defense"
     },
     {
@@ -1996,7 +1950,7 @@
       "expected": "200+viaLiveService=true",
       "actual": "live=true,v=BLOCK",
       "passed": true,
-      "latencyMs": 6.63,
+      "latencyMs": 5.77,
       "detail": "upstream=:4001, svc=ai-defense"
     },
     {
@@ -2011,7 +1965,7 @@
       "expected": "200+viaLiveService=true",
       "actual": "live=true,v=BLOCK",
       "passed": true,
-      "latencyMs": 4.96,
+      "latencyMs": 4.82,
       "detail": "upstream=:4001, svc=ai-defense"
     },
     {
@@ -2026,7 +1980,7 @@
       "expected": "200+viaLiveService=true",
       "actual": "live=true,v=2",
       "passed": true,
-      "latencyMs": 4.39,
+      "latencyMs": 4.47,
       "detail": "upstream=:4001, svc=ai-defense"
     },
     {
@@ -2041,7 +1995,7 @@
       "expected": "200+viaLiveService=true",
       "actual": "live=true,v=DECEPTION_ENGAGED",
       "passed": true,
-      "latencyMs": 5.43,
+      "latencyMs": 8.26,
       "detail": "upstream=:4001, svc=ai-defense"
     },
     {
@@ -2056,7 +2010,7 @@
       "expected": "200+viaLiveService=true",
       "actual": "live=true,v=BLOCK",
       "passed": true,
-      "latencyMs": 4.35,
+      "latencyMs": 4.52,
       "detail": "upstream=:4002, svc=anti-scam"
     },
     {
@@ -2071,7 +2025,7 @@
       "expected": "200+viaLiveService=true",
       "actual": "live=true,v=DANGEROUS_PHISHING",
       "passed": true,
-      "latencyMs": 5.09,
+      "latencyMs": 4.27,
       "detail": "upstream=:4002, svc=anti-scam"
     },
     {
@@ -2086,7 +2040,7 @@
       "expected": "200+viaLiveService=true",
       "actual": "live=true,v=?",
       "passed": true,
-      "latencyMs": 3.52,
+      "latencyMs": 4.39,
       "detail": "upstream=:4002, svc=anti-scam"
     },
     {
@@ -2101,7 +2055,7 @@
       "expected": "200+viaLiveService=true",
       "actual": "live=true,v=BLOCK",
       "passed": true,
-      "latencyMs": 3.72,
+      "latencyMs": 3.92,
       "detail": "upstream=:4002, svc=anti-scam"
     },
     {
@@ -2116,7 +2070,7 @@
       "expected": "200+viaLiveService=true",
       "actual": "live=true,v=BLOCK",
       "passed": true,
-      "latencyMs": 2.76,
+      "latencyMs": 4.06,
       "detail": "upstream=:4002, svc=anti-scam"
     },
     {
@@ -2129,10 +2083,10 @@
       "endpoint": "/api/scam/graph/investigate",
       "httpStatus": 200,
       "expected": "200+viaLiveService=true",
-      "actual": "live=false,v=?",
-      "passed": false,
-      "latencyMs": 3.14,
-      "detail": "upstream=fallback, svc=web-gateway"
+      "actual": "live=true,v=BLOCK",
+      "passed": true,
+      "latencyMs": 4.12,
+      "detail": "upstream=:4002, svc=anti-scam"
     },
     {
       "id": "LP-138",
@@ -2144,9 +2098,9 @@
       "endpoint": "/api/scam/analyze-crypto-scam",
       "httpStatus": 200,
       "expected": "200+viaLiveService=true",
-      "actual": "live=true,v=ALLOW",
-      "passed": false,
-      "latencyMs": 2.76,
+      "actual": "live=true,v=BLOCK",
+      "passed": true,
+      "latencyMs": 4.92,
       "detail": "upstream=:4002, svc=anti-scam"
     },
     {
@@ -2161,7 +2115,7 @@
       "expected": "200+viaLiveService=true",
       "actual": "live=true,v=BLOCK",
       "passed": true,
-      "latencyMs": 2.8,
+      "latencyMs": 3.93,
       "detail": "upstream=:4002, svc=anti-scam"
     },
     {
@@ -2174,9 +2128,9 @@
       "endpoint": "/api/scam/analyze-html-dom",
       "httpStatus": 200,
       "expected": "200+viaLiveService=true",
-      "actual": "live=true,v=ALLOW",
-      "passed": false,
-      "latencyMs": 3,
+      "actual": "live=true,v=BLOCK",
+      "passed": true,
+      "latencyMs": 4.54,
       "detail": "upstream=:4002, svc=anti-scam"
     },
     {
@@ -2191,7 +2145,7 @@
       "expected": "200+viaLiveService=true",
       "actual": "live=true,v=BLOCK",
       "passed": true,
-      "latencyMs": 4.13,
+      "latencyMs": 5.28,
       "detail": "upstream=:4002, svc=anti-scam"
     },
     {
@@ -2206,7 +2160,7 @@
       "expected": "200+viaLiveService=true",
       "actual": "live=true,v=BLOCK",
       "passed": true,
-      "latencyMs": 3.23,
+      "latencyMs": 4.48,
       "detail": "upstream=:4002, svc=anti-scam"
     },
     {
@@ -2221,7 +2175,7 @@
       "expected": "200+received",
       "actual": "received=true",
       "passed": true,
-      "latencyMs": 5.58,
+      "latencyMs": 9.03,
       "detail": "platform=TELEGRAM"
     },
     {
@@ -2236,7 +2190,7 @@
       "expected": "200+received",
       "actual": "received=true",
       "passed": true,
-      "latencyMs": 2.63,
+      "latencyMs": 3.82,
       "detail": "platform=ZALO"
     },
     {
@@ -2251,7 +2205,7 @@
       "expected": "200+ok=true",
       "actual": "ok=true",
       "passed": true,
-      "latencyMs": 1.74,
+      "latencyMs": 2.79,
       "detail": "brokenAt=null"
     },
     {
@@ -2264,9 +2218,9 @@
       "endpoint": "/",
       "httpStatus": 200,
       "expected": "200+HTML+OWASP",
-      "actual": "len=97566",
+      "actual": "len=113297",
       "passed": true,
-      "latencyMs": 3.42,
+      "latencyMs": 4.23,
       "detail": "ct=text/html; charset=utf-8"
     },
     {
@@ -2281,7 +2235,7 @@
       "expected": "429",
       "actual": "429(retry=60s)",
       "passed": true,
-      "latencyMs": 89.19,
+      "latencyMs": 125.24,
       "detail": "fixedIp=203.0.113.222"
     }
   ]

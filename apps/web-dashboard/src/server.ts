@@ -14,9 +14,17 @@ import type {
 import {
   OWASP_SECURITY_HEADERS,
   buildCorsAndSecurityHeaders,
+  buildSafeClientError,
   checkRateLimit,
+  getHttpsRedirectUrl,
   getRealClientIp,
+  isOriginAllowed,
   isScannerProbePath,
+  logStructuredSecurityEvent,
+  parseJsonObjectBody,
+  readLimitedBody,
+  validateUploadMagicBytes,
+  verifyAdminAuthorization,
 } from "@hackathon/security-core";
 import { auditStore, type ThreatStreamEvent } from "./audit-store";
 import { handleBotWebhook } from "./bot-webhooks";
@@ -100,7 +108,8 @@ import {
 } from "./phase7-client";
 
 const PORT = Number(process.env.WEB_DASHBOARD_PORT || 3000);
-const MAX_BODY_BYTES = 6 * 1024 * 1024; // 6MB for base64 receipt images
+const MAX_JSON_BODY_BYTES = 1 * 1024 * 1024; // 1MB for standard JSON APIs
+const MAX_UPLOAD_BODY_BYTES = 6 * 1024 * 1024; // 6MB for base64 receipt images
 const PUBLIC_DIR = join(fileURLToPath(new URL("..", import.meta.url)), "public");
 
 const MIME_TYPES: Record<string, string> = {
@@ -114,20 +123,12 @@ const MIME_TYPES: Record<string, string> = {
   ".ico": "image/x-icon",
 };
 
-async function readJsonBody<T>(req: IncomingMessage): Promise<T> {
-  const chunks: Buffer[] = [];
-  let total = 0;
-  for await (const chunk of req) {
-    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    total += buf.length;
-    if (total > MAX_BODY_BYTES) {
-      throw new Error("PAYLOAD_TOO_LARGE");
-    }
-    chunks.push(buf);
-  }
-  const raw = Buffer.concat(chunks).toString("utf8").trim();
-  if (!raw) return {} as T;
-  return JSON.parse(raw) as T;
+async function readJsonBody<T extends object>(
+  req: IncomingMessage,
+  maxBytes = MAX_JSON_BODY_BYTES,
+): Promise<T> {
+  const raw = await readLimitedBody(req, maxBytes);
+  return parseJsonObjectBody<T>(raw);
 }
 
 function sendJson(
@@ -135,7 +136,9 @@ function sendJson(
   statusCode: number,
   payload: unknown,
   origin?: string | null,
+  extraHeaders?: Record<string, string>,
 ): void {
+  if (res.writableEnded) return;
   let finalPayload = payload;
   if (
     payload &&
@@ -155,6 +158,7 @@ function sendJson(
   res.writeHead(statusCode, {
     "content-type": "application/json; charset=utf-8",
     ...buildCorsAndSecurityHeaders(origin),
+    ...extraHeaders,
   });
   res.end(JSON.stringify(finalPayload));
 }
@@ -183,18 +187,33 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", `http://localhost:${PORT}`);
   const origin = req.headers.origin ?? null;
 
+  const httpsRedirect = getHttpsRedirectUrl(req.headers, req.url);
+  if (httpsRedirect) {
+    res.writeHead(301, { Location: httpsRedirect, ...OWASP_SECURITY_HEADERS }).end();
+    return;
+  }
+
   if (isScannerProbePath(url.pathname)) {
     res.writeHead(403, OWASP_SECURITY_HEADERS).end("Forbidden");
     return;
   }
 
   if (req.method === "OPTIONS") {
+    if (origin && !isOriginAllowed(origin)) {
+      sendJson(
+        res,
+        403,
+        { success: false, error: { code: "CORS_ORIGIN_FORBIDDEN", message: "Origin không được phép theo chính sách CORS." } },
+        origin,
+      );
+      return;
+    }
     res.writeHead(204, buildCorsAndSecurityHeaders(origin));
     res.end();
     return;
   }
 
-  // Sliding-window rate limit for API routes
+  // Sliding-window rate limit for API routes (với header Retry-After chuẩn RFC)
   if (url.pathname.startsWith("/api/")) {
     const ip = getRealClientIp(req.headers) ?? req.socket.remoteAddress ?? "127.0.0.1";
     const rl = checkRateLimit(ip, { bucket: "web-dashboard-api", limit: 120, windowMs: 60_000 });
@@ -204,6 +223,7 @@ const server = createServer(async (req, res) => {
         429,
         { success: false, error: { code: "RATE_LIMITED", message: `Quá nhiều yêu cầu. Thử lại sau ${rl.retryAfterSec}s.` } },
         origin,
+        { "Retry-After": String(rl.retryAfterSec) },
       );
       return;
     }
@@ -344,7 +364,17 @@ const server = createServer(async (req, res) => {
     }
 
     if (req.method === "POST" && url.pathname === "/api/scam/analyze-receipt") {
-      const body = await readJsonBody<Partial<ReceiptForensicsRequest>>(req);
+      const body = await readJsonBody<Partial<ReceiptForensicsRequest>>(req, MAX_UPLOAD_BODY_BYTES);
+      const magicCheck = validateUploadMagicBytes({
+        base64: typeof body.imageBase64 === "string" ? body.imageBase64 : "",
+        mimeType: typeof body.mimeType === "string" ? body.mimeType : undefined,
+        fileName: typeof body.fileName === "string" ? body.fileName : undefined,
+        allowEmpty: true,
+      });
+      if (!magicCheck.ok) {
+        sendJson(res, magicCheck.statusCode, { success: false, error: { code: magicCheck.code, message: magicCheck.message } }, origin);
+        return;
+      }
       const result = await analyzeReceiptResilient({
         fileName: typeof body.fileName === "string" ? body.fileName : "receipt.jpg",
         mimeType: typeof body.mimeType === "string" ? body.mimeType : "image/jpeg",
@@ -391,6 +421,16 @@ const server = createServer(async (req, res) => {
     }
 
     if (req.method === "PUT" && url.pathname === "/api/defense/policies") {
+      const adminAuth = verifyAdminAuthorization(req.headers);
+      if (!adminAuth.authorized) {
+        sendJson(
+          res,
+          adminAuth.statusCode ?? 403,
+          { success: false, error: { code: adminAuth.code ?? "FORBIDDEN_ADMIN_REQUIRED", message: adminAuth.message ?? "Admin role required." } },
+          origin,
+        );
+        return;
+      }
       const body = await readJsonBody<Partial<DefensePolicyState>>(req);
       const result = await updatePoliciesResilient(body);
       sendJson(res, 200, result, origin);
@@ -554,7 +594,17 @@ const server = createServer(async (req, res) => {
 
     // === PHASE 3: DEEP RECEIPT (12 VN BANKS), MULE GRAPH, SCAM SSE STREAM & RED-TEAM OUTPUT/RAG GUARD ===
     if (req.method === "POST" && url.pathname === "/api/scam/analyze-receipt-deep") {
-      const body = await readJsonBody<Partial<ReceiptDeepRequest>>(req);
+      const body = await readJsonBody<Partial<ReceiptDeepRequest>>(req, MAX_UPLOAD_BODY_BYTES);
+      const magicCheck = validateUploadMagicBytes({
+        base64: typeof body.imageBase64 === "string" ? body.imageBase64 : "",
+        mimeType: typeof body.mimeType === "string" ? body.mimeType : undefined,
+        fileName: typeof body.fileName === "string" ? body.fileName : undefined,
+        allowEmpty: true,
+      });
+      if (!magicCheck.ok) {
+        sendJson(res, magicCheck.statusCode, { success: false, error: { code: magicCheck.code, message: magicCheck.message } }, origin);
+        return;
+      }
       const result = await analyzeReceiptDeepResilient({
         fileName: typeof body.fileName === "string" ? body.fileName : "receipt_xray.jpg",
         mimeType: typeof body.mimeType === "string" ? body.mimeType : "image/jpeg",
@@ -801,6 +851,16 @@ const server = createServer(async (req, res) => {
     }
 
     if (req.method === "GET" && url.pathname === "/api/defense/attacker-profiles") {
+      const adminAuth = verifyAdminAuthorization(req.headers);
+      if (!adminAuth.authorized) {
+        sendJson(
+          res,
+          adminAuth.statusCode ?? 403,
+          { success: false, error: { code: adminAuth.code ?? "FORBIDDEN_ADMIN_REQUIRED", message: adminAuth.message ?? "Admin role required." } },
+          origin,
+        );
+        return;
+      }
       const result = await getAttackerProfilesResilient();
       sendJson(res, 200, result, origin);
       return;
@@ -994,9 +1054,15 @@ const server = createServer(async (req, res) => {
 
     sendJson(res, 404, { success: false, error: { code: "NOT_FOUND", message: "Endpoint không tồn tại." } }, origin);
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Internal Server Error";
-    const status = message === "PAYLOAD_TOO_LARGE" ? 413 : message.includes("JSON") ? 400 : 500;
-    sendJson(res, status, { success: false, error: { code: "REQUEST_ERROR", message } }, origin);
+    const safe = buildSafeClientError(err);
+    if (safe.statusCode >= 500) {
+      logStructuredSecurityEvent("ERROR", "web-dashboard", "UNHANDLED_REQUEST_ERROR", {
+        pathname: url.pathname,
+        statusCode: safe.statusCode,
+        errorName: err instanceof Error ? err.name : typeof err,
+      });
+    }
+    sendJson(res, safe.statusCode, { success: false, error: { code: safe.code, message: safe.message } }, origin);
   }
 });
 

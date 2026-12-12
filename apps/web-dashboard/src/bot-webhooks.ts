@@ -170,7 +170,8 @@ export async function handleBotWebhook(
   rawBody: Record<string, unknown>,
 ): Promise<BotWebhookReplyPayload> {
   const event = extractInboundEvent(platform, rawBody);
-  const text = (event.messageText ?? "").trim();
+  // Giới hạn độ dài tin nhắn webhook (16KB) và dùng regex tuyến tính chống ReDoS (ADV-M4-02)
+  const text = (event.messageText ?? "").trim().slice(0, 16_384);
 
   const msgEnvelope = await analyzeMessageResilient({
     text: text || "(Tin nhắn trống)",
@@ -181,7 +182,10 @@ export async function handleBotWebhook(
   const msgData = msgEnvelope.data!;
   let urlData: PhishingUrlAnalyzeResponse | null = null;
 
-  const hasUrlOrApk = /https?:\/\/|[a-z0-9.-]+\.(top|xyz|vip|click|vn|com|net|org)|\.apk\b/i.test(text);
+  const hasUrlOrApk =
+    /https?:\/\/|\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?){0,4}\.(?:top|xyz|vip|click|vn|com|net|org)\b|\.apk\b/i.test(
+      text,
+    );
   if (hasUrlOrApk) {
     const urlEnvelope = await analyzeUrlResilient({ urlOrText: text });
     urlData = urlEnvelope.data ?? null;

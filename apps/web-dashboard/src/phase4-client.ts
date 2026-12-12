@@ -4,6 +4,7 @@ import {
   CircuitBreaker,
   canonicalJson,
   generateCanaryToken,
+  hashSecretWithScrypt,
   maskAccountNumber,
   maskCccd,
   maskEmail,
@@ -12,6 +13,7 @@ import {
   redactPiiForLlm,
   scanPromptInjectionBaseline,
   sha256HexSync,
+  verifySecretWithScrypt,
 } from "@hackathon/security-core";
 import { auditStore } from "./audit-store";
 import { AI_DEFENSE_BASE_URL, ANTI_SCAM_BASE_URL } from "./phase2-client";
@@ -631,9 +633,10 @@ export async function verifyGroundingResilient(payload: {
       throw new Error("Invalid verify-grounding response");
     },
     () => {
-      const src = payload.sourceContext ?? "";
-      const ans = payload.aiAnswer ?? "";
-      const numUnitRe = /(\d+(?:[.,]\d+)?)\s*(triệu|tỷ|%|nghìn|tr|vnd|vnđ|ngày|phút|giờ)/gi;
+      const src = (payload.sourceContext ?? "").slice(0, 32_768);
+      const ans = (payload.aiAnswer ?? "").slice(0, 32_768);
+      // Ràng buộc độ dài chữ số & khoảng trắng chống ReDoS backtracking
+      const numUnitRe = /\b(\d{1,12}(?:[.,]\d{1,3})?)\s{0,4}(triệu|tỷ|%|nghìn|tr|vnd|vnđ|ngày|phút|giờ)/gi;
 
       const srcMatches = Array.from(src.matchAll(numUnitRe)).map((m) => `${m[1]} ${m[2].toLowerCase()}`);
       const ansMatches = Array.from(ans.matchAll(numUnitRe)).map((m) => `${m[1]} ${m[2].toLowerCase()}`);
@@ -1029,9 +1032,11 @@ interface GuardianChallengeRecord {
   challengeId: string;
   accountMasked: string;
   amountVnd: number;
-  pinHash: string;
+  pinSaltHex: string;
+  pinDigestHex: string;
   demoPinHint: string;
   coolingOffEndsAt: number;
+  expiresAtMs: number;
   failedAttempts: number;
   lockedUntilMs: number | null;
   status: "COOLING_OFF" | "APPROVED" | "REJECTED" | "LOCKED_BRUTEFORCE" | "PANIC_FROZEN_24H";
@@ -1056,15 +1061,19 @@ export async function createGuardianChallengeResilient(payload: {
       throw new Error("Invalid guardian challenge");
     },
     () => {
-      const challengeId = `GRD-${Date.now().toString(36).toUpperCase()}`;
+      const challengeId = `GRD-${randomUUID()}`;
       const demoPin = "202699";
+      const hashed = hashSecretWithScrypt(demoPin);
+      const nowMs = Date.now();
       const rec: GuardianChallengeRecord = {
         challengeId,
         accountMasked: maskAccountNumber(payload.account ?? "990000000101"),
         amountVnd: Number(payload.amountVnd ?? 29_500_000),
-        pinHash: sha256HexSync(demoPin),
+        pinSaltHex: hashed.saltHex,
+        pinDigestHex: hashed.digestHex,
         demoPinHint: demoPin,
-        coolingOffEndsAt: Date.now() + 30_000,
+        coolingOffEndsAt: nowMs + 30_000,
+        expiresAtMs: nowMs + 10 * 60_000,
         failedAttempts: 0,
         lockedUntilMs: null,
         status: "COOLING_OFF",
@@ -1110,9 +1119,10 @@ export async function decideGuardianChallengeResilient(payload: {
     },
     () => {
       const rec = guardianStore.get(payload.challengeId);
-      if (!rec) {
+      if (!rec || Date.now() > rec.expiresAtMs) {
+        if (rec) guardianStore.delete(payload.challengeId);
         return wrapFallback(
-          { status: "NOT_FOUND", ok: false, message: "Chưa khởi tạo phiên Cooling-Off! Hãy bấm 'Tạo Lệnh Tạm Giữ 30s' trước." },
+          { status: "NOT_FOUND", ok: false, message: "Phiên Cooling-Off không tồn tại hoặc đã hết hạn (TTL 10 phút)." },
           started,
           "GUARDIAN_DECIDE",
           "WARN",
@@ -1158,8 +1168,8 @@ export async function decideGuardianChallengeResilient(payload: {
         );
       }
 
-      const providedHash = sha256HexSync((payload.pin ?? "").trim());
-      if (providedHash !== rec.pinHash) {
+      const pinOk = verifySecretWithScrypt((payload.pin ?? "").trim(), rec.pinSaltHex, rec.pinDigestHex);
+      if (!pinOk) {
         rec.failedAttempts += 1;
         if (rec.failedAttempts >= 3) {
           rec.status = "LOCKED_BRUTEFORCE";
@@ -1261,14 +1271,24 @@ export interface CryptoScamResponse {
 
 export async function analyzeCryptoScamResilient(payload: {
   textOrTx: string;
+  text?: string;
+  txDataHex?: string;
 }): Promise<ApiEnvelope<CryptoScamResponse>> {
   const started = Date.now();
   return m3P4Breaker.execute<ApiEnvelope<CryptoScamResponse>>(
     async () => {
+      // Khớp contract M3 /api/v1/scam/analyze-crypto-scam (nhận `text` & `txDataHex`)
+      const rawInput = payload.textOrTx || payload.text || payload.txDataHex || "";
+      const hexMatch = rawInput.match(/0x[0-9a-f]{8,}/i);
+      const upstreamPayload = {
+        ...payload,
+        text: payload.text ?? rawInput,
+        txDataHex: payload.txDataHex ?? (hexMatch ? hexMatch[0] : undefined),
+      };
       const remote = await fetchUpstream<ApiEnvelope<CryptoScamResponse>>(
         `${ANTI_SCAM_BASE_URL}/api/v1/scam/analyze-crypto-scam`,
         "POST",
-        payload,
+        upstreamPayload,
       );
       if (remote.success && remote.data) {
         auditStore.record("CRYPTO_WEB3_SCAM_SCAN", {

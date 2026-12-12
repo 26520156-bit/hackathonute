@@ -29,9 +29,11 @@ services:
     environment:
       - NODE_ENV=production
       - AI_DEFENSE_PORT=4001
+      - REQUIRE_ADMIN_AUTH=1
       - CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://web-dashboard:3000
       - TRUST_CF_HEADERS=0
-      - HUB_SECRET_TOKEN=${HUB_SECRET_TOKEN:-AID-HUB-2026-INTERNAL}
+      - ADMIN_API_TOKEN=${ADMIN_API_TOKEN:-${HUB_SECRET_TOKEN:-CHANGE_ME_BEFORE_PROD}}
+      - HUB_SECRET_TOKEN=${HUB_SECRET_TOKEN:-CHANGE_ME_BEFORE_PROD}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
     ports:
       - "127.0.0.1:4001:4001"
@@ -110,12 +112,14 @@ services:
     environment:
       - NODE_ENV=production
       - WEB_DASHBOARD_PORT=3000
+      - REQUIRE_ADMIN_AUTH=1
       - AI_DEFENSE_URL=http://ai-defense:4001
       - ANTI_SCAM_URL=http://anti-scam:4002
       - CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
       - TRUST_CF_HEADERS=0
+      - ADMIN_API_TOKEN=${ADMIN_API_TOKEN:-${HUB_SECRET_TOKEN:-CHANGE_ME_BEFORE_PROD}}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     networks:
       - edge-dmz-net
       - backend-isolated-net

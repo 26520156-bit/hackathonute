@@ -138,7 +138,7 @@
                   "uri": "apps/web-dashboard/public/app.js"
                 },
                 "region": {
-                  "startLine": 141
+                  "startLine": 143
                 }
               }
             }
@@ -162,7 +162,7 @@
                   "uri": "apps/web-dashboard/public/app.js"
                 },
                 "region": {
-                  "startLine": 144
+                  "startLine": 146
                 }
               }
             }
@@ -186,7 +186,7 @@
                   "uri": "apps/web-dashboard/public/app.js"
                 },
                 "region": {
-                  "startLine": 148
+                  "startLine": 150
                 }
               }
             }
@@ -210,7 +210,7 @@
                   "uri": "apps/web-dashboard/public/app.js"
                 },
                 "region": {
-                  "startLine": 174
+                  "startLine": 176
                 }
               }
             }
@@ -234,7 +234,7 @@
                   "uri": "apps/web-dashboard/public/app.js"
                 },
                 "region": {
-                  "startLine": 230
+                  "startLine": 232
                 }
               }
             }
@@ -258,31 +258,7 @@
                   "uri": "apps/web-dashboard/public/app.js"
                 },
                 "region": {
-                  "startLine": 262
-                }
-              }
-            }
-          ],
-          "properties": {
-            "workspace": "M4-web-dashboard",
-            "category": "DANGEROUS_SINK",
-            "isTestFixture": false
-          }
-        },
-        {
-          "ruleId": "M5-SINK-002",
-          "level": "note",
-          "message": {
-            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "apps/web-dashboard/public/app.js"
-                },
-                "region": {
-                  "startLine": 302
+                  "startLine": 264
                 }
               }
             }
@@ -330,7 +306,7 @@
                   "uri": "apps/web-dashboard/public/app.js"
                 },
                 "region": {
-                  "startLine": 312
+                  "startLine": 306
                 }
               }
             }
@@ -354,7 +330,7 @@
                   "uri": "apps/web-dashboard/public/app.js"
                 },
                 "region": {
-                  "startLine": 346
+                  "startLine": 314
                 }
               }
             }
@@ -378,7 +354,7 @@
                   "uri": "apps/web-dashboard/public/app.js"
                 },
                 "region": {
-                  "startLine": 351
+                  "startLine": 348
                 }
               }
             }
@@ -402,7 +378,7 @@
                   "uri": "apps/web-dashboard/public/app.js"
                 },
                 "region": {
-                  "startLine": 388
+                  "startLine": 353
                 }
               }
             }
@@ -426,7 +402,31 @@
                   "uri": "apps/web-dashboard/public/app.js"
                 },
                 "region": {
-                  "startLine": 393
+                  "startLine": 390
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M4-web-dashboard",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "note",
+          "message": {
+            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/web-dashboard/public/app.js"
+                },
+                "region": {
+                  "startLine": 395
                 }
               }
             }
@@ -450,7 +450,7 @@
                   "uri": "apps/web-dashboard/public/app.js"
                 },
                 "region": {
-                  "startLine": 414
+                  "startLine": 416
                 }
               }
             }
@@ -474,7 +474,7 @@
                   "uri": "apps/web-dashboard/public/app.js"
                 },
                 "region": {
-                  "startLine": 422
+                  "startLine": 424
                 }
               }
             }
@@ -498,7 +498,7 @@
                   "uri": "apps/web-dashboard/public/app.js"
                 },
                 "region": {
-                  "startLine": 444
+                  "startLine": 446
                 }
               }
             }
@@ -522,7 +522,7 @@
                   "uri": "apps/web-dashboard/public/app.js"
                 },
                 "region": {
-                  "startLine": 527
+                  "startLine": 529
                 }
               }
             }
@@ -546,31 +546,7 @@
                   "uri": "apps/web-dashboard/public/app.js"
                 },
                 "region": {
-                  "startLine": 683
-                }
-              }
-            }
-          ],
-          "properties": {
-            "workspace": "M4-web-dashboard",
-            "category": "DANGEROUS_SINK",
-            "isTestFixture": false
-          }
-        },
-        {
-          "ruleId": "M5-SINK-002",
-          "level": "warning",
-          "message": {
-            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "apps/web-dashboard/public/app.js"
-                },
-                "region": {
-                  "startLine": 825
+                  "startLine": 685
                 }
               }
             }
@@ -607,9 +583,9 @@
         },
         {
           "ruleId": "M5-SINK-002",
-          "level": "note",
+          "level": "warning",
           "message": {
-            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
           },
           "locations": [
             {
@@ -618,7 +594,7 @@
                   "uri": "apps/web-dashboard/public/app.js"
                 },
                 "region": {
-                  "startLine": 839
+                  "startLine": 829
                 }
               }
             }
@@ -642,7 +618,7 @@
                   "uri": "apps/web-dashboard/public/app.js"
                 },
                 "region": {
-                  "startLine": 858
+                  "startLine": 841
                 }
               }
             }
@@ -690,7 +666,7 @@
                   "uri": "apps/web-dashboard/public/app.js"
                 },
                 "region": {
-                  "startLine": 871
+                  "startLine": 862
                 }
               }
             }
@@ -714,7 +690,7 @@
                   "uri": "apps/web-dashboard/public/app.js"
                 },
                 "region": {
-                  "startLine": 888
+                  "startLine": 873
                 }
               }
             }
@@ -738,7 +714,7 @@
                   "uri": "apps/web-dashboard/public/app.js"
                 },
                 "region": {
-                  "startLine": 914
+                  "startLine": 890
                 }
               }
             }
@@ -762,7 +738,31 @@
                   "uri": "apps/web-dashboard/public/app.js"
                 },
                 "region": {
-                  "startLine": 915
+                  "startLine": 916
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M4-web-dashboard",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "note",
+          "message": {
+            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/web-dashboard/public/app.js"
+                },
+                "region": {
+                  "startLine": 917
                 }
               }
             }
@@ -1027,6 +1027,222 @@
                 },
                 "region": {
                   "startLine": 188
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M4-web-dashboard",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/web-dashboard/public/crypto-visual-lab.js"
+                },
+                "region": {
+                  "startLine": 116
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M4-web-dashboard",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "note",
+          "message": {
+            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/web-dashboard/public/crypto-visual-lab.js"
+                },
+                "region": {
+                  "startLine": 125
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M4-web-dashboard",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "note",
+          "message": {
+            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/web-dashboard/public/crypto-visual-lab.js"
+                },
+                "region": {
+                  "startLine": 130
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M4-web-dashboard",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/web-dashboard/public/crypto-visual-lab.js"
+                },
+                "region": {
+                  "startLine": 169
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M4-web-dashboard",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "note",
+          "message": {
+            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/web-dashboard/public/crypto-visual-lab.js"
+                },
+                "region": {
+                  "startLine": 176
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M4-web-dashboard",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "note",
+          "message": {
+            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/web-dashboard/public/crypto-visual-lab.js"
+                },
+                "region": {
+                  "startLine": 180
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M4-web-dashboard",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/web-dashboard/public/crypto-visual-lab.js"
+                },
+                "region": {
+                  "startLine": 246
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M4-web-dashboard",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "note",
+          "message": {
+            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/web-dashboard/public/crypto-visual-lab.js"
+                },
+                "region": {
+                  "startLine": 253
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M4-web-dashboard",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "note",
+          "message": {
+            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/web-dashboard/public/crypto-visual-lab.js"
+                },
+                "region": {
+                  "startLine": 258
                 }
               }
             }
@@ -1554,7 +1770,7 @@
                   "uri": "apps/web-dashboard/public/index.html"
                 },
                 "region": {
-                  "startLine": 624
+                  "startLine": 633
                 }
               }
             }
@@ -1579,7 +1795,7 @@
                   "uri": "apps/web-dashboard/public/index.html"
                 },
                 "region": {
-                  "startLine": 624
+                  "startLine": 633
                 }
               }
             }
@@ -1604,7 +1820,7 @@
                   "uri": "apps/web-dashboard/public/index.html"
                 },
                 "region": {
-                  "startLine": 625
+                  "startLine": 634
                 }
               }
             }
@@ -1726,6 +1942,126 @@
                 },
                 "region": {
                   "startLine": 189
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M4-web-dashboard",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/web-dashboard/public/omega-citizen-ui.js"
+                },
+                "region": {
+                  "startLine": 62
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M4-web-dashboard",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "note",
+          "message": {
+            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/web-dashboard/public/omega-citizen-ui.js"
+                },
+                "region": {
+                  "startLine": 69
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M4-web-dashboard",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "note",
+          "message": {
+            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/web-dashboard/public/omega-citizen-ui.js"
+                },
+                "region": {
+                  "startLine": 74
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M4-web-dashboard",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "note",
+          "message": {
+            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/web-dashboard/public/omega-citizen-ui.js"
+                },
+                "region": {
+                  "startLine": 117
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M4-web-dashboard",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "note",
+          "message": {
+            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/web-dashboard/public/omega-citizen-ui.js"
+                },
+                "region": {
+                  "startLine": 119
                 }
               }
             }
@@ -1930,28 +2266,75 @@
           }
         },
         {
-          "ruleId": "M5-REDOS-001",
-          "level": "error",
+          "ruleId": "M5-SINK-002",
+          "level": "note",
           "message": {
-            "text": "ReDoS backtracking risk detected (>60ms VM timeout on 20KB probe, unanchored polynomial prefix)."
+            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
           },
           "locations": [
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "apps/web-dashboard/src/bot-webhooks.ts"
+                  "uri": "apps/web-dashboard/public/warroom-canvas.js"
                 },
                 "region": {
-                  "startLine": 184
+                  "startLine": 44
                 }
               }
             }
           ],
           "properties": {
             "workspace": "M4-web-dashboard",
-            "category": "REDOS",
-            "isTestFixture": false,
-            "metric": ">60ms (TIMEOUT)"
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/web-dashboard/public/warroom-canvas.js"
+                },
+                "region": {
+                  "startLine": 107
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M4-web-dashboard",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/web-dashboard/public/warroom-canvas.js"
+                },
+                "region": {
+                  "startLine": 116
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M4-web-dashboard",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
           }
         },
         {
@@ -1977,31 +2360,6 @@
             "category": "SECRET_ENTROPY",
             "isTestFixture": true,
             "metric": "FIXTURE"
-          }
-        },
-        {
-          "ruleId": "M5-REDOS-001",
-          "level": "error",
-          "message": {
-            "text": "ReDoS backtracking risk detected (>60ms VM timeout on 20KB probe)."
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "apps/web-dashboard/src/phase4-client.ts"
-                },
-                "region": {
-                  "startLine": 636
-                }
-              }
-            }
-          ],
-          "properties": {
-            "workspace": "M4-web-dashboard",
-            "category": "REDOS",
-            "isTestFixture": false,
-            "metric": ">60ms (TIMEOUT)"
           }
         },
         {
@@ -2067,7 +2425,32 @@
                   "uri": "apps/web-dashboard/src/self-test.ts"
                 },
                 "region": {
-                  "startLine": 215
+                  "startLine": 167
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M4-web-dashboard",
+            "category": "SECRET_ENTROPY",
+            "isTestFixture": true,
+            "metric": "FIXTURE"
+          }
+        },
+        {
+          "ruleId": "M5-SEC-001",
+          "level": "note",
+          "message": {
+            "text": "Synthetic test/demo OpenAI/Stripe-like Secret Key fixture detected (non-production)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/web-dashboard/src/self-test.ts"
+                },
+                "region": {
+                  "startLine": 375
                 }
               }
             }
@@ -2092,7 +2475,7 @@
                   "uri": "apps/web-dashboard/src/self-test.ts"
                 },
                 "region": {
-                  "startLine": 215
+                  "startLine": 375
                 }
               }
             }
@@ -2102,30 +2485,6 @@
             "category": "SECRET_ENTROPY",
             "isTestFixture": true,
             "metric": "FIXTURE"
-          }
-        },
-        {
-          "ruleId": "M5-SINK-003",
-          "level": "warning",
-          "message": {
-            "text": "HTTP request `JSON.parse()` lacks explicit `typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)` guard — JSON literal `null` can trigger TypeError/500 or unhandled crash."
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "apps/web-dashboard/src/server.ts"
-                },
-                "region": {
-                  "startLine": 120
-                }
-              }
-            }
-          ],
-          "properties": {
-            "workspace": "M4-web-dashboard",
-            "category": "DANGEROUS_SINK",
-            "isTestFixture": false
           }
         },
         {
@@ -2579,6 +2938,78 @@
           }
         },
         {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "services/ai-defense/omega-enterprise/openapi-portal.ts"
+                },
+                "region": {
+                  "startLine": 546
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M2-ai-defense",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "services/ai-defense/omega-enterprise/openapi-portal.ts"
+                },
+                "region": {
+                  "startLine": 553
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M2-ai-defense",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "services/ai-defense/omega-enterprise/openapi-portal.ts"
+                },
+                "region": {
+                  "startLine": 560
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M2-ai-defense",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
           "ruleId": "M5-SEC-001",
           "level": "note",
           "message": {
@@ -2626,30 +3057,6 @@
             "category": "SECRET_ENTROPY",
             "isTestFixture": true,
             "metric": "FIXTURE"
-          }
-        },
-        {
-          "ruleId": "M5-SINK-003",
-          "level": "warning",
-          "message": {
-            "text": "HTTP request `JSON.parse()` lacks explicit `typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)` guard — JSON literal `null` can trigger TypeError/500 or unhandled crash."
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "services/ai-defense/src/index.ts"
-                },
-                "region": {
-                  "startLine": 151
-                }
-              }
-            }
-          ],
-          "properties": {
-            "workspace": "M2-ai-defense",
-            "category": "DANGEROUS_SINK",
-            "isTestFixture": false
           }
         },
         {
@@ -3036,6 +3443,198 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
+                  "uri": "services/anti-scam/mobile-pwa/app.js"
+                },
+                "region": {
+                  "startLine": 63
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M3-anti-scam",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "services/anti-scam/mobile-pwa/app.js"
+                },
+                "region": {
+                  "startLine": 116
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M3-anti-scam",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "services/anti-scam/mobile-pwa/app.js"
+                },
+                "region": {
+                  "startLine": 223
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M3-anti-scam",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "note",
+          "message": {
+            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "services/anti-scam/mobile-pwa/app.js"
+                },
+                "region": {
+                  "startLine": 370
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M3-anti-scam",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "services/anti-scam/mobile-pwa/app.js"
+                },
+                "region": {
+                  "startLine": 376
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M3-anti-scam",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "note",
+          "message": {
+            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "services/anti-scam/mobile-pwa/app.js"
+                },
+                "region": {
+                  "startLine": 390
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M3-anti-scam",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "services/anti-scam/mobile-pwa/app.js"
+                },
+                "region": {
+                  "startLine": 431
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M3-anti-scam",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "warning",
+          "message": {
+            "text": "DOM XSS sink (`innerHTML`/`dangerouslySetInnerHTML`) without visible escaping helper nearby."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "services/anti-scam/mobile-pwa/app.js"
+                },
+                "region": {
+                  "startLine": 434
+                }
+              }
+            }
+          ],
+          "properties": {
+            "workspace": "M3-anti-scam",
+            "category": "DANGEROUS_SINK",
+            "isTestFixture": false
+          }
+        },
+        {
+          "ruleId": "M5-SINK-002",
+          "level": "note",
+          "message": {
+            "text": "DOM innerHTML sink present (escape helper observed nearby — verify all interpolated fields are escaped)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
                   "uri": "services/anti-scam/sdk/demo-bank-host.html"
                 },
                 "region": {
@@ -3048,56 +3647,6 @@
             "workspace": "M3-anti-scam",
             "category": "DANGEROUS_SINK",
             "isTestFixture": false
-          }
-        },
-        {
-          "ruleId": "M5-REDOS-001",
-          "level": "error",
-          "message": {
-            "text": "ReDoS backtracking risk detected (>60ms VM timeout on 20KB probe)."
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "services/anti-scam/src/engines/vision-receipt-forensics.ts"
-                },
-                "region": {
-                  "startLine": 276
-                }
-              }
-            }
-          ],
-          "properties": {
-            "workspace": "M3-anti-scam",
-            "category": "REDOS",
-            "isTestFixture": false,
-            "metric": ">60ms (TIMEOUT)"
-          }
-        },
-        {
-          "ruleId": "M5-REDOS-001",
-          "level": "error",
-          "message": {
-            "text": "ReDoS backtracking risk detected (>60ms VM timeout on 20KB probe)."
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "services/anti-scam/src/heavy-lab/bec-email-forensics.ts"
-                },
-                "region": {
-                  "startLine": 120
-                }
-              }
-            }
-          ],
-          "properties": {
-            "workspace": "M3-anti-scam",
-            "category": "REDOS",
-            "isTestFixture": true,
-            "metric": ">60ms (TIMEOUT)"
           }
         },
         {
@@ -3122,30 +3671,6 @@
             "workspace": "M3-anti-scam",
             "category": "DANGEROUS_SINK",
             "isTestFixture": true
-          }
-        },
-        {
-          "ruleId": "M5-SINK-003",
-          "level": "warning",
-          "message": {
-            "text": "HTTP request `JSON.parse()` lacks explicit `typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)` guard — JSON literal `null` can trigger TypeError/500 or unhandled crash."
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "services/anti-scam/src/index.ts"
-                },
-                "region": {
-                  "startLine": 117
-                }
-              }
-            }
-          ],
-          "properties": {
-            "workspace": "M3-anti-scam",
-            "category": "DANGEROUS_SINK",
-            "isTestFixture": false
           }
         }
       ]
