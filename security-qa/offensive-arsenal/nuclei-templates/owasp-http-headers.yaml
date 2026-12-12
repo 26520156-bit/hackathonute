@@ -1,0 +1,48 @@
+id: aid2026-owasp-http-headers-audit
+
+info:
+  name: OWASP HTTP Security Headers Compliance Verification
+  author: M5-Kha-DevSecOps
+  severity: medium
+  description: >
+    Audits /health endpoints across :3000, :4001, and :4002 to alert if any mandatory
+    OWASP HTTP security response header is missing (HSTS, nosniff, DENY, Referrer-Policy, no-store).
+  tags: owasp,headers,hardening,aid2026
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/health"
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        part: header
+        words:
+          - "Strict-Transport-Security"
+        case-insensitive: true
+        negative: true
+      - type: word
+        part: header
+        words:
+          - "X-Content-Type-Options: nosniff"
+        case-insensitive: true
+        negative: true
+      - type: word
+        part: header
+        words:
+          - "X-Frame-Options: DENY"
+        case-insensitive: true
+        negative: true
+      - type: word
+        part: header
+        words:
+          - "Referrer-Policy"
+        case-insensitive: true
+        negative: true
+      - type: word
+        part: header
+        words:
+          - "Cache-Control: no-store"
+        case-insensitive: true
+        negative: true

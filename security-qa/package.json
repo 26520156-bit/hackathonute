@@ -8,8 +8,13 @@
     "redteam:live": "tsx redteam/run-redteam-suite.ts --live",
     "pentest:live": "tsx redteam/live-3server-pentest.ts",
     "fuzz:chaos": "tsx fuzzers/chaos-fuzzer.ts",
+    "fuzz:genetic": "tsx redteam/genetic-mutation-fuzzer.ts",
+    "sast:scan": "tsx scanners/monorepo-sast-redos-hunter.ts",
+    "bench:2000": "tsx benchmarks/fullstack-soak-profiler.ts",
     "report:exec": "tsx reports/generate-executive-summary.ts",
+    "report:html": "tsx reports/build-html-portal.ts",
     "qa:all": "tsx redteam/run-redteam-suite.ts && tsx redteam/live-3server-pentest.ts --audit && tsx fuzzers/chaos-fuzzer.ts && tsx reports/generate-executive-summary.ts",
+    "qa:omega": "tsx redteam/run-redteam-suite.ts && tsx redteam/live-3server-pentest.ts --audit && tsx fuzzers/chaos-fuzzer.ts && tsx redteam/genetic-mutation-fuzzer.ts && tsx scanners/monorepo-sast-redos-hunter.ts && tsx benchmarks/fullstack-soak-profiler.ts && tsx reports/generate-executive-summary.ts && tsx reports/build-html-portal.ts",
     "audit": "tsx scanners/owasp-audit.ts",
     "audit:offline": "tsx scanners/owasp-audit.ts --offline",
     "smoke": "tsx e2e-smoke-test.ts"

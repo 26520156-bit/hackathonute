@@ -1,0 +1,118 @@
+# ==============================================================================
+# OWASP ZAP Automation Framework Plan — AI Defense & Anti-Scam 2026
+# Targets: M4 Web Dashboard (:3000), M2 AI Defense (:4001), M3 Anti-Scam (:4002)
+# Usage:   zap.sh -cmd -autorun security-qa/offensive-arsenal/zap-automation-plan.yaml
+# ==============================================================================
+env:
+  contexts:
+    - name: m4-web-dashboard
+      urls:
+        - http://localhost:3000
+      includePaths:
+        - "http://localhost:3000/.*"
+      excludePaths:
+        - "http://localhost:3000/api/defense/stream"
+        - "http://localhost:3000/api/scam/stream"
+      technology:
+        include:
+          - Language.JavaScript
+          - OS.Linux
+    - name: m2-ai-defense
+      urls:
+        - http://localhost:4001
+      includePaths:
+        - "http://localhost:4001/.*"
+      excludePaths:
+        - "http://localhost:4001/api/v1/defense/stream"
+    - name: m3-anti-scam
+      urls:
+        - http://localhost:4002
+      includePaths:
+        - "http://localhost:4002/.*"
+      excludePaths:
+        - "http://localhost:4002/api/v1/scam/stream"
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    progressToStdout: true
+  vars:
+    reportDir: "security-qa/reports"
+
+jobs:
+  - type: passiveScan-config
+    parameters:
+      maxAlertsPerRule: 15
+      scanOnlyInScope: true
+      maxBodySizeInBytesToScan: 524288
+
+  - type: spider
+    parameters:
+      context: m4-web-dashboard
+      url: http://localhost:3000
+      maxDuration: 2
+      maxDepth: 3
+      maxChildren: 25
+
+  - type: requestor
+    parameters:
+      user: ""
+    requests:
+      - url: http://localhost:3000/health
+        method: GET
+      - url: http://localhost:3000/api/health-matrix
+        method: GET
+      - url: http://localhost:3000/.env
+        method: GET
+      - url: http://localhost:4001/health
+        method: GET
+      - url: http://localhost:4001/api/v1/defense/compliance-report
+        method: GET
+      - url: http://localhost:4001/api/v1/defense/audit-log
+        method: GET
+      - url: http://localhost:4001/.git/config
+        method: GET
+      - url: http://localhost:4002/health
+        method: GET
+      - url: http://localhost:4002/api/v1/scam/metrics
+        method: GET
+      - url: http://localhost:4002/api/v1/scam/graph/campaigns
+        method: GET
+      - url: http://localhost:4002/sdk/demo-bank
+        method: GET
+
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 2
+
+  - type: activeScan
+    parameters:
+      context: m4-web-dashboard
+      maxRuleDurationInMins: 1
+      maxScanDurationInMins: 3
+      policy: "API-Baseline"
+    policyDefinition:
+      defaultStrength: "medium"
+      defaultThreshold: "medium"
+      rules:
+        - id: 40012 # Cross Site Scripting (Reflected)
+          strength: medium
+        - id: 40018 # SQL Injection
+          strength: medium
+        - id: 6 # Path Traversal
+          strength: medium
+        - id: 10038 # CSP Header Not Set
+          threshold: low
+
+  - type: report
+    parameters:
+      template: "traditional-html"
+      reportDir: "${reportDir}"
+      reportFile: "zap-dast-report.html"
+      reportTitle: "AI Defense & Anti-Scam 2026 — OWASP ZAP DAST Audit"
+      reportDescription: "Automated DAST scan across :3000, :4001, and :4002"
+
+  - type: report
+    parameters:
+      template: "sarif-json"
+      reportDir: "${reportDir}"
+      reportFile: "zap-dast-report.sarif"

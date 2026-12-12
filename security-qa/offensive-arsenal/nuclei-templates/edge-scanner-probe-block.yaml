@@ -1,0 +1,31 @@
+id: aid2026-edge-scanner-probe-block
+
+info:
+  name: Edge Defense — Sensitive Dotfile & Scanner Probe Blocking Verification
+  author: M5-Kha-DevSecOps
+  severity: high
+  description: >
+    Confirms that sensitive paths (/.env, /.git/config, /wp-login.php, /actuator/env, /phpmyadmin)
+    are actively denied with HTTP 403 Forbidden by Edge Protection across M2, M3, and M4.
+  tags: edge-security,exposure,owasp-a05,aid2026
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.env"
+      - "{{BaseURL}}/.env.production"
+      - "{{BaseURL}}/.git/config"
+      - "{{BaseURL}}/wp-login.php"
+      - "{{BaseURL}}/actuator/env"
+      - "{{BaseURL}}/phpmyadmin/"
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 403
+        negative: true
+      - type: status
+        status:
+          - 200
+          - 500
