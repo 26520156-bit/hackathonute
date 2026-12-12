@@ -114,9 +114,17 @@
    * - PHOTOSHOP_EDITED: base compressed at Q=0.60, then sharp pasted patch over Amount & Recipient -> high local ELA glow!
    * - ZALO_EXIF_STRIPPED: edited patch + simulated Zalo 2nd compression pass -> double quantization hotspots
    */
+  /** Canvas không ghi EXIF, còn ảnh thật từ máy thì có: chèn một khối APP1 rỗng ngay sau mã mở đầu JPEG. */
+  function withExif(dataUrl) {
+    const [head, data] = dataUrl.split(",");
+    const jpeg = atob(data);
+    const app1 = "\xFF\xE1\x00\x16Exif\0\0II*\0\x08\0\0\0\0\0\0\0\0\0";
+    return `${head},${btoa(jpeg.slice(0, 2) + app1 + jpeg.slice(2))}`;
+  }
+
   async function generateSyntheticReceipt(kind) {
     const w = 440;
-    const h = 520;
+    const h = 720; // tỉ lệ màn hình điện thoại, dịch vụ coi ảnh dưới 1.6 là bất thường
     const canvas = document.createElement("canvas");
     canvas.width = w;
     canvas.height = h;
@@ -134,7 +142,7 @@
       });
       // Uniform single JPEG 0.85 pass
       return {
-        dataUrl: canvas.toDataURL("image/jpeg", 0.85),
+        dataUrl: withExif(canvas.toDataURL("image/jpeg", 0.85)),
         fileName: "vcb_authentic_2tr5.jpg",
         claimedAmountVnd: 2500000,
         noteText: "Biên lai giao dịch hợp lệ chuẩn VCB",
@@ -290,25 +298,20 @@
     $("xrayStageShell").classList.remove("hidden");
     updateXraySplit(52);
     $("xraySlider").value = "52";
-    $("xrayPixelSummary").textContent = `Canvas ELA Q=0.85 ×15 · ${w}×${h}px · ${hotspots} khối dị thường (ELA=${computedElaScore}/100)`;
+    $("xrayPixelSummary").textContent = hotspots ? `Có ${hotspots} ô sáng bất thường trên ảnh ${w} x ${h} điểm.` : `Không có ô nào sáng bất thường trên ảnh ${w} x ${h} điểm.`;
 
     // Call backend deep forensics (12 VN banks template check + fallback)
     try {
-      const res = await fetch("/api/scam/analyze-receipt-deep", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          fileName: meta.fileName || "receipt.jpg",
-          mimeType: "image/jpeg",
-          imageBase64: dataUrl,
-          claimedAmountVnd: meta.claimedAmountVnd,
-          noteText: meta.noteText,
-          clientElaScore: computedElaScore,
-          anomalousHotspots: hotspots,
-          scenarioHint: meta.scenarioHint || "CUSTOM",
-        }),
+      const envelope = await window.ui.postJson("/api/scam/analyze-receipt-deep", {
+        fileName: meta.fileName || "receipt.jpg",
+        mimeType: "image/jpeg",
+        imageBase64: dataUrl,
+        claimedAmountVnd: meta.claimedAmountVnd,
+        noteText: meta.noteText,
+        clientElaScore: computedElaScore,
+        anomalousHotspots: hotspots,
+        scenarioHint: meta.scenarioHint || "CUSTOM",
       });
-      const envelope = await res.json();
       if (envelope.success && envelope.data) {
         renderDeepForensicsResult(envelope);
       }
@@ -327,18 +330,7 @@
 
   function renderDeepForensicsResult(envelope) {
     const d = envelope.data;
-    const badge = $("xrayEngineBadge");
-    if (badge && envelope) {
-      if (typeof window.renderSourceBadge === "function") {
-        window.renderSourceBadge("xrayEngineBadge", envelope, ":4002");
-      } else {
-        const isLive = envelope.viaLiveService === true || envelope.meta?.service === "anti-scam";
-        badge.className = `engine-badge ${isLive ? "live" : "fallback"}`;
-        badge.textContent = isLive
-          ? `● LIVE BACKEND (:4002) · ${envelope.meta?.latencyMs ?? 1}ms`
-          : `⚡ LOCAL FALLBACK · ${envelope.meta?.latencyMs ?? 1}ms`;
-      }
-    }
+    window.renderSourceBadge("xrayEngineBadge", envelope, ":4002");
 
     const box = $("xrayDeepResult");
     if (!box) return;
@@ -351,33 +343,32 @@
           ? "warn"
           : "safe";
 
-    const title =
+    window.ui.verdict(
+      "xrayVerdictBanner",
+      tone,
       tone === "danger"
-        ? "🚨 PHÁT HIỆN BIÊN LAI GIẢ / CẮT GHÉP PHOTOSHOP!"
+        ? "Có vùng trên ảnh bị ghép hoặc sửa số. Đây không phải biên lai thật."
         : tone === "warn"
-          ? "⚠️ CẢNH BÁO BIÊN LAI BỊ XÓA EXIF / TÁI NÉN BẤT THƯỜNG"
-          : "✅ BIÊN LAI KHỚP KHUÔN MẪU NGÂN HÀNG & ELA ĐỒNG NHẤT";
+          ? "Ảnh đã bị xóa thông tin gốc hoặc nén lại nhiều lần, chưa thể tin."
+          : "Mức nén đồng đều và khớp khuôn biên lai ngân hàng.",
+      `Điểm nghi ngờ ${d.suspicionScore}/100`,
+    );
 
-    $("xrayVerdictBanner").className = `big-verdict-banner ${tone}`;
-    $("xrayVerdictBanner").innerHTML = `<span>${title}</span><span>ELA: ${d.elaTamperingScore}/100 · Rủi ro: ${d.suspicionScore}/100</span>`;
-
+    const escapeHtml = (text) =>
+      String(text ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const CHECK_NAME = { FAIL: ["danger", "Không khớp"], WARN: ["warn", "Cần xem lại"], PASS: ["safe", "Khớp"] };
     $("xrayBankChecks").innerHTML = (d.bankChecks || [])
       .map(
         (c) => `
-          <div class="bank-check-item status-${c.status}">
-            <div class="bank-check-head">
-              <strong>${c.check}</strong>
-              <span class="verdict-pill ${c.status === "FAIL" ? "danger" : c.status === "WARN" ? "warn" : "safe"}" style="padding:2px 8px;font-size:11px">${c.status}</span>
-            </div>
-            <p>${c.detail}</p>
+          <div class="check-item">
+            <div><strong>${escapeHtml(c.check)}</strong><span class="verdict-pill ${(CHECK_NAME[c.status] ?? CHECK_NAME.PASS)[0]}">${(CHECK_NAME[c.status] ?? CHECK_NAME.PASS)[1]}</span></div>
+            <p>${escapeHtml(c.detail)}</p>
           </div>
         `,
       )
       .join("");
 
-    $("xraySignalsList").innerHTML = (d.forensicSignals || [])
-      .map((s) => `<li>${s}</li>`)
-      .join("");
+    window.ui.list("xraySignalsList", d.forensicSignals, "Không có điểm nào lệch khỏi ảnh gốc.");
   }
 
   function initElaXray() {

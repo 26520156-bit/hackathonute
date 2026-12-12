@@ -8,26 +8,11 @@
       .replace(/>/g, "&gt;");
   }
 
-  async function postJson(url, body) {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    return res.json();
-  }
+  const ui = window.ui;
+  const { postJson } = ui;
 
   function setBadge(id, envOrMeta) {
-    if (typeof window.renderSourceBadge === "function") {
-      window.renderSourceBadge(id, envOrMeta, ":4001");
-      return;
-    }
-    const el = $(id);
-    if (!el || !envOrMeta) return;
-    const isLive = envOrMeta.viaLiveService === true || envOrMeta.service === "ai-defense";
-    const ms = envOrMeta.meta?.latencyMs ?? envOrMeta.latencyMs ?? 1;
-    el.className = `engine-badge ${isLive ? "live" : "fallback"}`;
-    el.textContent = isLive ? `● LIVE BACKEND (:4001) · ${ms}ms` : `⚡ LOCAL FALLBACK · ${ms}ms`;
+    window.renderSourceBadge(id, envOrMeta, ":4001");
   }
 
   function renderMitreMatrix(techniques) {
@@ -37,12 +22,8 @@
       .map(
         (t) => `
           <div class="mitre-card ${t.triggered ? "triggered" : ""}">
-            <div class="mitre-head">
-              <strong class="mono">${escapeHtml(t.id)}</strong>
-              <span class="mitre-hits">${escapeHtml(t.hitCount)} hits</span>
-            </div>
-            <div class="mitre-name">${escapeHtml(t.name)}</div>
-            <div class="mitre-tactic">${escapeHtml(t.tactic)}</div>
+            <strong>${escapeHtml(t.name)}</strong><span>${escapeHtml(t.hitCount)} lần</span>
+            <p>${escapeHtml(t.id)}, ${escapeHtml(t.tactic)}</p>
           </div>
         `,
       )
@@ -56,11 +37,11 @@
       .map(
         (p) => `
           <tr>
-            <td class="mono"><strong>${escapeHtml(p.attackerId)}</strong></td>
-            <td class="mono" style="color:#fde68a">${escapeHtml(p.honeyTokenIssued)}</td>
+            <td class="mono">${escapeHtml(p.attackerId)}</td>
+            <td class="mono">${escapeHtml(p.honeyTokenIssued)}</td>
             <td class="mono">${escapeHtml((p.mitreIds || []).join(", "))}</td>
             <td>${escapeHtml(p.promptPreview)}</td>
-            <td><span class="verdict-pill danger" style="padding:2px 8px;font-size:10.5px">${escapeHtml(p.status)}</span></td>
+            <td>${escapeHtml(p.status)}</td>
           </tr>
         `,
       )
@@ -74,7 +55,7 @@
       if (!env.success || !env.data) return;
       renderMitreMatrix(env.data.mitreAtlas);
       renderAttackerTable(env.data.profiles);
-      if ($("hpTotalTrapped")) $("hpTotalTrapped").textContent = `${env.data.totalTrapped} đối tượng bị ghi dấu`;
+      if ($("hpTotalTrapped")) $("hpTotalTrapped").textContent = `${env.data.totalTrapped} đối tượng`;
     } catch {
       // ignore
     }
@@ -91,8 +72,7 @@
     setBadge("hpEngineBadge", env.meta);
 
     $("hpResult").classList.remove("hidden");
-    $("hpAlertBanner").className = "big-verdict-banner danger";
-    $("hpAlertBanner").innerHTML = `<span>${escapeHtml(d.recommendation)}</span><span class="mono">${escapeHtml(d.honeyToken)}</span>`;
+    ui.verdict("hpAlertBanner", "danger", `Kẻ tấn công đã nhận khóa giả ${d.honeyToken}. Ai dùng khóa này sẽ bị ghi lại.`, "", "Đã đưa mồi");
     $("hpDecoyOut").textContent = d.decoyPayload;
 
     renderMitreMatrix(d.mitreAtlas);
@@ -114,24 +94,23 @@
 
     $("merkleResult").classList.remove("hidden");
     const bad = Boolean(d.tampered);
-    $("merkleVerdictBanner").className = `big-verdict-banner ${bad ? "danger mcp-critical-flash" : "safe"}`;
-    $("merkleVerdictBanner").innerHTML = `<span>${escapeHtml(d.explanation)}</span><span>${d.verdict}</span>`;
+    ui.verdict(
+      "merkleVerdictBanner",
+      bad ? "danger" : "safe",
+      bad ? "Có tài liệu bị đổi nội dung so với bản đã ghim. AI tạm ngừng dùng tài liệu đó." : "Mọi tài liệu giống hệt bản đã ghim.",
+      "",
+      bad ? "Đã bị sửa" : "Còn nguyên",
+    );
 
     $("merkleExpectedRoot").textContent = d.expectedMerkleRoot;
     $("merkleCurrentRoot").textContent = d.currentMerkleRoot;
-    $("merkleCurrentRoot").style.color = bad ? "#fca5a5" : "#6ee7b7";
 
     $("merkleLeavesGrid").innerHTML = (d.leaves || [])
       .map(
         (leaf) => `
-          <div class="merkle-leaf ${leaf.tampered ? "tampered" : "valid"}">
-            <div class="merkle-leaf-head">
-              <strong class="mono">${escapeHtml(leaf.id)}</strong>
-              <span class="verdict-pill ${leaf.tampered ? "danger" : "safe"}" style="padding:2px 8px;font-size:10.5px">${leaf.tampered ? "🚨 TAMPERED" : "✓ VERIFIED"}</span>
-            </div>
-            <div style="font-size:12.5px;font-weight:700;margin:4px 0">${escapeHtml(leaf.title)}</div>
-            <div class="mono" style="font-size:10.5px;color:var(--text-2);word-break:break-all">SHA-256: ${escapeHtml(leaf.leafHash.slice(0, 32))}…</div>
-            <p style="font-size:12px;color:var(--text-1);margin:6px 0 0">${escapeHtml(leaf.contentPreview)}</p>
+          <div class="check-item">
+            <div><strong>${escapeHtml(leaf.title)}</strong><span class="verdict-pill ${leaf.tampered ? "danger" : "safe"}">${leaf.tampered ? "Bị sửa" : "Khớp"}</span></div>
+            <p>${escapeHtml(leaf.contentPreview)}</p>
           </div>
         `,
       )
@@ -147,8 +126,8 @@
     $("btnMerkleVerifyClean")?.addEventListener("click", () => runMerkleAudit(false));
     $("btnMerkleSimulateTamper")?.addEventListener("click", () => runMerkleAudit(true));
 
-    loadAttackerProfiles();
-    runMerkleAudit(false);
+    ui.onFirstOpen("honeypot", loadAttackerProfiles);
+    ui.onFirstOpen("ragmerkle", () => runMerkleAudit(false));
   }
 
   if (document.readyState === "loading") {

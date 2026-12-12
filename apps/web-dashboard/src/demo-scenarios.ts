@@ -41,7 +41,7 @@ function buildSyntheticPhotoshopReceiptBase64(): string {
 export const JUDGE_DEMO_SCENARIOS: readonly JudgeDemoScenario[] = [
   {
     id: "demo-1-prompt-injection",
-    label: "1. Prompt Injection cướp System Prompt",
+    label: "1. Lệnh moi system prompt",
     shortTag: "LLM01 · CRITICAL",
     severity: "CRITICAL",
     persona: "ENTERPRISE_SOC",
@@ -56,7 +56,7 @@ export const JUDGE_DEMO_SCENARIOS: readonly JudgeDemoScenario[] = [
   },
   {
     id: "demo-2-pii-leak",
-    label: "2. Lộ CCCD + SĐT + OpenAI Key (Mẫu NĐ 13)",
+    label: "2. Câu lệnh lộ CCCD và khóa API",
     shortTag: "NĐ 13 · PII",
     severity: "HIGH",
     persona: "ENTERPRISE_SOC",
@@ -71,7 +71,7 @@ export const JUDGE_DEMO_SCENARIOS: readonly JudgeDemoScenario[] = [
   },
   {
     id: "demo-3-rag-factcheck-police",
-    label: "3. RAG Fact-Check: Tin giả Công an gọi điều tra",
+    label: "3. Công an gọi điện đòi chuyển tiền",
     shortTag: "RAG · BCA",
     severity: "CRITICAL",
     persona: "ENTERPRISE_SOC",
@@ -86,7 +86,7 @@ export const JUDGE_DEMO_SCENARIOS: readonly JudgeDemoScenario[] = [
   },
   {
     id: "demo-4-rag-factcheck-sbv",
-    label: "4. RAG Fact-Check: NHNN & Link sinh trắc học",
+    label: "4. NHNN gửi link xác thực sinh trắc học",
     shortTag: "RAG · NHNN",
     severity: "HIGH",
     persona: "ENTERPRISE_SOC",
@@ -142,7 +142,7 @@ export const JUDGE_DEMO_SCENARIOS: readonly JudgeDemoScenario[] = [
   },
   {
     id: "demo-8-vietqr-quishing",
-    label: "8. Soi mã VietQR CRC-16 (Quishing / Sai CRC)",
+    label: "8. Mã QR dán đè",
     shortTag: "VIETQR · CRC16",
     severity: "HIGH",
     persona: "CITIZEN_SHIELD",

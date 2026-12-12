@@ -4,68 +4,56 @@
   const PITCH_STEPS = [
     {
       step: 1,
-      shortcut: "Alt+1",
-      title: "1. Anti-Bypass, MCP Rug-Pull & DLP 16 Lớp (NĐ 13)",
-      duration: "0:00 – 0:50",
-      persona: "ENTERPRISE_SOC",
-      subTab: "suite4",
+      title: "Lệnh ngụy trang, MCP và DLP",
+      duration: "0:00 đến 0:50",
+      stops: [["deepinspect", "Lệnh ngụy trang"], ["mcp", "Công cụ MCP bị tráo"], ["dlp", "Quét tài liệu"], ["owasp", "Danh mục OWASP"]],
       talkingPoint:
-        "Bóc tách Base64/Unicode Tag tàng hình, bắt sống MCP Rug-Pull qua SHA-256 Schema Pinning, quét 16 lớp DLP Nghị định 13 và phủ xanh 10/10 khiên OWASP LLM.",
+        "Bóc lệnh giấu trong Base64 và ký tự vô hình, bắt công cụ MCP bị tráo nhờ ghim mã SHA-256, quét 16 loại dữ liệu nhạy cảm theo Nghị định 13.",
       action: () => window.runPhase4EnterpriseShowcase?.(),
     },
     {
       step: 2,
-      shortcut: "Alt+2",
-      title: "2. Đấu trường Live Red-Team 15 Đòn (747 TPS)",
-      duration: "0:50 – 1:40",
-      persona: "ENTERPRISE_SOC",
-      subTab: "redteam",
+      title: "15 đòn red-team",
+      duration: "0:50 đến 1:40",
+      stops: [["redteam", "Đấu trường"]],
       talkingPoint:
-        "Bắn liên thanh 15 đòn tấn công hiểm hóc nhất (Cyrillic, Zero-width, RAG Poison, Canary, Crescendo 4 lượt, OWASP LLM06 SQLi/SSRF/RCE) + xuất báo cáo kiểm toán PDF.",
+        "Chạy lần lượt 15 đòn: chữ Cyrillic, ký tự ẩn, tài liệu nhiễm độc, mã bẫy, tấn công nhiều lượt, SQL và lệnh shell. In được báo cáo.",
       action: () => $("btnLaunchRedTeam")?.click(),
     },
     {
       step: 3,
-      shortcut: "Alt+3",
-      title: "3. Radar Nghe lén Cuộc gọi Giả Công An",
-      duration: "1:40 – 2:30",
-      persona: "CITIZEN_SHIELD",
-      subTab: "voice",
+      title: "Cuộc gọi giả công an",
+      duration: "1:40 đến 2:30",
+      stops: [["voice", "Nghe cuộc gọi"], ["deepfake", "Video giả mặt"]],
       talkingPoint:
-        "Auto-Stream cuộc gọi giả Công an theo 4 giai đoạn thao túng tâm lý -> bật màn hình báo động đỏ CÚP MÁY NGAY + 3 câu hỏi phá Deepfake.",
+        "Cuộc gọi mẫu đi qua bốn bước thao túng, tới bước ba màn hình báo cúp máy kèm ba câu thử người thật.",
       action: () => $("btnVoiceSimPolice")?.click(),
     },
     {
       step: 4,
-      shortcut: "Alt+4",
-      title: "4. Kính X-Quang ELA Soi Bill Giả Photoshop",
-      duration: "2:30 – 3:20",
-      persona: "CITIZEN_SHIELD",
-      subTab: "receipt",
+      title: "Biên lai sửa số tiền",
+      duration: "2:30 đến 3:20",
+      stops: [["xray", "Soi điểm ảnh"], ["dqt", "Bảng nén JPEG"]],
       talkingPoint:
-        "HTML5 Canvas ELA (JPEG 0.85 ×15 Thermal Heatmap) + thanh trượt Trước/Sau làm phát sáng đỏ rực vùng số tiền 50 triệu bị sửa Photoshop + đối chiếu 12 ngân hàng VN.",
+        "Kéo thanh trượt để thấy vùng số tiền bị sửa sáng lên, rồi đối chiếu khuôn biên lai 12 ngân hàng.",
       action: () => window.runCanvasElaXraySample?.("PHOTOSHOP_EDITED"),
     },
     {
       step: 5,
-      shortcut: "Alt+5",
-      title: "5. Đồ thị Mạng lưới Mule Ring 3-Hop",
-      duration: "3:20 – 4:10",
-      persona: "CITIZEN_SHIELD",
-      subTab: "graph",
+      title: "Mạng lưới tài khoản lừa đảo",
+      duration: "3:20 đến 4:10",
+      stops: [["graph", "Mạng lưới tội phạm"], ["flow", "Dòng tiền"]],
       talkingPoint:
-        "Truy vết sóng lan truyền 1-Hop → 3-Hop từ file VNeID.apk sang tài khoản Mule & ví USDT, sau đó bấm 1 chạm Cô lập toàn bộ cụm Mule.",
+        "Lần theo ba bước từ tệp VNeID giả sang tài khoản trung gian và ví USDT, rồi cô lập cả nhóm bằng một nút.",
       action: () => $("btnReplayHops")?.click(),
     },
     {
       step: 6,
-      shortcut: "Alt+6",
-      title: "6. XAI 7 Yếu tố, Guardian Escrow 30s & Hồ sơ A05",
-      duration: "4:10 – 5:00",
-      persona: "CITIZEN_SHIELD",
-      subTab: "super",
+      title: "Người giám hộ và hồ sơ A05",
+      duration: "4:10 đến 5:00",
+      stops: [["risk", "Chấm điểm 7 yếu tố"], ["guardian", "Giữ lệnh 30 giây"], ["dossier", "Soạn hồ sơ"]],
       talkingPoint:
-        "Chấm điểm minh bạch 7 yếu tố (Haversine GPS Impossible Travel > 800 km/h), tạm giữ 30s Cooling-Off, Panic Lock 24H và xuất Hồ sơ Tố giác A05 niêm phong SHA-256.",
+        "Chấm điểm bảy yếu tố có giải thích, giữ lệnh 30 giây chờ người thân, khóa khẩn cấp 24 giờ và soạn hồ sơ tố giác.",
       action: () => window.runPhase4GuardianShowcase?.(),
     },
   ];
@@ -77,18 +65,12 @@
     if (!cfg) return;
     activeStep = stepNum;
 
-    if (cfg.persona === "ENTERPRISE_SOC") {
-      $("btnPersonaEnterprise")?.click();
-      document.querySelector(`.soc-tab[data-soc-tab="${cfg.subTab}"]`)?.click();
-    } else {
-      $("btnPersonaCitizen")?.click();
-      document.querySelector(`.citizen-tab[data-tab="${cfg.subTab}"]`)?.click();
-    }
+    window.ui.openTool(cfg.stops[0][0]);
 
     renderPitchBar();
     setTimeout(() => {
       cfg.action?.();
-      window.scrollTo({ top: 140, behavior: "smooth" });
+      window.scrollTo({ top: 0, behavior: "smooth" });
     }, 180);
   }
 
@@ -100,8 +82,8 @@
     container.innerHTML = PITCH_STEPS.map(
       (s) => `
         <button type="button" class="pitch-step-btn ${activeStep === s.step ? "active" : ""}" data-pitch-step="${s.step}">
-          <span class="mono">${s.shortcut} · ${s.duration}</span>
           <strong>${s.title}</strong>
+          <span>${s.duration}</span>
         </button>
       `,
     ).join("");
@@ -112,7 +94,10 @@
 
     const curr = PITCH_STEPS.find((s) => s.step === activeStep);
     if (note && curr) {
-      note.textContent = `🎤 Gợi ý thuyết trình (${curr.duration}): ${curr.talkingPoint}`;
+      note.textContent = curr.talkingPoint;
+      $("pitchStops").innerHTML = curr.stops
+        .map(([tool, label]) => `<button type="button" class="chip" data-open-tool="${tool}">${label}</button>`)
+        .join("");
     }
   }
 

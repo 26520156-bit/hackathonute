@@ -1,14 +1,15 @@
 (() => {
   const $ = (id) => document.getElementById(id);
 
-  const NODE_STYLES = {
-    APK: { color: "#ef4444", icon: "APK" },
-    DOMAIN: { color: "#f97316", icon: "URL" },
-    PHONE: { color: "#eab308", icon: "TEL" },
-    BANK_ACCOUNT: { color: "#38bdf8", icon: "STK" },
-    SOCIAL: { color: "#a855f7", icon: "SOC" },
-    CRYPTO: { color: "#ec4899", icon: "USDT" },
-    VICTIM: { color: "#10b981", icon: "USR" },
+  const ui = window.ui;
+  const NODE_NAME = {
+    APK: ["APK", "Ứng dụng"],
+    DOMAIN: ["Web", "Trang web"],
+    PHONE: ["SĐT", "Số điện thoại"],
+    BANK_ACCOUNT: ["STK", "Tài khoản ngân hàng"],
+    SOCIAL: ["MXH", "Mạng xã hội"],
+    CRYPTO: ["Ví", "Ví tiền số"],
+    VICTIM: ["Nạn nhân", "Nạn nhân"],
   };
 
   const graphState = {
@@ -28,10 +29,10 @@
   }
 
   function formatVnd(n) {
-    if (!n) return "—";
-    if (n >= 1e9) return `${(n / 1e9).toFixed(2)} tỷ VNĐ`;
-    if (n >= 1e6) return `${(n / 1e6).toFixed(1)} triệu VNĐ`;
-    return `${n.toLocaleString("vi-VN")} VNĐ`;
+    if (!n) return "Chưa rõ";
+    if (n >= 1e9) return `${(n / 1e9).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} tỷ đồng`;
+    if (n >= 1e6) return `${(n / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} triệu đồng`;
+    return `${n.toLocaleString("vi-VN")} đồng`;
   }
 
   async function loadCampaigns() {
@@ -57,8 +58,7 @@
       .map(
         (c) => `
           <button type="button" class="graph-camp-btn ${graphState.currentCampaign?.id === c.id ? "active" : ""}" data-camp-id="${escapeHtml(c.id)}">
-            <span class="camp-tag">${escapeHtml(c.shortTag)}</span>
-            <strong>${escapeHtml(c.name)}</strong>
+            ${escapeHtml(c.name)}
           </button>
         `,
       )
@@ -71,31 +71,15 @@
 
   async function selectCampaign(campaignId) {
     try {
-      const res = await fetch("/api/scam/graph/investigate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ campaignId, maxHops: 3 }),
-      });
-      const envelope = await res.json();
+      const envelope = await ui.postJson("/api/scam/graph/investigate", { campaignId, maxHops: 3 });
       if (!envelope.success || !envelope.data?.campaign) return;
 
       graphState.currentCampaign = envelope.data.campaign;
       graphState.selectedNodeId = graphState.currentCampaign.nodes[0]?.id ?? null;
 
-      const badge = $("graphEngineBadge");
-      if (badge && envelope) {
-        if (typeof window.renderSourceBadge === "function") {
-          window.renderSourceBadge("graphEngineBadge", envelope, ":4002");
-        } else {
-          const isLive = envelope.viaLiveService === true || envelope.meta?.service === "anti-scam";
-          badge.className = `engine-badge ${isLive ? "live" : "fallback"}`;
-          badge.textContent = isLive
-            ? `● LIVE BACKEND (:4002) · ${envelope.meta?.latencyMs ?? 1}ms`
-            : `⚡ LOCAL FALLBACK · ${envelope.meta?.latencyMs ?? 1}ms`;
-        }
-      }
+      window.renderSourceBadge("graphEngineBadge", envelope, ":4002");
 
-      $("graphSummaryText").textContent = envelope.data.propagationSummary;
+      $("graphSummaryText").textContent = ui.clean(envelope.data.propagationSummary);
       renderCampaignButtons();
       playHopPropagation();
     } catch {
@@ -118,6 +102,14 @@
       }
     }, 520);
   }
+
+  const RELATION_NAME = {
+    HOSTS_MALWARE: "chứa mã độc", SENDS_LINK_VIA_ZALO: "gửi link qua Zalo", OTP_DRAIN_TO: "rút bằng OTP", P2P_CASHOUT_3HOP: "đổi sang tiền số",
+    CASHOUT_4MIN: "rút sau 4 phút", COERCES_TRANSFER_TO: "ép chuyển tiền", COORDINATES_CALL: "điều phối cuộc gọi", DEPOSIT_TARGET: "nơi nạp tiền",
+    DIRECTS_DEPOSIT: "chỉ chỗ nạp tiền", FUNNELS_VICTIMS: "gom nạn nhân", HOP2_AGGREGATE: "gom tiền", HOP3_USDT_EXIT: "thoát sang USDT",
+    INITIATES_DEEPFAKE_CALL: "gọi video giả mặt", LAUNDERS_TO: "rửa tiền qua", PROVIDES_TOOL: "cấp công cụ", REQUESTS_REFUND_TO: "đòi hoàn tiền về",
+    SENDS_FORGED_RECEIPT: "gửi biên lai giả", STEALS_SESSION: "chiếm phiên đăng nhập",
+  };
 
   function renderSvgGraph() {
     const svg = $("muleGraphSvg");
@@ -146,80 +138,57 @@
       const edgeHop = Math.max(a.hop, b.hop);
       const visible = edgeHop <= activeHop;
       const isSelected = a.id === graphState.selectedNodeId || b.id === graphState.selectedNodeId;
-      const stroke = isQuarantined
-        ? "#64748b"
-        : isSelected
-          ? "#38bdf8"
-          : visible
-            ? "rgba(239,68,68,0.68)"
-            : "rgba(148,163,184,0.12)";
+      const stroke = isSelected && !isQuarantined ? "var(--accent)" : "var(--line-strong)";
 
-      const mx = (a.px + b.px) / 2;
-      const my = (a.py + b.py) / 2 - 8;
+      // Chỉ ghi nhãn cho các đường của nút đang chọn, lệch về đầu kia để không đè lên tên nút giữa.
+      const [near, far] = b.id === graphState.selectedNodeId ? [b, a] : [a, b];
+      const mx = near.px + (far.px - near.px) * 0.58;
+      const my = near.py + (far.py - near.py) * 0.58 + 4;
+      const label = RELATION_NAME[edge.relation] ?? edge.relation;
 
       edgesSvg += `
         <line x1="${a.px}" y1="${a.py}" x2="${b.px}" y2="${b.py}"
-              stroke="${stroke}" stroke-width="${isSelected ? 3.2 : 2}"
-              stroke-dasharray="${visible ? "6 4" : "2 6"}"
-              class="${visible && !isQuarantined ? "edge-flow" : ""}" />
-        <text x="${mx}" y="${my}" fill="${visible ? "#cbd5e1" : "#475569"}" font-size="9.5"
-              font-family="JetBrains Mono, monospace" text-anchor="middle">${escapeHtml(edge.relation)}</text>
+              stroke="${stroke}" stroke-width="${isSelected ? 2 : 1.5}" opacity="${visible ? 1 : 0.3}" />
+        ${isSelected && visible ? `<text class="edge-label" x="${mx}" y="${my}" fill="var(--ink-2)" font-size="12" text-anchor="middle">${escapeHtml(label)}</text>` : ""}
       `;
     }
 
     let nodesSvg = "";
     for (const n of nodeMap.values()) {
-      const st = NODE_STYLES[n.type] || { color: "#38bdf8", icon: "ID" };
       const active = n.hop <= activeHop;
       const selected = n.id === graphState.selectedNodeId;
-      const ringColor = n.quarantined ? "#10b981" : st.color;
+      // Màu nói lên mức rủi ro; loại nút đã có chữ.
+      const tone = n.quarantined ? "var(--safe-ink)" : n.riskScore >= 70 ? "var(--danger-ink)" : "var(--ink-2)";
 
       nodesSvg += `
-        <g class="graph-node-group ${active ? "hop-lit" : "hop-dim"}" data-node-id="${escapeHtml(n.id)}" style="cursor:pointer">
-          ${
-            active && !n.quarantined
-              ? `<circle cx="${n.px}" cy="${n.py}" r="33" fill="none" stroke="${ringColor}" stroke-opacity="0.32" stroke-width="2" class="node-pulse-ring" />`
-              : ""
-          }
-          <circle cx="${n.px}" cy="${n.py}" r="${selected ? 26 : 22}"
-                  fill="#0b1222" stroke="${selected ? "#ffffff" : ringColor}" stroke-width="${selected ? 3.5 : 2.5}" />
-          <text x="${n.px}" y="${n.py + 4}" fill="${ringColor}" font-size="10.5" font-weight="800"
-                font-family="JetBrains Mono, monospace" text-anchor="middle">${n.quarantined ? "LOCK" : st.icon}</text>
-          <rect x="${n.px - 68}" y="${n.py + 29}" width="136" height="20" rx="6" fill="rgba(5,9,20,0.88)" stroke="rgba(148,163,184,0.28)" />
-          <text x="${n.px}" y="${n.py + 42}" fill="#f8fafc" font-size="10.5" font-weight="600"
-                font-family="JetBrains Mono, monospace" text-anchor="middle">${escapeHtml(n.label.slice(0, 20))}</text>
-          <text x="${n.px + 20}" y="${n.py - 16}" fill="#fde68a" font-size="9.5" font-weight="700"
-                font-family="JetBrains Mono, monospace">H${n.hop}</text>
+        <g class="graph-node-group ${active ? "hop-lit" : "hop-dim"}" data-node-id="${escapeHtml(n.id)}" tabindex="0" role="button" aria-label="${escapeHtml(n.label)}" style="cursor:pointer">
+          <circle cx="${n.px}" cy="${n.py}" r="26" fill="var(--surface)" stroke="${selected ? "var(--accent)" : tone}" stroke-width="${selected ? 3 : 1.5}" />
+          <text x="${n.px}" y="${n.py + 4}" fill="${tone}" font-size="${n.type === "VICTIM" ? 9.5 : 12}" font-weight="600" text-anchor="middle">${n.quarantined ? "Khóa" : (NODE_NAME[n.type]?.[0] ?? "?")}</text>
+          <text x="${n.px}" y="${n.py + 44}" fill="var(--ink)" font-size="12" text-anchor="middle">${escapeHtml(n.label.length > 22 ? `${n.label.slice(0, 21)}…` : n.label)}</text>
         </g>
       `;
     }
 
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-    svg.innerHTML = `
-      <defs>
-        <radialGradient id="graphGlow" cx="50%" cy="50%" r="55%">
-          <stop offset="0%" stop-color="${isQuarantined ? "rgba(16,185,129,0.16)" : "rgba(239,68,68,0.14)"}" />
-          <stop offset="100%" stop-color="rgba(5,9,20,0)" />
-        </radialGradient>
-      </defs>
-      <rect width="${W}" height="${H}" fill="url(#graphGlow)" rx="12" />
-      ${edgesSvg}
-      ${nodesSvg}
-    `;
+    svg.innerHTML = edgesSvg + nodesSvg;
 
     svg.querySelectorAll(".graph-node-group").forEach((g) => {
-      g.addEventListener("click", () => {
+      const select = () => {
         graphState.selectedNodeId = g.dataset.nodeId;
         renderSvgGraph();
         renderNodeInspector();
+      };
+      g.addEventListener("click", select);
+      g.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") select();
       });
     });
 
     const hopStatus = $("graphHopBadge");
     if (hopStatus) {
       hopStatus.textContent = isQuarantined
-        ? "🔒 CỤM MULE ĐÃ CÔ LẬP"
-        : `⚡ Lan truyền rủi ro: ${activeHop}-Hop / 3-Hop`;
+        ? "Cả nhóm đã bị cô lập."
+        : `Đang xem tới bước ${activeHop} trong 3. Bấm vào một nút để xem chi tiết.`;
     }
   }
 
@@ -230,18 +199,18 @@
     if (!node) return;
 
     $("gnLabel").textContent = node.label;
-    $("gnType").textContent = `${node.type} · Hop ${node.hop}`;
+    $("gnType").textContent = `${NODE_NAME[node.type]?.[1] ?? node.type}, bước ${node.hop}`;
     $("gnRisk").textContent = `${node.riskScore}/100`;
     $("gnProvider").textContent = node.bankOrProvider || "Không rõ";
     $("gnReports").textContent = String(node.reports ?? 0);
     $("gnVolume").textContent = formatVnd(node.totalVolumeVnd || camp.estimatedLossVnd);
-    $("gnNotes").textContent = node.notes;
-    $("gnCampaignDesc").textContent = camp.summary;
+    $("gnNotes").textContent = ui.clean(node.notes);
+    $("gnCampaignDesc").textContent = ui.clean(camp.summary);
 
     const btnQ = $("btnQuarantineCluster");
     if (btnQ) {
       const isQ = Boolean(node.quarantined);
-      btnQ.textContent = isQ ? "✓ Cụm Mule đã bị Cô lập & Phong tỏa" : "🛑 Cô lập toàn bộ cụm Mule";
+      btnQ.textContent = isQ ? "Đã cô lập" : "Cô lập cả nhóm";
       btnQ.disabled = isQ;
     }
   }
@@ -249,17 +218,12 @@
   async function quarantineCurrentCluster() {
     const camp = graphState.currentCampaign;
     if (!camp) return;
-    const res = await fetch("/api/scam/graph/quarantine", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ campaignId: camp.id }),
-    });
-    const envelope = await res.json();
+    const envelope = await ui.postJson("/api/scam/graph/quarantine", { campaignId: camp.id });
     if (!envelope.success || !envelope.data) return;
 
     camp.nodes = camp.nodes.map((n) => ({ ...n, quarantined: true }));
     $("graphQuarantineBanner").classList.remove("hidden");
-    $("graphQuarantineBanner").textContent = `${envelope.data.message} (SHA-256: ${String(envelope.meta?.auditHash ?? "").slice(0, 14)}…)`;
+    $("graphQuarantineBanner").textContent = ui.clean(envelope.data.message);
     renderSvgGraph();
     renderNodeInspector();
   }
@@ -271,7 +235,7 @@
     const btnQ = $("btnQuarantineCluster");
     if (btnQ) btnQ.addEventListener("click", quarantineCurrentCluster);
 
-    loadCampaigns();
+    ui.onFirstOpen("graph", loadCampaigns);
   }
 
   if (document.readyState === "loading") {

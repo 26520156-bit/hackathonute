@@ -34,49 +34,27 @@
   }
 
   function updateSpeakerButton() {
-    const btn = $("btnToggleSpeaker");
-    if (!btn) return;
-    btn.textContent = voiceState.speakerEnabled ? "🔊 Loa Cảnh báo: BẬT" : "🔇 Loa Cảnh báo: TẮT";
-    btn.classList.toggle("active", voiceState.speakerEnabled);
+    setPressed("btnToggleSpeaker", voiceState.speakerEnabled);
+  }
+
+  function setPressed(id, on) {
+    $(id).setAttribute("aria-pressed", String(on));
+    $(id).querySelector(".menu-state").textContent = on ? "Bật" : "Tắt";
   }
 
   function toggleSeniorMode(forceState) {
     voiceState.seniorMode = typeof forceState === "boolean" ? forceState : !voiceState.seniorMode;
-    document.body.dataset.senior = voiceState.seniorMode ? "true" : "false";
-
-    const btn = $("btnToggleSeniorMode");
-    const panel = $("seniorQuickPanel");
-    if (btn) {
-      btn.classList.toggle("active", voiceState.seniorMode);
-      btn.textContent = voiceState.seniorMode
-        ? "👴 Chế độ Cao Tuổi: ĐANG BẬT (Chữ to 1.25x)"
-        : "👴 Chế độ Cao Tuổi + Giọng Nói Cảnh Báo";
-    }
-    if (panel) {
-      panel.classList.toggle("hidden", !voiceState.seniorMode);
-    }
+    document.documentElement.dataset.senior = String(voiceState.seniorMode);
+    setPressed("btnToggleSeniorMode", voiceState.seniorMode);
+    $("seniorQuickPanel").classList.toggle("hidden", !voiceState.seniorMode);
 
     if (voiceState.seniorMode) {
+      window.ui.openPersona("CITIZEN_SHIELD");
+      window.scrollTo({ top: 0 });
       speakVietnameseAlert(
         "Đã bật chế độ bảo vệ người cao tuổi. Bác chỉ cần bấm 1 trong 3 nút lớn trên màn hình khi nghi ngờ bị lừa đảo!",
         true,
       );
-    }
-  }
-
-  function toggleProjectorTheme() {
-    const isProjector = document.body.dataset.theme === "projector";
-    const next = isProjector ? "dark" : "projector";
-    document.body.dataset.theme = next;
-    try {
-      localStorage.setItem("m4_theme", next);
-    } catch {
-      // ignore
-    }
-    const btn = $("btnToggleProjector");
-    if (btn) {
-      btn.textContent =
-        next === "projector" ? "🌙 Dark Cyber SOC" : "☀️ Máy Chiếu Sáng";
     }
   }
 
@@ -88,7 +66,7 @@
           el instanceof HTMLElement &&
           el.classList.contains("big-verdict-banner") &&
           el.classList.contains("danger") &&
-          !el.closest(".hidden")
+          window.ui.isVisible(el)
         ) {
           if (voiceState.seniorMode || document.body.dataset.persona === "CITIZEN_SHIELD") {
             speakVietnameseAlert(DEFAULT_ALERT_TEXT, false);
@@ -112,19 +90,6 @@
   }
 
   function initSeniorAndTheme() {
-    // Restore theme if previously toggled
-    try {
-      const saved = localStorage.getItem("m4_theme");
-      if (saved === "projector") {
-        document.body.dataset.theme = "projector";
-        const btn = $("btnToggleProjector");
-        if (btn) btn.textContent = "🌙 Dark Cyber SOC";
-      }
-    } catch {
-      // ignore
-    }
-
-    $("btnToggleProjector")?.addEventListener("click", toggleProjectorTheme);
     $("btnToggleSeniorMode")?.addEventListener("click", () => toggleSeniorMode());
     $("btnToggleSpeaker")?.addEventListener("click", () => {
       voiceState.speakerEnabled = !voiceState.speakerEnabled;
@@ -137,7 +102,7 @@
 
     // 3 Giant Senior Quick-Action Buttons
     $("btnSeniorPolice")?.addEventListener("click", () => {
-      document.querySelector('.citizen-tab[data-tab="voice"]')?.click();
+      window.ui.openTool("voice");
       $("btnVoiceSimPolice")?.click();
       speakVietnameseAlert(
         "Cảnh báo khẩn cấp! Công an không bao giờ làm việc qua điện thoại và không yêu cầu chuyển tiền. Bác hãy cúp máy ngay lập tức!",
@@ -146,7 +111,7 @@
     });
 
     $("btnSeniorVneid")?.addEventListener("click", () => {
-      document.querySelector('.citizen-tab[data-tab="url"]')?.click();
+      window.ui.openTool("url");
       if ($("urlInput")) $("urlInput").value = "https://vneid-capnhat.example/VNeID_Update.apk";
       $("formUrl")?.requestSubmit();
       speakVietnameseAlert(
@@ -156,7 +121,7 @@
     });
 
     $("btnSeniorReceipt")?.addEventListener("click", () => {
-      document.querySelector('.citizen-tab[data-tab="receipt"]')?.click();
+      window.ui.openTool("xray");
       window.runCanvasElaXraySample?.("PHOTOSHOP_EDITED");
       speakVietnameseAlert(
         "Cảnh báo biên lai chuyển khoản có dấu hiệu chỉnh sửa Photoshop! Bác phải mở ứng dụng ngân hàng kiểm tra tiền đã thực sự vào tài khoản chưa!",
@@ -165,6 +130,7 @@
     });
 
     updateSpeakerButton();
+    setPressed("btnToggleSeniorMode", false);
     observeDangerBannersForSpeech();
     registerPwaServiceWorker();
     window.speakEmergencyAlert = speakVietnameseAlert;

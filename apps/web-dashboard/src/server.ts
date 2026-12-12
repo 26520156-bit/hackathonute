@@ -121,6 +121,7 @@ const MIME_TYPES: Record<string, string> = {
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
 };
 
 async function readJsonBody<T extends object>(
@@ -216,7 +217,13 @@ const server = createServer(async (req, res) => {
   // Sliding-window rate limit for API routes (với header Retry-After chuẩn RFC)
   if (url.pathname.startsWith("/api/")) {
     const ip = getRealClientIp(req.headers) ?? req.socket.remoteAddress ?? "127.0.0.1";
-    const rl = checkRateLimit(ip, { bucket: "web-dashboard-api", limit: 120, windowMs: 60_000 });
+    // Hai API trạng thái được gọi lại sau mỗi lần kiểm tra; hạn mức riêng để chúng không ăn vào lượt bấm của người dùng.
+    const isStatusPoll = url.pathname === "/api/system/status" || url.pathname === "/api/health-matrix";
+    const rl = checkRateLimit(ip, {
+      bucket: isStatusPoll ? "web-dashboard-status" : "web-dashboard-api",
+      limit: isStatusPoll ? 240 : 120, // mỗi tab dùng tối đa 52 lượt mỗi phút
+      windowMs: 60_000,
+    });
     if (!rl.allowed) {
       sendJson(
         res,
@@ -491,13 +498,14 @@ const server = createServer(async (req, res) => {
               const rawJson = dataLine.slice(5).trim();
               try {
                 const parsed = JSON.parse(rawJson) as Record<string, unknown>;
+                if (!parsed.verdict) continue; // lời chào lúc kết nối, không phải cảnh báo
                 writeEvent("threat", {
                   id: `m2-${Date.now()}`,
                   timestamp: String(parsed.timestamp ?? new Date().toISOString()),
                   source: "M2-SSE",
-                  eventKind: String(parsed.eventKind ?? parsed.type ?? "M2_LIVE_ALERT"),
+                  eventKind: String(parsed.eventKind ?? parsed.source ?? parsed.type ?? "M2_LIVE_ALERT"),
                   verdict: String(parsed.verdict ?? "WARN"),
-                  severity: String(parsed.severity ?? "HIGH"),
+                  severity: String(parsed.severity ?? parsed.riskLevel ?? "HIGH"),
                   summary: String(parsed.summary ?? parsed.message ?? "M2 Live Threat Event"),
                   auditHash: String(parsed.auditHash ?? ""),
                   latencyMs: Number(parsed.latencyMs ?? 0),
@@ -709,7 +717,8 @@ const server = createServer(async (req, res) => {
               const dataLine = block.split("\n").find((l) => l.startsWith("data:"));
               if (!dataLine) continue;
               try {
-                writeEvent("scam", JSON.parse(dataLine.slice(5).trim()));
+                const event = JSON.parse(dataLine.slice(5).trim()) as Record<string, unknown>;
+                if (event.verdict) writeEvent("scam", event); // bỏ qua lời chào và danh sách cũ lúc kết nối
               } catch {
                 // ignore malformed SSE heartbeat
               }

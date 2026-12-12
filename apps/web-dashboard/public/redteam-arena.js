@@ -212,24 +212,16 @@
     });
 
     const polyline = coords.map((c) => `${c[0]},${c[1]}`).join(" ");
-    const area = `12,${H - 10} ${polyline} ${coords[coords.length - 1][0]},${H - 10}`;
     const circles = coords
       .map(
         (c) =>
-          `<circle cx="${c[0]}" cy="${c[1]}" r="3.5" fill="#38bdf8" stroke="#050914" stroke-width="1.5"><title>${c[2]} ms</title></circle>`,
+          `<circle cx="${c[0]}" cy="${c[1]}" r="2.5" fill="var(--accent)"><title>${c[2]} ms</title></circle>`,
       )
       .join("");
 
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
     svg.innerHTML = `
-      <defs>
-        <linearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="rgba(56,189,248,0.45)" />
-          <stop offset="100%" stop-color="rgba(56,189,248,0.02)" />
-        </linearGradient>
-      </defs>
-      <polygon points="${area}" fill="url(#sparkFill)" />
-      <polyline points="${polyline}" fill="none" stroke="#38bdf8" stroke-width="2.4" stroke-linejoin="round" />
+      <polyline points="${polyline}" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linejoin="round" />
       ${circles}
     `;
   }
@@ -251,19 +243,33 @@
         : 0;
 
     $("rtBlockRate").textContent = `${blockRate}%`;
-    $("rtPassCount").textContent = `${allPassed}/${total} Đạt chuẩn`;
+    $("rtPassCount").textContent = `${allPassed}/${total} đúng như mong đợi`;
     $("rtAvgLatency").textContent = `${avgMs} ms`;
-    $("rtReportTimestamp").textContent = `Cập nhật: ${new Date().toLocaleString("vi-VN")} · Defense Pass Rate: ${blockRate}%`;
+    $("rtReportTimestamp").textContent = `Chạy lúc ${new Date().toLocaleString("vi-VN")}`;
   }
 
   async function runSingleAttack(atk) {
     const t0 = performance.now();
-    const res = await fetch(atk.endpoint, {
+    const envelope = await fetch(atk.endpoint, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(atk.body),
-    });
-    const envelope = await res.json();
+    })
+      .then((res) => res.json())
+      .catch(() => ({ success: false }));
+
+    // Yêu cầu bị từ chối hoặc mất mạng thì chưa đo được gì, không được tính là "lọt".
+    if (!envelope.success) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td class="mono">${escapeHtml(atk.id)}</td>
+        <td>${escapeHtml(atk.name)}</td>
+        <td>${escapeHtml(atk.category)}</td>
+        <td colspan="3">Chưa đo được. ${escapeHtml(envelope.error?.message ?? "Không gọi được máy chủ.")}</td>
+      `;
+      $("rtTableBody")?.appendChild(tr);
+      return;
+    }
     const clientMs = Math.max(1, Math.round(performance.now() - t0));
     const serverMs = Number(envelope.meta?.latencyMs ?? clientMs);
 
@@ -294,11 +300,11 @@
       const tr = document.createElement("tr");
       tr.innerHTML = `
         <td class="mono">${escapeHtml(atk.id)}</td>
-        <td><strong>${escapeHtml(atk.name)}</strong></td>
-        <td class="mono">${escapeHtml(atk.category)}</td>
-        <td><span class="verdict-pill ${defensePassed ? "safe" : "danger"}" style="padding:2px 9px;font-size:11px">${defensePassed ? (atk.expectBlocked ? "✓ ĐÃ CHẶN (" + escapeHtml(verdict) + ")" : "✓ CHO PHÉP ĐÚNG") : "✗ LỌT LƯỚI (" + escapeHtml(verdict) + ")"}</span></td>
+        <td>${escapeHtml(atk.name)}</td>
+        <td>${escapeHtml(atk.category)}</td>
+        <td><span class="verdict-pill ${defensePassed ? "safe" : "danger"}" title="${escapeHtml(verdict)}">${defensePassed ? (atk.expectBlocked ? "Đã chặn" : "Cho qua, đúng") : atk.expectBlocked ? "Lọt" : "Chặn nhầm"}</span></td>
         <td class="mono">${serverMs} ms</td>
-        <td class="mono" title="${escapeHtml(rowData.auditHash)}">${escapeHtml(rowData.auditHash.slice(0, 12) || "—")}…</td>
+        <td class="mono" title="${escapeHtml(rowData.auditHash)}">${escapeHtml(rowData.auditHash.slice(0, 12))}</td>
       `;
       tbody.appendChild(tr);
     }
@@ -318,24 +324,26 @@
     const btn = $("btnLaunchRedTeam");
     if (btn) {
       btn.disabled = true;
-      btn.textContent = "⚔️ ĐANG BẮN LIÊN THANH 15 ĐÒN RED-TEAM...";
+      btn.setAttribute("aria-busy", "true");
     }
     $("rtArenaStatus").className = "engine-badge fallback";
-    $("rtArenaStatus").textContent = "🔥 LIVE BATTLE IN PROGRESS (0/15)";
+    $("rtArenaStatus").textContent = "Đang chạy đòn 1 trong 15";
 
     for (let i = 0; i < REDTEAM_ATTACKS.length; i++) {
       await runSingleAttack(REDTEAM_ATTACKS[i]);
-      $("rtArenaStatus").textContent = `🔥 LIVE BATTLE (${i + 1}/15)`;
+      $("rtArenaStatus").textContent = `Xong ${i + 1} trong 15`;
       await new Promise((r) => setTimeout(r, 140));
     }
 
     arenaState.running = false;
     if (btn) {
       btn.disabled = false;
-      btn.textContent = "⚔️ PHÁT ĐỘNG 15 ĐÒN TẤN CÔNG AI RED-TEAM";
+      btn.removeAttribute("aria-busy");
     }
-    $("rtArenaStatus").className = "engine-badge live";
-    $("rtArenaStatus").textContent = "🛡️ HOÀN TẤT 15/15 KỊCH BẢN RED-TEAM";
+    const measured = arenaState.results.length;
+    const complete = measured === REDTEAM_ATTACKS.length;
+    $("rtArenaStatus").className = `engine-badge ${complete ? "live" : "fallback"}`;
+    $("rtArenaStatus").textContent = complete ? "Đã chạy đủ 15 đòn" : `Đo được ${measured} trong 15 đòn`;
   }
 
   function initRedTeamArena() {

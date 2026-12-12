@@ -11,6 +11,7 @@ import {
   sha256HexSync,
 } from "@hackathon/security-core";
 import { auditStore } from "./audit-store";
+import { adaptRequest, adaptResponse } from "./live-adapters";
 
 export const AI_DEFENSE_BASE_URL = process.env.AI_DEFENSE_URL ?? "http://localhost:4001";
 export const ANTI_SCAM_BASE_URL = process.env.ANTI_SCAM_URL ?? "http://localhost:4002";
@@ -186,13 +187,13 @@ async function fetchUpstream<T>(
     const res = await fetch(url, {
       method,
       headers: body !== undefined ? { "content-type": "application/json" } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body !== undefined ? JSON.stringify(adaptRequest(url, body)) : undefined,
       signal: controller.signal,
     });
     if (!res.ok) {
       throw new Error(`HTTP ${res.status} from ${url}`);
     }
-    return (await res.json()) as T;
+    return adaptResponse(url, await res.json(), body) as T;
   } finally {
     clearTimeout(timer);
   }
@@ -408,7 +409,7 @@ export async function getPoliciesResilient(): Promise<ApiEnvelope<DefensePolicyS
       );
       if (remote.success && remote.data) {
         localPolicy = { ...localPolicy, ...remote.data };
-        return remote;
+        return { ...remote, data: getLocalPolicy() }; // M2 không lưu blockToolAbuse, blockMarkdownExfil, maxRiskScoreAllowed
       }
       throw new Error("Invalid policies response");
     },
@@ -459,7 +460,7 @@ export async function updatePoliciesResilient(
           engine: "llm+rules",
           fallback: false,
         });
-        return remote;
+        return { ...remote, data: getLocalPolicy() };
       }
       throw new Error("Invalid policy update response");
     },

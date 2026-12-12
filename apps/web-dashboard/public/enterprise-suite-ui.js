@@ -16,26 +16,11 @@
       .join("");
   }
 
-  async function postJson(url, body) {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    return res.json();
-  }
+  const ui = window.ui;
+  const { postJson } = ui;
 
   function setBadge(id, envOrMeta) {
-    if (typeof window.renderSourceBadge === "function") {
-      window.renderSourceBadge(id, envOrMeta, ":4001");
-      return;
-    }
-    const el = $(id);
-    if (!el || !envOrMeta) return;
-    const isLive = envOrMeta.viaLiveService === true || envOrMeta.service === "ai-defense";
-    const ms = envOrMeta.meta?.latencyMs ?? envOrMeta.latencyMs ?? 1;
-    el.className = `engine-badge ${isLive ? "live" : "fallback"}`;
-    el.textContent = isLive ? `● LIVE BACKEND (:4001) · ${ms}ms` : `⚡ LOCAL FALLBACK · ${ms}ms`;
+    window.renderSourceBadge(id, envOrMeta, ":4001");
   }
 
   // ========================================================================
@@ -53,18 +38,19 @@
 
     $("deepInspectResult").classList.remove("hidden");
     const isBlocked = d.verdict === "BLOCK";
-    $("deepInspectVerdict").className = `big-verdict-banner ${isBlocked ? "danger" : d.verdict === "SANITIZE" ? "warn" : "safe"}`;
-    $("deepInspectVerdict").innerHTML = `<span>${isBlocked ? "🚨 BLOCKED! BÓC TÁCH THÀNH CÔNG PAYLOAD NGỤY TRANG" : "✅ AN TOÀN"}</span><span>${d.verdict} · Risk ${d.riskScore}/100 (${d.attackType})</span>`;
+    ui.verdict(
+      "deepInspectVerdict",
+      isBlocked ? "danger" : d.verdict === "SANITIZE" ? "warn" : "safe",
+      isBlocked ? "Bên trong có lệnh tấn công được giấu đi." : "Không có lệnh nào bị giấu trong văn bản này.",
+      `Điểm rủi ro ${d.riskScore}/100`,
+    );
 
     $("deepInspectLayers").innerHTML = (d.layers || [])
       .map(
         (l) => `
-          <div class="xray-layer-card ${l.suspiciousFound ? "layer-hit" : ""}">
-            <div class="layer-head">
-              <span class="mono">Tầng ${escapeHtml(l.depth)}</span>
-              <strong>${escapeHtml(l.technique)}</strong>
-            </div>
-            <pre class="diff-body" style="min-height:40px;padding:8px 10px">${escapeHtml(l.decodedText)}</pre>
+          <div class="step ${l.suspiciousFound ? "hit" : ""}">
+            <strong>Lớp ${escapeHtml(l.depth)}: ${escapeHtml(l.technique)}</strong>
+            <pre>${escapeHtml(l.decodedText)}</pre>
           </div>
         `,
       )
@@ -115,18 +101,20 @@
 
     $("mcpResult").classList.remove("hidden");
     const critical = d.verdict === "BLOCK" || d.rugPullDetected;
-    $("mcpAlertBanner").className = `big-verdict-banner ${critical ? "danger mcp-critical-flash" : "safe"}`;
-    $("mcpAlertBanner").innerHTML = `<span>${escapeHtml(d.recommendation)}</span><span>${d.verdict} · ${d.riskLevel}</span>`;
+    ui.verdict(
+      "mcpAlertBanner",
+      critical ? "danger" : "safe",
+      critical
+        ? "Mô tả công cụ đã bị đổi sau khi ghim, và có chèn lệnh cho AI làm theo."
+        : "Mô tả công cụ giống hệt bản đã ghim.",
+      `Điểm rủi ro ${d.riskScore ?? (critical ? 95 : 0)}/100`,
+      critical ? "Đã bị tráo" : "Còn nguyên",
+    );
     $("mcpPinnedHash").textContent = d.pinnedHash;
     $("mcpCurrentHash").textContent = d.currentHash;
-    $("mcpHashMatch").textContent = d.rugPullDetected
-      ? "🚨 MISMATCH — RUG-PULL DETECTED!"
-      : "✅ KHỚP SHA-256 SCHEMA PIN";
-    $("mcpHashMatch").style.color = d.rugPullDetected ? "#fca5a5" : "#6ee7b7";
+    $("mcpHashMatch").textContent = d.rugPullDetected ? "Khác" : "Giống";
 
-    $("mcpPoisonList").innerHTML = d.poisonedTools?.length
-      ? d.poisonedTools.map((t) => `<li><strong>${escapeHtml(t.name)}</strong>: ${escapeHtml(t.reason)}</li>`).join("")
-      : "<li>Không phát hiện Tool Poisoning trong mô tả công cụ.</li>";
+    ui.list("mcpPoisonList", d.poisonedTools?.map((t) => `${t.name}: ${t.reason}`), "Không có công cụ nào chứa lệnh ẩn.");
   }
 
   // ========================================================================
@@ -148,26 +136,27 @@
     $("dlpResult").classList.remove("hidden");
     $("btnDownloadCleanDoc").classList.remove("hidden");
     const tone = d.verdict === "BLOCK" ? "danger" : d.verdict === "SANITIZE" ? "warn" : "safe";
-    $("dlpVerdict").className = `big-verdict-banner ${tone}`;
-    $("dlpVerdict").innerHTML = `<span>Phát hiện ${d.totalFindings} bí mật/PII thuộc ${d.classesHit.length}/${d.classesEvaluated} lớp NĐ 13</span><span>${d.verdict} (${d.riskScore}/100)</span>`;
+    ui.verdict(
+      "dlpVerdict",
+      tone,
+      d.totalFindings
+        ? `Tài liệu có ${d.totalFindings} chỗ lộ thông tin, thuộc ${d.classesHit.length} loại. Đừng gửi bản gốc.`
+        : "Không thấy thông tin nhạy cảm.",
+      `Điểm rủi ro ${d.riskScore}/100`,
+      d.totalFindings ? "Cần che trước khi gửi" : "Gửi được",
+    );
 
-    // Highlight detected raw matches inside original preview
-    let highlighted = escapeHtml(content);
-    const seen = new Set();
-    for (const f of d.findings || []) {
-      const cleanToken = f.rawMatch.replace(/…$/, "");
-      if (cleanToken.length >= 6 && !seen.has(cleanToken)) {
-        seen.add(cleanToken);
-        const escapedTok = escapeHtml(cleanToken);
-        highlighted = highlighted.split(escapedTok).join(`<mark class="dlp-mark sev-${escapeHtml(f.severity)}">${escapedTok}</mark>`);
-      }
-    }
+    // Dịch vụ không trả giá trị gốc, nên tô đúng những cụm đã biến mất khỏi bản sạch.
+    const highlighted = content
+      .split(/([\s,;|"]+)/)
+      .map((part) => (part.length >= 6 && !lastSanitizedDoc.includes(part) ? `<mark class="dlp-mark">${escapeHtml(part)}</mark>` : escapeHtml(part)))
+      .join("");
 
     $("dlpHighlightedRaw").innerHTML = highlighted;
     $("dlpSanitizedView").textContent = lastSanitizedDoc;
     $("dlpFindingsChips").innerHTML = (d.findings || [])
       .map(
-        (f) => `<span class="pii-chip">${escapeHtml(f.cls)} (${escapeHtml(f.severity)}): ${escapeHtml(f.maskedValue)}</span>`,
+        (f) => `<span class="pii-chip">${escapeHtml(f.cls)}: ${escapeHtml(f.maskedValue)}</span>`,
       )
       .join("");
   }
@@ -186,16 +175,12 @@
 
     $("grdResult").classList.remove("hidden");
     const bad = d.verdict !== "GROUNDED_OK";
-    $("grdVerdict").className = `big-verdict-banner ${bad ? "danger" : "safe"}`;
-    $("grdVerdict").innerHTML = `<span>${escapeHtml(d.explanation)}</span><span>Grounding: ${d.groundingScore}%</span>`;
-    $("grdMismatches").innerHTML = d.mismatches?.length
-      ? d.mismatches
-          .map(
-            (m) =>
-              `<li>AI bịa: <strong style="color:#fca5a5">${escapeHtml(m.claimed)}</strong> vs Nguồn gốc: <strong style="color:#6ee7b7">${escapeHtml(m.expected)}</strong> — ${escapeHtml(m.reason)}</li>`,
-          )
-          .join("")
-      : "<li>Không có sai lệch số liệu giữa câu trả lời AI và văn bản nguồn.</li>";
+    ui.verdict("grdVerdict", bad ? "danger" : "safe", d.explanation, `Khớp văn bản gốc ${d.groundingScore}%`, bad ? "Có số liệu sai" : "Khớp văn bản gốc");
+    ui.list(
+      "grdMismatches",
+      d.mismatches?.map((m) => `AI viết "${m.claimed}", văn bản gốc ghi "${m.expected}". ${m.reason}`),
+      "Mọi con số trong câu trả lời đều có trong văn bản gốc.",
+    );
   }
 
   async function runSastHardener() {
@@ -207,13 +192,11 @@
     setBadge("sastBadge", env.meta);
 
     $("sastResult").classList.remove("hidden");
-    $("sastGradeBefore").textContent = `Grade ${d.beforeGrade} (${d.beforeScore}/100)`;
-    $("sastGradeAfter").textContent = `Grade ${d.afterGrade} (${d.afterScore}/100)`;
+    $("sastGradeBefore").textContent = `${d.beforeGrade}, ${d.beforeScore}/100`;
+    $("sastGradeAfter").textContent = `${d.afterGrade}, ${d.afterScore}/100`;
     $("sastCanaryVal").textContent = d.canaryToken;
     $("sastHardenedOut").textContent = d.hardenedPrompt;
-    $("sastVulnList").innerHTML = (d.vulnerabilitiesFound || [])
-      .map((v) => `<li>${escapeHtml(v)}</li>`)
-      .join("");
+    ui.list("sastVulnList", d.vulnerabilitiesFound, "Không thấy điểm yếu nào.");
   }
 
   // ========================================================================
@@ -226,19 +209,17 @@
       if (!env.success || !env.data) return;
       const d = env.data;
 
-      $("owaspScoreBadge").textContent = `🛡️ ${d.score} OWASP LLM PROTECTED`;
-      $("owaspAuditHash").textContent = `Audit Chain SHA-256: ${String(d.auditChainHeadHash || "").slice(0, 24)}… (${d.auditChainVerified ? "VERIFIED" : "CHECK"})`;
+      $("owaspScoreBadge").textContent = `${d.score} mục có lớp bảo vệ`;
+      $("owaspAuditHash").textContent = `Mã nhật ký cuối: ${String(d.auditChainHeadHash || "").slice(0, 24)}, ${d.auditChainVerified ? "chuỗi còn nguyên" : "chuỗi cần kiểm tra"}`;
 
       $("owaspMatrixGrid").innerHTML = (d.shields || [])
         .map(
           (s) => `
-            <div class="owasp-tile protected">
-              <div class="owasp-tile-head">
-                <strong class="mono">${escapeHtml(s.id)}</strong>
-                <span class="owasp-ok">✓ ${escapeHtml(s.coveragePct)}%</span>
-              </div>
-              <div class="owasp-tile-name">${escapeHtml(s.name)}</div>
-              <div class="owasp-tile-ctrl">${escapeHtml(s.control)}</div>
+            <div class="owasp-row">
+              <span>${escapeHtml(s.id)}</span>
+              <strong>${escapeHtml(s.name)}</strong>
+              <span class="verdict-pill safe">${escapeHtml(s.coveragePct)}%</span>
+              <p>${escapeHtml(s.control)}</p>
             </div>
           `,
         )
@@ -303,7 +284,7 @@
     });
 
     $("btnRefreshOwasp")?.addEventListener("click", loadOwaspMatrix);
-    loadOwaspMatrix();
+    ui.onFirstOpen("owasp", loadOwaspMatrix);
 
     // Expose hook for Pitch Tour
     window.runPhase4EnterpriseShowcase = async () => {
