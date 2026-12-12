@@ -11,10 +11,13 @@ const BASE_URL = `http://localhost:${TEST_PORT}`;
 const ROOT_DIR = fileURLToPath(new URL("..", import.meta.url));
 const PUBLIC_DIR = join(ROOT_DIR, "public");
 const TEST_CACHE_FILE = join(ROOT_DIR, ".cache", `selftest-family-${Date.now()}.json`);
+const TEST_METRICS_FILE = join(ROOT_DIR, ".cache", `selftest-metrics-${Date.now()}.json`);
 
 const TG_SECRET = "tg-prod-secret-2026";
 const ZALO_SECRET = "zalo-oa-v3-secret-2026";
 const SLACK_SECRET = "slack-hmac-secret-2026";
+const MESSENGER_SECRET = "meta-messenger-secret-2026";
+const MESSENGER_VERIFY = "meta-verify-token-2026";
 
 let passedCount = 0;
 let failedCount = 0;
@@ -38,6 +41,38 @@ function signSlack(rawBody: string, timestampSec: number, secret = SLACK_SECRET)
   return `v0=${createHmac("sha256", secret).update(`v0:${timestampSec}:${rawBody}`, "utf8").digest("hex")}`;
 }
 
+function signMessenger(rawBody: string, secret = MESSENGER_SECRET): string {
+  return `sha256=${createHmac("sha256", secret).update(rawBody, "utf8").digest("hex")}`;
+}
+
+function buildValidWavBase64(opts: { syntheticFlat: boolean; noteTag?: string; sampleRate?: number }): string {
+  const sampleCount = 160;
+  const dataLen = sampleCount * 2;
+  const note = opts.noteTag ?? "";
+  const totalLen = 44 + dataLen + note.length;
+  const buf = Buffer.alloc(totalLen);
+  buf.write("RIFF", 0, "ascii");
+  buf.writeUInt32LE(totalLen - 8, 4);
+  buf.write("WAVE", 8, "ascii");
+  buf.write("fmt ", 12, "ascii");
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20); // PCM
+  buf.writeUInt16LE(1, 22); // Mono
+  const sr = opts.sampleRate ?? (opts.syntheticFlat ? 16000 : 44100);
+  buf.writeUInt32LE(sr, 24);
+  buf.writeUInt32LE(sr * 2, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write("data", 36, "ascii");
+  buf.writeUInt32LE(dataLen, 40);
+  for (let i = 0; i < sampleCount; i++) {
+    const val = opts.syntheticFlat ? 1000 : Math.round(Math.sin(i * 0.7) * 9000 + ((i * 7919) % 2500));
+    buf.writeInt16LE(Math.max(-32768, Math.min(32767, val)), 44 + i * 2);
+  }
+  if (note) buf.write(note, 44 + dataLen, "ascii");
+  return buf.toString("base64");
+}
+
 function startTestServer(): ChildProcess {
   return spawn(process.execPath, ["--import", "tsx", join(ROOT_DIR, "src", "server.ts")], {
     cwd: ROOT_DIR,
@@ -47,14 +82,18 @@ function startTestServer(): ChildProcess {
       TELEGRAM_WEBHOOK_SECRET: TG_SECRET,
       ZALO_OA_SECRET: ZALO_SECRET,
       SLACK_SIGNING_SECRET: SLACK_SECRET,
+      MESSENGER_APP_SECRET: MESSENGER_SECRET,
+      MESSENGER_VERIFY_TOKEN: MESSENGER_VERIFY,
       FAMILY_STORE_PATH: TEST_CACHE_FILE,
+      BOT_METRICS_PATH: TEST_METRICS_FILE,
       BOT_PAIR_RATE_LIMIT: "12",
       BOT_WEBHOOK_RATE_LIMIT: "5000",
       BOT_UPSTREAM_TIMEOUT_MS: "250",
       AI_DEFENSE_URL: "http://127.0.0.1:49991", // Deterministic fast local fallback during benchmark
       ANTI_SCAM_URL: "http://127.0.0.1:49992",
+      SOC_CONTROL_URL: "http://127.0.0.1:49994",
     },
-    stdio: "pipe",
+    stdio: "ignore",
   });
 }
 
@@ -128,7 +167,10 @@ async function runHttpTests(): Promise<void> {
     const statusRes = await fetch(`${BASE_URL}/api/bot/status`);
     const statusJson = (await statusRes.json()) as { success: boolean; channels: Record<string, unknown> };
     check("Status: HTTP 200", statusRes.status === 200 && statusJson.success);
-    check("Status: has telegram/zalo/slack/discord", ["telegram", "zalo", "slack", "discord"].every((k) => k in statusJson.channels));
+    check(
+      "Status: has telegram/zalo/messenger/telcoSms/slack/discord",
+      ["telegram", "zalo", "messenger", "telcoSms", "slack", "discord"].every((k) => k in statusJson.channels),
+    );
 
     // Static assets HTTP 200
     for (const path of ["/", "/styles.css", "/bot-console.js"]) {
@@ -528,7 +570,7 @@ async function runHttpTests(): Promise<void> {
     check("Crash-Recovery: family cascade alert survived restart", recoveredJson.alerts.length >= 1);
 
     // === 7. HMAC DEMO API VERIFICATION ===
-    for (const proto of ["SLACK", "ZALO", "TELEGRAM"]) {
+    for (const proto of ["SLACK", "MESSENGER", "ZALO", "TELEGRAM"]) {
       const hmacOk = await fetch(`${BASE_URL}/api/bot/verify-hmac-demo`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -545,6 +587,230 @@ async function runHttpTests(): Promise<void> {
       const hmacBadJson = (await hmacBad.json()) as { valid: boolean };
       check(`HMAC Tester (${proto}) rejects forged signature`, hmacBad.status === 200 && hmacBadJson.valid === false);
     }
+
+    // === 7b. V2.0 META MESSENGER WEBHOOK (GET VERIFY + X-HUB-SIGNATURE-256 + TEXT/URL/PHOTO) ===
+    const msgVerifyOk = await fetch(
+      `${BASE_URL}/webhooks/messenger?hub.mode=subscribe&hub.verify_token=${encodeURIComponent(MESSENGER_VERIFY)}&hub.challenge=CHALLENGE_9988`,
+    );
+    check("Messenger GET Verify: valid token -> 200 + challenge echo", msgVerifyOk.status === 200 && (await msgVerifyOk.text()) === "CHALLENGE_9988");
+
+    const msgVerifyBadToken = await fetch(
+      `${BASE_URL}/webhooks/messenger?hub.mode=subscribe&hub.verify_token=wrong-token&hub.challenge=CHALLENGE_9988`,
+    );
+    check("Messenger GET Verify: wrong token -> 403", msgVerifyBadToken.status === 403);
+
+    const msgVerifyBadMode = await fetch(
+      `${BASE_URL}/webhooks/messenger?hub.mode=unsubscribe&hub.verify_token=${encodeURIComponent(MESSENGER_VERIFY)}&hub.challenge=CHALLENGE_9988`,
+    );
+    check("Messenger GET Verify: invalid hub.mode -> 403", msgVerifyBadMode.status === 403);
+
+    const callMessenger = async (bodyObj: Record<string, unknown>, sigOverride?: string | null) => {
+      const raw = JSON.stringify(bodyObj);
+      const sig = sigOverride === undefined ? signMessenger(raw) : sigOverride;
+      const headers: Record<string, string> = { "content-type": "application/json" };
+      if (sig !== null) headers["x-hub-signature-256"] = sig;
+      const r = await fetch(`${BASE_URL}/webhooks/messenger`, { method: "POST", headers, body: raw });
+      return { status: r.status, json: (await r.json()) as Record<string, unknown> };
+    };
+
+    const msgNoSig = await callMessenger({ senderId: "fb-1", text: "hi" }, null);
+    check("Messenger Auth: missing X-Hub-Signature-256 -> 401", msgNoSig.status === 401);
+
+    const msgBadSig = await callMessenger({ senderId: "fb-1", text: "hi" }, "sha256=0000000000000000deadbeef");
+    check("Messenger Auth: invalid X-Hub-Signature-256 -> 401", msgBadSig.status === 401);
+
+    const msgRawSample = JSON.stringify({ senderId: "fb-1", text: "tamper test" });
+    const msgGoodSig = signMessenger(msgRawSample);
+    const msg1ByteTamper = msgGoodSig.slice(0, -1) + (msgGoodSig.endsWith("a") ? "b" : "a");
+    const msgTamperRes = await fetch(`${BASE_URL}/webhooks/messenger`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-hub-signature-256": msg1ByteTamper },
+      body: msgRawSample,
+    });
+    check("Messenger Auth: 1-byte tampered HMAC -> 401", msgTamperRes.status === 401);
+
+    const msgGraphScam = await callMessenger({
+      entry: [
+        {
+          messaging: [
+            {
+              sender: { id: "fb-elder-01" },
+              message: { text: "Nhân viên MBBank yêu cầu bấm https://mbbamk-login.top và đọc mã OTP ngay!" },
+            },
+          ],
+        },
+      ],
+      familyGroupId: pairJson.data.groupId,
+    });
+    check("Messenger Graph API scam -> 200 BLOCK", msgGraphScam.status === 200 && msgGraphScam.json.verdict === "BLOCK");
+    check("Messenger scam riskScore >= 60", Number(msgGraphScam.json.riskScore) >= 60);
+    check("Messenger scam includes quickReplies", Array.isArray(msgGraphScam.json.quickReplies) && msgGraphScam.json.quickReplies.length >= 2);
+    check("Messenger scam triggers Family Cascade", Boolean(msgGraphScam.json.familyCascadeAlert));
+    check("Messenger scam has 64-hex auditHash", String(msgGraphScam.json.auditHash ?? "").length === 64);
+
+    const msgSafe = await callMessenger({ senderId: "fb-user-2", text: "Chào bạn, tối nay gia đình đi ăn tối nhé!" });
+    check("Messenger safe message -> 200 ALLOW", msgSafe.status === 200 && msgSafe.json.verdict === "ALLOW");
+
+    const msgReceipt = await callMessenger({
+      senderId: "fb-elder-01",
+      demoPhotoBase64: psJpegB64,
+      fileName: "fb_bill_photoshop.jpg",
+      mimeType: "image/jpeg",
+      familyGroupId: pairJson.data.groupId,
+    });
+    check("Messenger Photoshop receipt -> HIGH_FORGERY_RISK", msgReceipt.status === 200 && msgReceipt.json.verdict === "HIGH_FORGERY_RISK");
+
+    const msgSpoofReceipt = await callMessenger({
+      senderId: "fb-elder-01",
+      demoPhotoBase64: Buffer.from("MZ\x90\x00spoof_exe", "latin1").toString("base64"),
+      fileName: "fake.jpg",
+      mimeType: "image/jpeg",
+    });
+    check("Messenger spoofed PE/EXE receipt -> 415", msgSpoofReceipt.status === 415);
+
+    // === 7c. V2.0 TELCO FAKE BTS SMS BRANDNAME GUARD (< 5ms) ===
+    const telcoScams = [
+      {
+        carrier: "VIETTEL",
+        senderBrandname: "Vietcombank",
+        networkTech: "2G_GSM",
+        btsCellMismatch: true,
+        senderRouteUnverified: true,
+        smsBody: "[Vietcombank] Tai khoan sap bi khoa do chua cap nhat sinh trac hoc. Truy cap https://vietcombamk-verify.top",
+        expectAction: "DROP_AT_CARRIER",
+      },
+      {
+        carrier: "VNPT",
+        senderBrandname: "VNeID",
+        networkTech: "2G_GSM",
+        btsCellMismatch: true,
+        senderRouteUnverified: true,
+        smsBody: "[VNeID] Nang cap dinh danh muc 2 khan cap, tai file https://vneid-capnhat.example/VNeID.apk",
+        expectAction: "DROP_AT_CARRIER",
+      },
+      {
+        carrier: "MOBIFONE",
+        senderBrandname: "MBBank",
+        networkTech: "2G_GSM",
+        btsCellMismatch: true,
+        senderRouteUnverified: true,
+        smsBody: "[MBBank] Diem thuong sap het han, truy cap https://mbbamk-gift.xyz de doi qua",
+        expectAction: "DROP_AT_CARRIER",
+      },
+      {
+        carrier: "VIETTEL",
+        senderBrandname: "BHXH",
+        networkTech: "2G_GSM",
+        btsCellMismatch: true,
+        senderRouteUnverified: true,
+        smsBody: "[BHXH] Tai khoan bao hiem bi dinh chi, tai VNeID.apk ngay tai https://bhxh-verify.top",
+        expectAction: "DROP_AT_CARRIER",
+      },
+      {
+        carrier: "VNPT",
+        senderBrandname: "Techcombank",
+        networkTech: "4G_LTE",
+        btsCellMismatch: false,
+        senderRouteUnverified: true,
+        smsBody: "[Techcombank] Yeu cau cap nhat sinh trac hoc tai https://techcombamk-auth.click",
+        expectAction: "DROP_AT_CARRIER",
+      },
+      {
+        carrier: "MOBIFONE",
+        senderBrandname: "TongCucThue",
+        networkTech: "2G_GSM",
+        btsCellMismatch: true,
+        senderRouteUnverified: false,
+        smsBody: "[TongCucThue] Phat nguoi no thue, truy cap https://thue-nopphat.top ngay",
+        expectAction: "DROP_AT_CARRIER",
+      },
+    ];
+    for (const ts of telcoScams) {
+      const r = await fetch(`${BASE_URL}/webhooks/sms-telco`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(ts),
+      });
+      const j = (await r.json()) as Record<string, unknown>;
+      check(`Telco BTS (${ts.carrier}/${ts.senderBrandname}) -> ${ts.expectAction}`, r.status === 200 && j.action === ts.expectAction, `got=${String(j.action)}`);
+      check(`Telco BTS (${ts.senderBrandname}) spoofDetected=true`, j.spoofDetected === true);
+      check(`Telco BTS (${ts.senderBrandname}) internal latency < 15ms`, Number(j.latencyMs) < 15, `got=${String(j.latencyMs)}ms`);
+      check(`Telco BTS (${ts.senderBrandname}) SHA-256 auditHash`, String(j.auditHash ?? "").length === 64);
+    }
+
+    const telcoCleanSamples = [
+      { carrier: "VIETTEL", senderBrandname: "Vietcombank", networkTech: "4G_LTE", btsCellMismatch: false, senderRouteUnverified: false, smsBody: "SD TK 102***889 +2,500,000 VND luc 09:15. So du 18,400,000 VND." },
+      { carrier: "VNPT", senderBrandname: "MBBank", networkTech: "5G_NR", btsCellMismatch: false, senderRouteUnverified: false, smsBody: "Ma OTP giao dich cua quy khach la 482910. Khong chia se cho bat ky ai." },
+      { carrier: "MOBIFONE", senderBrandname: "BIDV", networkTech: "4G_LTE", btsCellMismatch: false, senderRouteUnverified: false, smsBody: "BIDV thong bao giao dich thanh toan hoa don dien 650,000 VND thanh cong." },
+    ];
+    for (const tc of telcoCleanSamples) {
+      const r = await fetch(`${BASE_URL}/webhooks/sms-telco`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(tc),
+      });
+      const j = (await r.json()) as Record<string, unknown>;
+      check(`Telco Clean (${tc.carrier}/${tc.senderBrandname}) -> DELIVER_CLEAN`, r.status === 200 && j.action === "DELIVER_CLEAN", `got=${String(j.action)}`);
+      check(`Telco Clean (${tc.senderBrandname}) spoofDetected=false`, j.spoofDetected === false);
+    }
+
+    // === 7d. V2.0 TELEGRAM .WAV DEEPFAKE AUDIO FORENSICS & MAGIC BYTES ===
+    const deepfakeWavB64 = buildValidWavBase64({ syntheticFlat: true, noteTag: "ElevenLabs_VoiceClone_CongAn_VNeID", sampleRate: 16000 });
+    const tgWavDeepfake = await callTg({
+      message: {
+        chat: { id: "elder-phone-01" },
+        caption: "Ghi âm cuộc gọi xưng Công an yêu cầu chuyển tiền gấp",
+        demoAudioWavBase64: deepfakeWavB64,
+        fileName: "cong_an_deepfake.wav",
+      },
+      familyGroupId: pairJson.data.groupId,
+    });
+    check("Telegram WAV Deepfake -> 200 HIGH_DEEPFAKE_RISK", tgWavDeepfake.status === 200 && tgWavDeepfake.json.verdict === "HIGH_DEEPFAKE_RISK");
+    check("Telegram WAV Deepfake score >= 75", Number(tgWavDeepfake.json.riskScore) >= 75, `got=${String(tgWavDeepfake.json.riskScore)}`);
+    check("Telegram WAV Deepfake returns 3 Human Challenges", String(tgWavDeepfake.json.replyText).includes("3 BƯỚC XÁC MINH NGƯỜI THẬT"));
+    check("Telegram WAV Deepfake triggers Family Cascade", Boolean(tgWavDeepfake.json.familyCascadeAlert));
+    check("Telegram WAV Deepfake has 64-hex auditHash", String(tgWavDeepfake.json.auditHash ?? "").length === 64);
+
+    const humanWavB64 = buildValidWavBase64({ syntheticFlat: false, noteTag: "Natural_Mic_44100", sampleRate: 44100 });
+    const tgWavHuman = await callTg({
+      message: {
+        chat: { id: "test-tg-1" },
+        caption: "Con hỏi thăm sức khỏe bố mẹ cuối tuần",
+        demoAudioWavBase64: humanWavB64,
+        fileName: "loi_chao_gia_dinh.wav",
+      },
+    });
+    check("Telegram WAV Human natural audio -> LIKELY_HUMAN", tgWavHuman.status === 200 && tgWavHuman.json.verdict === "LIKELY_HUMAN", `got=${String(tgWavHuman.json.verdict)}`);
+
+    const spoofWavPayloads = [
+      { label: "PE/EXE as .wav", b64: Buffer.from("MZ\x90\x00\x03\x00\x00\x00\x04\x00\x00\x00PE_BINARY", "latin1").toString("base64") },
+      { label: "ELF binary as .wav", b64: Buffer.from("\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00ELF_BIN", "latin1").toString("base64") },
+      { label: "SVG XSS as .wav", b64: Buffer.from("<svg onload=alert(1)>malicious</svg>", "utf8").toString("base64") },
+      { label: "HTML as .wav", b64: Buffer.from("<!doctype html><script>evil()</script>", "utf8").toString("base64") },
+      { label: "JPEG disguised as .wav", b64: psJpegB64 },
+      { label: "Truncated < 12B .wav", b64: Buffer.from("RIFF1234", "ascii").toString("base64") },
+    ];
+    for (const sw of spoofWavPayloads) {
+      const r = await callTg({
+        message: { chat: { id: "test-tg-1" }, demoAudioWavBase64: sw.b64, fileName: "spoof.wav" },
+      });
+      check(`Telegram WAV Magic Bytes blocks ${sw.label} -> 415`, r.status === 415, `got=${r.status}`);
+    }
+
+    // === 7e. V2.0 PROMETHEUS /metrics & PERSISTENT METRICS CACHE ===
+    await new Promise((r) => setTimeout(r, 200)); // allow debounced atomic metrics flush
+    const metricsRes = await fetch(`${BASE_URL}/metrics`);
+    const metricsTxt = await metricsRes.text();
+    check("Prometheus GET /metrics -> HTTP 200", metricsRes.status === 200);
+    check("Prometheus content-type text/plain version=0.0.4", String(metricsRes.headers.get("content-type")).includes("text/plain; version=0.0.4"));
+    check("Prometheus exposes bot_gateway_messages_total{channel=\"TELEGRAM\"}", metricsTxt.includes('bot_gateway_messages_total{channel="TELEGRAM"}'));
+    check("Prometheus exposes bot_gateway_messages_total{channel=\"MESSENGER\"}", metricsTxt.includes('bot_gateway_messages_total{channel="MESSENGER"}'));
+    check("Prometheus exposes bot_gateway_messages_total{channel=\"TELCO_SMS\"}", metricsTxt.includes('bot_gateway_messages_total{channel="TELCO_SMS"}'));
+    check("Prometheus exposes bot_gateway_wav_deepfakes_total", metricsTxt.includes("bot_gateway_wav_deepfakes_total"));
+    check("Prometheus exposes bot_gateway_telco_spoof_blocked_total", metricsTxt.includes("bot_gateway_telco_spoof_blocked_total"));
+    check("Prometheus exposes bot_gateway_soc_escalations_total", metricsTxt.includes("bot_gateway_soc_escalations_total"));
+    check("Prometheus exposes bot_gateway_avg_latency_ms", metricsTxt.includes("bot_gateway_avg_latency_ms"));
+    check("Metrics Persistence: .cache/bot-metrics.json written to disk", existsSync(TEST_METRICS_FILE));
 
     // === 8. MULTI-VECTOR COVERAGE LOOP (EXPAND TO 160+ ASSERTIONS) ===
     const scamCorpus = [
@@ -652,7 +918,7 @@ async function runHttpTests(): Promise<void> {
         const myIdx = benchIdx++;
         if (myIdx >= TOTAL_MSGS) break;
         const t0 = performance.now();
-        const mod = myIdx % 3;
+        const mod = myIdx % 5;
         let status = 0;
 
         if (mod === 0) {
@@ -683,6 +949,34 @@ async function runHttpTests(): Promise<void> {
               "x-zevent-signature": signZalo(raw, "zalo-bench", obj.timestamp),
             },
             body: raw,
+          });
+          status = r.status;
+        } else if (mod === 2) {
+          const raw = JSON.stringify({
+            senderId: `fb-bench-${myIdx}`,
+            text: "https://mbbamk-login.top đọc OTP ngay",
+          });
+          const r = await fetch(`${BASE_URL}/webhooks/messenger`, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-hub-signature-256": signMessenger(raw),
+            },
+            body: raw,
+          });
+          status = r.status;
+        } else if (mod === 3) {
+          const r = await fetch(`${BASE_URL}/webhooks/sms-telco`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              carrier: "VIETTEL",
+              senderBrandname: "Vietcombank",
+              networkTech: "2G_GSM",
+              btsCellMismatch: true,
+              senderRouteUnverified: true,
+              smsBody: "[Vietcombank] Cap nhat sinh trac hoc https://vietcombamk-verify.top",
+            }),
           });
           status = r.status;
         } else {
@@ -722,10 +1016,10 @@ async function runHttpTests(): Promise<void> {
     check("Benchmark: P95 latency < 250ms", p95 < 250, `p95=${p95.toFixed(1)}ms`);
 
     const reportMd = [
-      `# @hackathon/bot-gateway — 1,000-Message Concurrent Benchmark Report`,
+      `# @hackathon/bot-gateway V2.0 — 1,000-Message Concurrent Benchmark Report`,
       ``,
       `- **Generated:** ${new Date().toISOString()}`,
-      `- **Workload:** 1,000 mixed signed webhook messages (Telegram Secret Token + Zalo OA v3 SHA-256 + Slack HMAC-SHA256)`,
+      `- **Workload:** 1,000 mixed signed multi-channel requests (Telegram + Zalo OA v3 + Meta Messenger X-Hub-Signature-256 + Telco Fake BTS SMS + Slack HMAC-SHA256)`,
       `- **Concurrency:** ${CONCURRENCY} parallel workers`,
       `- **Success Rate:** ${benchOk}/${TOTAL_MSGS} (${((benchOk / TOTAL_MSGS) * 100).toFixed(2)}%)`,
       `- **Total Duration:** ${totalMs.toFixed(1)} ms`,
@@ -736,12 +1030,12 @@ async function runHttpTests(): Promise<void> {
       `- **P99 Latency:** ${p99.toFixed(2)} ms`,
       `- **Total Assertions Verified:** ${passedCount + 1}/${passedCount + failedCount + 1}`,
       ``,
-      `## Security Invariants Verified`,
-      `- Constant-time authentication (\`timingSafeStringEqual\`) across Telegram, Zalo OA v3, and Slack HMAC-SHA256`,
-      `- Slack 5-minute Anti-Replay Timestamp Protection`,
-      `- Magic Bytes Upload Validation blocking spoofed PE/EXE, SVG XSS, HTML, and Shell Scripts`,
+      `## Security & V2.0 Invariants Verified`,
+      `- Constant-time authentication (\`timingSafeStringEqual\`) across Telegram, Zalo OA v3, Meta Messenger (\`X-Hub-Signature-256\`), and Slack HMAC-SHA256`,
+      `- Carrier Telco Fake BTS Brandname Spoofing Guard (\`DROP_AT_CARRIER\` / \`DELIVER_CLEAN\`) for Viettel / VNPT / MobiFone`,
+      `- Telegram \`.wav\` Deepfake Audio Forensics with strict \`RIFF....WAVE\` Magic Bytes enforcement (blocks PE/ELF/SVG/HTML/JPEG spoofs)`,
+      `- Async CircuitBreaker SOC Control Plane (\`:4004\`) Escalation + Prometheus \`GET /metrics\` + Atomic Disk Metrics Cache`,
       `- Family Guardian Hub Atomic Persistence (ND 13/2023 PII-hashed storage) + Crash-Recovery + Live SSE Cascade`,
-      `- OWASP Security Headers, JSON Object Enforcement, Prototype Pollution Stripping, 413 Payload Limit & 429 Rate Limit`,
     ].join("\n");
 
     const benchPath = join(ROOT_DIR, "BOT_GATEWAY_BENCHMARK.md");
@@ -755,6 +1049,7 @@ async function runHttpTests(): Promise<void> {
     await stopServer(proc);
     try {
       if (existsSync(TEST_CACHE_FILE)) rmSync(TEST_CACHE_FILE, { force: true });
+      if (existsSync(TEST_METRICS_FILE)) rmSync(TEST_METRICS_FILE, { force: true });
     } catch {
       // ignore cleanup error
     }

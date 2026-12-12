@@ -7,14 +7,17 @@ import {
   validateUploadMagicBytes,
 } from "@hackathon/security-core";
 import {
+  analyzeAudioWavForBot,
   analyzeMessageForBot,
   analyzeReceiptForBot,
   analyzeUrlForBot,
   generateA05DossierForBot,
   inspectPromptForBot,
   lookupScamIntelForBot,
+  validateWavMagicBytes,
 } from "../backend-client";
 import { familyHub, type FamilyCascadeAlert } from "../family-guardian-hub";
+import { botMetrics, escalateCriticalToSocAsync } from "../metrics-and-soc";
 
 export interface TelegramInlineButton {
   text: string;
@@ -219,7 +222,123 @@ export async function handleTelegramUpdate(
   const senderName = String(fromObj.first_name ?? fromObj.username ?? msg.senderName ?? "Người dùng Telegram");
   const rawText = String(msg.text ?? msg.caption ?? msg.messageText ?? "").trim();
 
-  // 3. Handle Photo / Receipt Forensics (real getFile OR demoPhotoBase64)
+  // 3. Handle Voice / Audio .WAV Deepfake Forensics (real getFile OR demoAudioWavBase64)
+  const hasDemoAudio = typeof msg.demoAudioWavBase64 === "string" && msg.demoAudioWavBase64.length > 0;
+  const hasTelegramVoice =
+    (msg.voice && typeof msg.voice === "object") || (msg.audio && typeof msg.audio === "object");
+
+  if (hasDemoAudio || hasTelegramVoice) {
+    let audioBase64 = typeof msg.demoAudioWavBase64 === "string" ? msg.demoAudioWavBase64 : "";
+    let fileName = typeof msg.fileName === "string" ? msg.fileName : "telegram_voice.wav";
+
+    if (!audioBase64 && hasTelegramVoice) {
+      const voiceObj = ((msg.voice ?? msg.audio) as Record<string, unknown> | undefined) ?? {};
+      const fileId = typeof voiceObj.file_id === "string" ? voiceObj.file_id : "";
+      if (typeof voiceObj.file_name === "string" && voiceObj.file_name) {
+        fileName = voiceObj.file_name;
+      }
+      if (fileId) {
+        const fetched = await fetchTelegramFileBase64(fileId);
+        if (fetched) {
+          audioBase64 = fetched.base64;
+          fileName = fetched.fileName;
+        }
+      }
+    }
+
+    // Strict RIFF....WAVE Magic Bytes validation (blocks spoofed EXE/SVG/JPEG)
+    const wavCheck = validateWavMagicBytes(audioBase64, fileName);
+    if (!wavCheck.ok) {
+      throw new HttpSecurityError(wavCheck.statusCode, wavCheck.code, wavCheck.message);
+    }
+
+    const audioRes = await analyzeAudioWavForBot({
+      fileName,
+      audioBase64,
+      captionText: rawText,
+    });
+
+    const isDeepfake = audioRes.verdict === "HIGH_DEEPFAKE_RISK" || audioRes.deepfakeScore >= 65;
+    const replyText = [
+      `🎙️ [GIÁM ĐỊNH GIỌNG NÓI DEEPFAKE .WAV · TELEGRAM BOT]`,
+      `${isDeepfake ? "🚨 DỪNG LẠI — PHÁT HIỆN NGUY CƠ GIỌNG NÓI AI CLONE / DEEPFAKE!" : audioRes.verdict === "SUSPICIOUS_SYNTHETIC" ? "⚠️ CẨN THẬN — GIỌNG NÓI CÓ DẤU HIỆU TỔNG HỢP" : "✅ CHƯA THẤY DẤU HIỆU DEEPFAKE"} (${audioRes.deepfakeScore}/100)`,
+      `• Thông số WAV: ${audioRes.sampleRateHz}Hz · ${audioRes.channels} kênh · ${audioRes.durationSec}s`,
+      `• Dấu vết: ${audioRes.voiceSignals.slice(0, 2).join(" | ")}`,
+      ``,
+      `📌 3 BƯỚC XÁC MINH NGƯỜI THẬT:`,
+      ...audioRes.threeHumanChallenges,
+    ].join("\n");
+
+    const cascade = familyHub.triggerCascadeIfLinked({
+      platform: "TELEGRAM",
+      senderChatId: chatId,
+      riskScore: audioRes.deepfakeScore,
+      riskLevel: audioRes.riskLevel,
+      category: "DEEPFAKE_VOICE_CLONE",
+      rawSnippet: `Ghi âm .wav (${fileName}): ${audioRes.voiceSignals[0] ?? "Voice AI"}`,
+      explicitGroupId,
+    });
+
+    botMetrics.record({
+      platform: "TELEGRAM",
+      verdict: isDeepfake ? "BLOCK" : audioRes.verdict === "SUSPICIOUS_SYNTHETIC" ? "WARN" : "ALLOW",
+      severity: audioRes.riskLevel,
+      latencyMs: audioRes.latencyMs,
+      wavDeepfake: isDeepfake,
+      familyCascade: Boolean(cascade),
+    });
+
+    if (audioRes.riskLevel === "CRITICAL") {
+      escalateCriticalToSocAsync({
+        platform: "TELEGRAM",
+        category: "DEEPFAKE_VOICE_CLONE",
+        riskScore: audioRes.deepfakeScore,
+        summary: `Telegram WAV Deepfake voice detected (${fileName}, score=${audioRes.deepfakeScore})`,
+        auditHash: audioRes.auditHash,
+      });
+    }
+
+    familyHub.emitBotEvent({
+      id: `tg-wav-${randomUUID().slice(0, 8)}`,
+      timestamp: new Date().toISOString(),
+      platform: "TELEGRAM",
+      eventType: "WAV_DEEPFAKE_ANALYZED",
+      severity: audioRes.riskLevel,
+      verdict: audioRes.verdict,
+      riskScore: audioRes.deepfakeScore,
+      title: `Telegram Giám định Ghi âm .WAV (${fileName})`,
+      detail: `${audioRes.verdict} · Điểm Deepfake ${audioRes.deepfakeScore}/100`,
+      incidentSha256: audioRes.auditHash,
+      viaLiveBackend: audioRes.viaLiveBackend,
+      latencyMs: audioRes.latencyMs,
+    });
+
+    const inlineKeyboard: TelegramInlineButton[][] = [
+      [
+        { text: "📄 Xuất hồ sơ A05", callback_data: "action:dossier" },
+        { text: "📞 Đường dây nóng 113/A05", callback_data: "action:sos" },
+      ],
+    ];
+    const outboundSent = await dispatchTelegramReply(chatId, replyText, inlineKeyboard);
+
+    return {
+      ok: true,
+      platform: "TELEGRAM",
+      chatId,
+      command: "voice_wav_deepfake",
+      verdict: audioRes.verdict,
+      riskScore: audioRes.deepfakeScore,
+      riskLevel: audioRes.riskLevel,
+      replyText,
+      inlineKeyboard,
+      familyCascadeAlert: cascade,
+      viaLiveBackend: audioRes.viaLiveBackend,
+      outboundSent,
+      auditHash: audioRes.auditHash,
+    };
+  }
+
+  // 4. Handle Photo / Receipt Forensics (real getFile OR demoPhotoBase64)
   const hasDemoPhoto = typeof msg.demoPhotoBase64 === "string" && msg.demoPhotoBase64.length > 0;
   const hasTelegramPhoto = Array.isArray(msg.photo) && msg.photo.length > 0;
 

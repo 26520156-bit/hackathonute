@@ -1,0 +1,12 @@
+{
+  "name": "@hackathon/enterprise-sandbox",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Real-World Bank, E-Commerce COD & Enterprise AI Copilot Live Integration Sandbox (Port 4005)",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "test": "tsx src/self-test.ts"
+  }
+}

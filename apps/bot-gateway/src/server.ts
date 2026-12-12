@@ -18,6 +18,12 @@ import {
 } from "@hackathon/security-core";
 import { handleDiscordInteraction, handleSlackWebhook, verifySlackHmacSignature } from "./adapters/enterprise-chat-bot";
 import {
+  handleMessengerWebhook,
+  verifyMessengerHubSignature256,
+  verifyMessengerSubscription,
+} from "./adapters/messenger-bot";
+import { handleTelcoSmsGuard } from "./adapters/telco-sms-guard";
+import {
   handleTelegramUpdate,
   startTelegramPollingIfEnabled,
   verifyTelegramSecretHeader,
@@ -25,6 +31,7 @@ import {
 import { handleZaloOaEvent, verifyZaloOaV3Signature } from "./adapters/zalo-oa-bot";
 import { checkBackendHealth, createRequestId, triggerPanicLockForBot } from "./backend-client";
 import { familyHub } from "./family-guardian-hub";
+import { botMetrics, escalateCriticalToSocAsync } from "./metrics-and-soc";
 import type { BotPlatform, BotStreamEvent } from "./types";
 
 const PORT = Number(process.env.BOT_GATEWAY_PORT || 4003);
@@ -110,14 +117,29 @@ const server = createServer(async (req, res) => {
         {
           ok: true,
           service: "bot-gateway",
+          version: "2.0.0",
           owner: "M4-Thien",
           port: PORT,
-          channels: ["TELEGRAM", "ZALO", "SLACK", "DISCORD", "FAMILY_GUARDIAN_HUB"],
+          channels: ["TELEGRAM", "ZALO", "MESSENGER", "TELCO_SMS", "SLACK", "DISCORD", "FAMILY_GUARDIAN_HUB"],
           telegramPolling: pollingStarted,
           timestamp: new Date().toISOString(),
         },
         origin,
       );
+      return;
+    }
+
+    // 1b. Prometheus Text Exposition Metrics (GET /metrics)
+    if (req.method === "GET" && url.pathname === "/metrics") {
+      const body = botMetrics.renderPrometheusMetrics({
+        familyGroups: familyHub.getGroupsSummary().length,
+        familyAlerts: familyHub.getAlerts().length,
+      });
+      res.writeHead(200, {
+        "content-type": "text/plain; version=0.0.4; charset=utf-8",
+        ...OWASP_SECURITY_HEADERS,
+      });
+      res.end(body);
       return;
     }
 
@@ -129,6 +151,7 @@ const server = createServer(async (req, res) => {
         200,
         {
           success: true,
+          version: "2.0.0",
           port: PORT,
           backends,
           channels: {
@@ -137,11 +160,22 @@ const server = createServer(async (req, res) => {
               botTokenConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN?.trim()),
               webhookSecretEnforced: Boolean(process.env.TELEGRAM_WEBHOOK_SECRET?.trim()),
               livePollingActive: pollingStarted,
+              supportsWavDeepfake: true,
             },
             zalo: {
               webhookPath: "/webhooks/zalo",
               accessTokenConfigured: Boolean(process.env.ZALO_OA_ACCESS_TOKEN?.trim()),
               oaSecretEnforced: Boolean(process.env.ZALO_OA_SECRET?.trim()),
+            },
+            messenger: {
+              webhookPath: "/webhooks/messenger",
+              appSecretEnforced: Boolean(process.env.MESSENGER_APP_SECRET?.trim()),
+              verifyTokenConfigured: true,
+            },
+            telcoSms: {
+              webhookPath: "/webhooks/sms-telco",
+              carriers: ["VIETTEL", "VNPT", "MOBIFONE"],
+              targetLatencyMs: "<5ms",
             },
             slack: {
               webhookPath: "/webhooks/slack",
@@ -152,6 +186,7 @@ const server = createServer(async (req, res) => {
               commands: ["/ai-scan", "/code-audit"],
             },
           },
+          metrics: botMetrics.getSnapshot(),
           familyHub: {
             groupsCount: familyHub.getGroupsSummary().length,
             alertsCount: familyHub.getAlerts().length,
@@ -244,7 +279,26 @@ const server = createServer(async (req, res) => {
       const rawBody = await readLimitedBody(req, MAX_MEDIA_BYTES);
       const body = parseJsonObjectBody<Record<string, unknown>>(rawBody);
       const explicitGroupId = typeof body.familyGroupId === "string" ? body.familyGroupId : undefined;
+      const t0 = Date.now();
       const result = await handleTelegramUpdate(body, explicitGroupId);
+      if (result.command !== "voice_wav_deepfake") {
+        botMetrics.record({
+          platform: "TELEGRAM",
+          verdict: String(result.verdict),
+          severity: result.riskLevel,
+          latencyMs: Math.max(1, Date.now() - t0),
+          familyCascade: Boolean(result.familyCascadeAlert),
+        });
+        if (result.riskLevel === "CRITICAL") {
+          escalateCriticalToSocAsync({
+            platform: "TELEGRAM",
+            category: result.command,
+            riskScore: result.riskScore,
+            summary: result.replyText.slice(0, 180),
+            auditHash: result.auditHash,
+          });
+        }
+      }
       sendJson(res, 200, result, origin);
       return;
     }
@@ -267,7 +321,81 @@ const server = createServer(async (req, res) => {
       }
 
       const explicitGroupId = typeof body.familyGroupId === "string" ? body.familyGroupId : undefined;
+      const t0 = Date.now();
       const result = await handleZaloOaEvent(body, explicitGroupId);
+      botMetrics.record({
+        platform: "ZALO",
+        verdict: String(result.verdict),
+        severity: result.riskLevel,
+        latencyMs: Math.max(1, Date.now() - t0),
+        familyCascade: Boolean(result.familyCascadeAlert),
+      });
+      if (result.riskLevel === "CRITICAL") {
+        escalateCriticalToSocAsync({
+          platform: "ZALO",
+          category: result.eventName,
+          riskScore: result.riskScore,
+          summary: result.replyText.slice(0, 180),
+          auditHash: result.auditHash,
+        });
+      }
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    // 5b. META MESSENGER WEBHOOK VERIFICATION (GET /webhooks/messenger)
+    if (req.method === "GET" && url.pathname === "/webhooks/messenger") {
+      const check = verifyMessengerSubscription({
+        mode: url.searchParams.get("hub.mode"),
+        verifyToken: url.searchParams.get("hub.verify_token"),
+        challenge: url.searchParams.get("hub.challenge"),
+      });
+      res.writeHead(check.statusCode, {
+        "content-type": "text/plain; charset=utf-8",
+        ...buildCorsAndSecurityHeaders(origin),
+      });
+      res.end(check.body);
+      return;
+    }
+
+    // 5c. META MESSENGER PRODUCTION WEBHOOK (POST /webhooks/messenger)
+    if (req.method === "POST" && url.pathname === "/webhooks/messenger") {
+      const rawBody = await readLimitedBody(req, MAX_MEDIA_BYTES);
+      const sigHeader = readHeader(req.headers, "x-hub-signature-256");
+      if (!verifyMessengerHubSignature256({ signatureHeader: sigHeader, rawBody })) {
+        logStructuredSecurityEvent("WARN", "bot-gateway", "messenger_invalid_signature", { requestId });
+        sendJson(
+          res,
+          401,
+          { success: false, error: { code: "UNAUTHORIZED_MESSENGER_SIGNATURE", message: "Invalid X-Hub-Signature-256." } },
+          origin,
+        );
+        return;
+      }
+
+      const body = parseJsonObjectBody<Record<string, unknown>>(rawBody);
+      const explicitGroupId = typeof body.familyGroupId === "string" ? body.familyGroupId : undefined;
+      const result = await handleMessengerWebhook(body, explicitGroupId);
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    // 5d. CARRIER TELCO FAKE BTS SMS BRANDNAME GUARD (POST /webhooks/sms-telco)
+    if (req.method === "POST" && url.pathname === "/webhooks/sms-telco") {
+      const rawBody = await readLimitedBody(req, MAX_JSON_BYTES);
+      const body = parseJsonObjectBody<Record<string, unknown>>(rawBody);
+      const result = handleTelcoSmsGuard({
+        carrier: typeof body.carrier === "string" ? body.carrier : "VIETTEL",
+        senderBrandname: String(body.senderBrandname ?? body.brandname ?? ""),
+        recipientMasked: typeof body.recipientMasked === "string" ? body.recipientMasked : undefined,
+        smsBody: String(body.smsBody ?? body.text ?? ""),
+        btsCellMismatch: Boolean(body.btsCellMismatch),
+        senderRouteUnverified: Boolean(body.senderRouteUnverified),
+        networkTech:
+          body.networkTech === "2G_GSM" || body.networkTech === "4G_LTE" || body.networkTech === "5G_NR"
+            ? body.networkTech
+            : undefined,
+      });
       sendJson(res, 200, result, origin);
       return;
     }
@@ -295,7 +423,25 @@ const server = createServer(async (req, res) => {
       }
 
       const body = parseJsonObjectBody<Record<string, unknown>>(rawBody);
+      const t0 = Date.now();
       const result = await handleSlackWebhook(body);
+      if (typeof result.verdict === "string") {
+        botMetrics.record({
+          platform: "SLACK",
+          verdict: result.verdict,
+          severity: result.riskLevel as "LOW" | "MEDIUM" | "HIGH" | "CRITICAL" | undefined,
+          latencyMs: Math.max(1, Date.now() - t0),
+        });
+        if (result.riskLevel === "CRITICAL") {
+          escalateCriticalToSocAsync({
+            platform: "SLACK",
+            category: "ENTERPRISE_DLP_OR_SAST",
+            riskScore: Number(result.riskScore ?? 90),
+            summary: `Slack DLP=${String(result.dlpCount ?? 0)} Code=${String(result.codeCount ?? 0)}`,
+            auditHash: typeof result.auditHash === "string" ? result.auditHash : undefined,
+          });
+        }
+      }
       sendJson(res, 200, result, origin);
       return;
     }
@@ -304,7 +450,16 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/webhooks/discord") {
       const rawBody = await readLimitedBody(req, MAX_JSON_BYTES);
       const body = parseJsonObjectBody<Record<string, unknown>>(rawBody);
+      const t0 = Date.now();
       const result = await handleDiscordInteraction(body);
+      if (typeof result.verdict === "string") {
+        botMetrics.record({
+          platform: "DISCORD",
+          verdict: result.verdict,
+          severity: result.riskLevel as "LOW" | "MEDIUM" | "HIGH" | "CRITICAL" | undefined,
+          latencyMs: Math.max(1, Date.now() - t0),
+        });
+      }
       sendJson(res, 200, result, origin);
       return;
     }
@@ -313,7 +468,7 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/api/bot/family/create-pair") {
       const rawBody = await readLimitedBody(req, MAX_JSON_BYTES);
       const body = parseJsonObjectBody<Record<string, unknown>>(rawBody);
-      const platform = (["TELEGRAM", "ZALO", "SLACK", "DISCORD"].includes(String(body.platform ?? "").toUpperCase())
+      const platform = (["TELEGRAM", "ZALO", "MESSENGER", "SLACK", "DISCORD"].includes(String(body.platform ?? "").toUpperCase())
         ? String(body.platform).toUpperCase()
         : "ZALO") as BotPlatform;
 
@@ -331,7 +486,7 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/api/bot/family/join") {
       const rawBody = await readLimitedBody(req, MAX_JSON_BYTES);
       const body = parseJsonObjectBody<Record<string, unknown>>(rawBody);
-      const platform = (["TELEGRAM", "ZALO", "SLACK", "DISCORD"].includes(String(body.platform ?? "").toUpperCase())
+      const platform = (["TELEGRAM", "ZALO", "MESSENGER", "SLACK", "DISCORD"].includes(String(body.platform ?? "").toUpperCase())
         ? String(body.platform).toUpperCase()
         : "ZALO") as BotPlatform;
 
@@ -395,6 +550,15 @@ const server = createServer(async (req, res) => {
               rawBody: payload,
               parsedBody: { app_id: appId, timestamp },
               oaSecret: secret,
+            })
+          : true;
+      } else if (protocol === "MESSENGER") {
+        expectedSignature = `sha256=${createHmac("sha256", secret).update(payload, "utf8").digest("hex")}`;
+        valid = candidateSig
+          ? verifyMessengerHubSignature256({
+              signatureHeader: candidateSig,
+              rawBody: payload,
+              appSecret: secret,
             })
           : true;
       } else if (protocol === "TELEGRAM") {

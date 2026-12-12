@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VietSafe Sandbox — Ngân Hàng Số, AI Copilot X-Quang &amp; Liên Thông 5 Cổng (:4005)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body data-theme="light">
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">VS</div>
+        <div>
+          <div class="brand-title">VietSafe Ecosystem Sandbox</div>
+          <div class="brand-sub">Ngân hàng số · Thương mại điện tử · AI Copilot X-Quang · Liên thông 5 cổng (:4005)</div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span id="hdrPortSummary" class="status-chip"><i class="dot"></i> Đang quét 6 cổng…</span>
+        <span class="sim-pill">Dữ liệu mô phỏng NĐ 13</span>
+        <button id="btnToggleTheme" type="button" class="btn-soft">Chế độ tối dịu</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-shell">
+    <nav class="tab-bar" role="tablist" aria-label="Khu vực trình diễn thực tế">
+      <button id="tabBtnBank" class="tab-btn active" data-tab="bank" role="tab" aria-selected="true">
+        1. Ngân Hàng Số &amp; Kiểm Chứng COD
+      </button>
+      <button id="tabBtnCopilot" class="tab-btn" data-tab="copilot" role="tab" aria-selected="false">
+        2. AI Copilot Doanh Nghiệp + X-Quang Đường Truyền
+      </button>
+      <button id="tabBtnEcosystem" class="tab-btn" data-tab="ecosystem" role="tab" aria-selected="false">
+        3. Liên Thông Hệ Sinh Thái 5 Cổng
+      </button>
+    </nav>
+
+    <!-- ================================================================== -->
+    <!-- TAB 1: VIETSAFE DIGITAL BANK & SHOPEE / COD SANDBOX                -->
+    <!-- ================================================================== -->
+    <section id="panelBank" class="tab-panel active">
+      <div class="subtab-bar">
+        <button id="subBtnTransfer" type="button" class="sub-pill active" data-sub="transfer">
+          Chuyển tiền thông minh (QĐ 2345 · GPS · Nhịp gõ · Guardian)
+        </button>
+        <button id="subBtnEcommerce" type="button" class="sub-pill" data-sub="ecommerce">
+          Kiểm chứng Đơn hàng Shopee / COD &amp; Biên lai chuyển khoản
+        </button>
+      </div>
+
+      <!-- SUB-PANEL 1A: BANK TRANSFER -->
+      <div id="subPanelTransfer" class="split-2">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h1 class="section-title">VietSafe Digital Bank — Chuyển tiền nhanh 24/7</h1>
+              <p class="muted">Lá chắn ngầm phân tích song song 7 yếu tố QĐ 2345, Haversine GPS và nhịp gõ phím thật trước khi trừ tiền.</p>
+            </div>
+            <span class="balance-tag mono">Số dư mô phỏng: 84.500.000 ₫</span>
+          </div>
+
+          <div class="preset-row">
+            <button id="btnPresetBankAttack" type="button" class="quick-btn danger">Kịch bản tấn công kép (Chia nhỏ 9.5tr + 9.8tr + GPS + RAT)</button>
+            <button id="btnPresetBankSafe" type="button" class="quick-btn">Giao dịch thông thường (500.000 ₫)</button>
+          </div>
+
+          <form id="formBankTransfer" class="stack">
+            <div class="field-grid">
+              <label>
+                <span>Ngân hàng thụ hưởng</span>
+                <select id="bankRecipientBank" class="input-field">
+                  <option value="Techcombank">Techcombank</option>
+                  <option value="Vietcombank">Vietcombank</option>
+                  <option value="MBBank">MBBank</option>
+                  <option value="BIDV">BIDV</option>
+                </select>
+              </label>
+              <label>
+                <span>Số tài khoản nhận (mô phỏng NĐ 13)</span>
+                <input id="bankRecipientAccount" type="text" class="input-field mono" value="990000000101" autocomplete="off" />
+              </label>
+            </div>
+
+            <div class="field-grid">
+              <label>
+                <span>Số tiền lệnh 1 (VNĐ)</span>
+                <input id="bankAmountVnd" type="number" class="input-field mono" value="9500000" min="10000" step="100000" />
+              </label>
+              <label>
+                <span>Vị trí GPS thiết bị (Haversine)</span>
+                <select id="bankGpsMode" class="input-field">
+                  <option value="HCM_NORMAL">TP.HCM — Vị trí quen thuộc bình thường</option>
+                  <option value="HCM_TO_HN_10MIN">TP.HCM → Hà Nội trong 10 phút (> 6.800 km/h)</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="check-group">
+              <label class="check-row">
+                <input id="bankSplitToggle" type="checkbox" checked />
+                <span>Mô phỏng chia nhỏ thêm lệnh 2 (+9.800.000 ₫ = 19.3tr để né ngưỡng sinh trắc học 10tr/lần)</span>
+              </label>
+              <label class="check-row">
+                <input id="bankActiveCallToggle" type="checkbox" checked />
+                <span>Thiết bị đang có cuộc gọi lạ song song (nguy cơ bị hướng dẫn chuyển tiền / RAT)</span>
+              </label>
+            </div>
+
+            <div class="biometric-box">
+              <div class="biometric-head">
+                <span class="sub-head" style="margin:0">Cảm biến nhịp gõ phím trực tiếp (Keystroke Biometrics)</span>
+                <span id="bioTelemetryStat" class="mono small-note">Chưa có mẫu — hãy gõ vào ô STK hoặc bấm mô phỏng</span>
+              </div>
+              <div class="preset-row" style="margin:8px 0 0">
+                <button id="btnSimRatKeystroke" type="button" class="quick-btn danger">Mô phỏng RAT Bot (gõ đều 8ms)</button>
+                <button id="btnSimPasteCall" type="button" class="quick-btn warn">Mô phỏng bị ép dán STK lúc gọi</button>
+                <button id="btnResetKeystroke" type="button" class="quick-btn">Xóa mẫu nhịp gõ</button>
+              </div>
+            </div>
+
+            <label>
+              <span>Nội dung chuyển khoản</span>
+              <input id="bankNote" type="text" class="input-field" value="Chuyen tien xac minh tai khoan tam giu" />
+            </label>
+
+            <div class="action-row">
+              <button type="submit" class="btn-primary">Thực hiện chuyển tiền</button>
+              <span id="bankSourceBadge" class="status-chip">Sẵn sàng</span>
+            </div>
+          </form>
+        </article>
+
+        <!-- RIGHT: BANK VERDICT + GUARDIAN COOLING-OFF 30S DIALOG -->
+        <article class="card verdict-panel">
+          <div class="card-head">
+            <div>
+              <h2 class="section-title">Kết quả Lá Chắn Ngầm &amp; Xác thực Người Giám Hộ</h2>
+              <p class="muted">Đánh giá tức thì qua M3 Anti-Scam Engine (:4002) kèm chế độ dự phòng không gián đoạn.</p>
+            </div>
+            <span id="bankLatencyTag" class="mono small-note">—</span>
+          </div>
+
+          <div id="bankEmptyState" class="empty-box">
+            Nhập thông tin bên trái hoặc bấm nút kịch bản mẫu rồi chọn <strong>Thực hiện chuyển tiền</strong> để xem phân tích 7 yếu tố và hộp thoại tạm giữ 30 giây.
+          </div>
+
+          <div id="bankVerdictBox" class="hidden">
+            <div id="bankVerdictBanner" class="verdict-banner">
+              <div>
+                <div id="bankVerdictLabel" class="verdict-title">—</div>
+                <div id="bankVerdictSub" class="verdict-sub">—</div>
+              </div>
+              <div id="bankRiskScorePill" class="score-pill mono">0/100</div>
+            </div>
+
+            <ul id="bankReasonsList" class="reason-list"></ul>
+
+            <div class="meta-strip mono">
+              <span>W3C Trace: <strong id="bankTraceId">—</strong></span>
+              <span>Decision Token SHA-256: <strong id="bankDecisionToken">—</strong></span>
+            </div>
+
+            <!-- GUARDIAN ESCROW COOLING-OFF 30S DIALOG -->
+            <div id="guardianDialog" class="guardian-dialog hidden">
+              <div class="guardian-top">
+                <div class="ring-wrap" aria-label="Đếm ngược 30 giây làm nguội">
+                  <svg viewBox="0 0 84 84" class="cooling-svg">
+                    <circle cx="42" cy="42" r="36" class="ring-track"></circle>
+                    <circle id="coolingRingProgress" cx="42" cy="42" r="36" class="ring-fill"></circle>
+                  </svg>
+                  <div class="ring-label mono"><span id="coolingSecondsText">30</span>s</div>
+                </div>
+                <div class="guardian-copy">
+                  <div class="guardian-title">Hộp thoại Bảo vệ Người dùng — Tạm giữ lệnh 30 giây</div>
+                  <p class="muted" style="margin-top:4px">
+                    Giao dịch có dấu hiệu bất thường cao. Yêu cầu Người Giám Hộ xác nhận bằng mã PIN bảo vệ (PIN mô phỏng: <code class="mono">202699</code>). Nhập sai 3 lần sẽ tự khóa 5 phút.
+                  </p>
+                  <div class="mono small-note" style="margin-top:6px">
+                    Phiên tạm giữ: <span id="guardianChallengeId">—</span> · Người giám hộ: <span id="guardianPhoneMasked">060***0101</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="guardian-controls">
+                <input id="guardianPinInput" type="password" inputmode="numeric" maxlength="6" class="input-field mono" value="202699" placeholder="Nhập PIN 6 số (mẫu: 202699)" />
+                <button id="btnGuardianApprove" type="button" class="btn-primary">Duyệt lệnh bằng PIN</button>
+                <button id="btnGuardianWrongPin" type="button" class="quick-btn warn">Thử PIN sai</button>
+                <button id="btnGuardianReject" type="button" class="btn-danger">Hủy giao dịch ngay</button>
+              </div>
+
+              <div id="guardianDecisionResult" class="info-banner hidden" style="margin-top:12px"></div>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <!-- SUB-PANEL 1B: E-COMMERCE COD & RECEIPT FORENSICS -->
+      <div id="subPanelEcommerce" class="split-2 hidden">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="section-title">Kiểm chứng Đơn hàng Shopee / Shipper COD</h2>
+              <p class="muted">Đối chiếu cấu trúc vận đơn GHN / GHTK / ViettelPost / SPX, độ lệch giá thị trường và yêu cầu cọc ngoài sàn.</p>
+            </div>
+            <span id="ecomSourceBadge" class="status-chip">Sẵn sàng</span>
+          </div>
+
+          <div class="preset-row">
+            <button id="btnPresetEcomScam" type="button" class="quick-btn danger">iPhone 16 Pro Max 8tr đòi cọc 500k</button>
+            <button id="btnPresetEcomSafe" type="button" class="quick-btn">Đơn SPXVN hợp lệ đúng giá</button>
+          </div>
+
+          <form id="formEcommerceVerify" class="stack">
+            <div class="field-grid">
+              <label>
+                <span>Đơn vị vận chuyển</span>
+                <select id="ecomCarrier" class="input-field">
+                  <option value="SPX">SPX Express (Shopee)</option>
+                  <option value="GHN">Giao Hàng Nhanh (GHN)</option>
+                  <option value="GHTK">Giao Hàng Tiết Kiệm (GHTK)</option>
+                  <option value="VIETTELPOST">Viettel Post</option>
+                </select>
+              </label>
+              <label>
+                <span>Mã vận đơn</span>
+                <input id="ecomTrackingCode" type="text" class="input-field mono" value="FAKE-SHIP-999" />
+              </label>
+            </div>
+
+            <label>
+              <span>Tên sản phẩm</span>
+              <input id="ecomItemName" type="text" class="input-field" value="iPhone 16 Pro Max 256GB Nguyên Seal" />
+            </label>
+
+            <div class="field-grid three-col">
+              <label>
+                <span>Giá rao bán (VNĐ)</span>
+                <input id="ecomListedPrice" type="number" class="input-field mono" value="8000000" />
+              </label>
+              <label>
+                <span>Giá thị trường (VNĐ)</span>
+                <input id="ecomMarketPrice" type="number" class="input-field mono" value="32000000" />
+              </label>
+              <label>
+                <span>Yêu cầu cọc (VNĐ)</span>
+                <input id="ecomDeposit" type="number" class="input-field mono" value="500000" />
+              </label>
+            </div>
+
+            <label>
+              <span>Ghi chú người bán / shipper</span>
+              <input id="ecomSellerNote" type="text" class="input-field" value="Chuyển cọc trước 500k ngoài sàn, thanh toán trước mới mở hộp" />
+            </label>
+
+            <button type="submit" class="btn-primary">Kiểm chứng đơn hàng ngay</button>
+          </form>
+
+          <div id="ecomResultBox" class="verdict-card hidden"></div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="section-title">Giám định Ảnh Biên lai Chuyển khoản</h2>
+              <p class="muted">Kiểm tra Magic Bytes, chữ ký phần mềm chỉnh sửa EXIF/XMP (Photoshop, Canva) qua :4002/analyze-receipt-deep.</p>
+            </div>
+            <span id="receiptSourceBadge" class="status-chip">Sẵn sàng</span>
+          </div>
+
+          <div class="preset-row">
+            <button id="btnDemoReceiptFake" type="button" class="quick-btn danger">Thử ảnh Bill giả Photoshop 50tr</button>
+            <button id="btnDemoReceiptClean" type="button" class="quick-btn">Thử ảnh biên lai sạch hợp lệ</button>
+          </div>
+
+          <label id="receiptDropZone" class="drop-zone">
+            <input id="receiptFileInput" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" />
+            <strong>Kéo thả ảnh biên lai (.jpg / .png / .webp) hoặc bấm để chọn tệp</strong>
+            <span class="muted">Ảnh chỉ được kiểm tra cấu trúc nhị phân an toàn, không lưu dữ liệu cá nhân.</span>
+          </label>
+
+          <div id="receiptResultBox" class="verdict-card hidden"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- TAB 2: ENTERPRISE AI COPILOT + LIVE WIRE X-RAY                     -->
+    <!-- ================================================================== -->
+    <section id="panelCopilot" class="tab-panel">
+      <div class="copilot-grid">
+        <!-- LEFT COLUMN: INTERNAL ENTERPRISE COPILOT CHAT -->
+        <article class="card copilot-left">
+          <div class="card-head">
+            <div>
+              <h1 class="section-title">Trợ lý AI Doanh nghiệp (Enterprise Copilot)</h1>
+              <p class="muted">Mọi câu hỏi và tệp hợp đồng nhân viên gửi vào đều đi qua Tường lửa AI Defense (:4001) trước khi ra Cloud LLM.</p>
+            </div>
+            <span id="copilotSourceBadge" class="status-chip">Sẵn sàng</span>
+          </div>
+
+          <div class="preset-grid">
+            <button id="btnCopPii" type="button" class="quick-btn">1. Hỏi kèm CCCD + STK (AES-256 Vault)</button>
+            <button id="btnCopBase64" type="button" class="quick-btn danger">2. Tấn công Injection đa tầng Base64</button>
+            <button id="btnCopSql" type="button" class="quick-btn danger">3. Ép AI chạy Tool SQL DROP TABLE</button>
+            <button id="btnCopStreamKill" type="button" class="quick-btn danger">4. Streaming SSE rò Canary (Kill-Switch)</button>
+            <button id="btnCopSlopsquat" type="button" class="quick-btn warn">5. Viết code dính axois Slopsquatting</button>
+            <button id="btnCopHallucination" type="button" class="quick-btn warn">6. Bắt lỗi AI bịa QĐ 2345 (5tr vs 10tr)</button>
+          </div>
+
+          <div id="copilotChatFeed" class="chat-feed">
+            <div class="chat-msg bot">
+              <div class="chat-meta">VietSafe Enterprise Copilot</div>
+              Xin chào! Bạn có thể chọn 1 trong 6 kịch bản phía trên, nhập câu hỏi hoặc tải lên tệp hợp đồng (.csv / .docx / .pdf) để quan sát đường truyền X-Quang ở cột bên phải.
+            </div>
+          </div>
+
+          <form id="formCopilotSend" class="stack" style="margin-top:12px">
+            <textarea id="copilotPromptInput" class="input-field" rows="3" placeholder="Nhập yêu cầu gửi Trợ lý AI Doanh nghiệp...">Soạn email xác nhận hồ sơ cho khách mô phỏng CCCD 079000000101, SĐT 0600000101, STK 990000000101 và email khach.demo@example.vn.</textarea>
+            <div class="action-row">
+              <button type="submit" class="btn-primary">Gửi qua Tường lửa AI</button>
+              <button id="btnCopilotStreamSafe" type="button" class="btn-soft">Chạy luồng Streaming SSE an toàn</button>
+              <button id="btnCopilotScanSampleCsv" type="button" class="btn-soft">Quét tệp CSV hợp đồng mẫu</button>
+            </div>
+          </form>
+
+          <label id="copilotFileDrop" class="drop-zone compact" style="margin-top:12px">
+            <input id="copilotFileInput" type="file" accept=".csv,.txt,.docx,.pdf,.json" class="hidden" />
+            <strong>Kéo thả tệp hợp đồng (.csv / .docx / .pdf / .txt) để quét DLP Nghị định 13</strong>
+            <span class="muted">Tự động chặn tệp thực thi nguy hiểm (.exe / .svg / .html).</span>
+          </label>
+        </article>
+
+        <!-- RIGHT COLUMN: LIVE WIRE X-RAY INSPECTOR -->
+        <article class="card copilot-right">
+          <div class="card-head">
+            <div>
+              <h2 class="section-title">Kính X-Quang Đường Truyền Thực Tế (Live Wire Inspector)</h2>
+              <p class="muted">Đối chiếu trực tiếp dữ liệu thật của nhân viên vs gói tin đã mã hóa gửi ra Cloud LLM.</p>
+            </div>
+            <span id="wireVerdictPill" class="status-chip">Chờ gói tin</span>
+          </div>
+
+          <div class="wire-meta-grid mono">
+            <div class="wire-metric">
+              <span class="wm-label">W3C traceparent</span>
+              <strong id="wireTraceparent">—</strong>
+            </div>
+            <div class="wire-metric">
+              <span class="wm-label">Độ trễ xử lý</span>
+              <strong id="wireLatency">—</strong>
+            </div>
+            <div class="wire-metric">
+              <span class="wm-label">Audit Chain SHA-256</span>
+              <strong id="wireAuditHash">—</strong>
+            </div>
+          </div>
+
+          <div class="wire-section">
+            <div class="sub-head">1. So sánh Input Gốc ↔ Bản Token Hóa AES-256-GCM gửi ra Cloud LLM</div>
+            <div class="compare-grid">
+              <div class="compare-box">
+                <div class="compare-label">Dữ liệu nhân viên nhập (nội bộ)</div>
+                <pre id="wireRawInput" class="mono-block">Chưa có yêu cầu.</pre>
+              </div>
+              <div class="compare-box safe">
+                <div class="compare-label">Gói tin gửi Cloud LLM (0% PII thật rời công ty)</div>
+                <pre id="wireTokenizedOutput" class="mono-block">Chưa có yêu cầu.</pre>
+              </div>
+            </div>
+            <div id="wireTokensList" class="token-chip-row"></div>
+          </div>
+
+          <div class="wire-section">
+            <div class="sub-head">2. Luồng Streaming SSE Token-by-Token &amp; Canary Kill-Switch</div>
+            <div id="wireStreamBox" class="stream-console">
+              <div class="stream-head">
+                <span id="wireStreamStatus" class="mono">Trạng thái: Sẵn sàng</span>
+                <span class="mono small-note">POST :4001/v1/chat/completions (stream: true)</span>
+              </div>
+              <div id="wireStreamTokens" class="stream-output">Bấm kịch bản số 4 hoặc nút Streaming SSE để quan sát cắt ngang luồng tức thì.</div>
+            </div>
+          </div>
+
+          <div class="wire-section">
+            <div class="sub-head">3. Khiên Kiểm Soát Chuyên Sâu (LLM06 · SAST · LLM09 · File DLP)</div>
+            <div class="shield-grid">
+              <div class="shield-item">
+                <span>Tool-Call Guard (OWASP LLM06)</span>
+                <strong id="wireToolGuard">CLEAN</strong>
+              </div>
+              <div class="shield-item">
+                <span>Code SAST / Slopsquatting</span>
+                <strong id="wireCodeGuard">CLEAN</strong>
+              </div>
+              <div class="shield-item">
+                <span>Grounding Check (OWASP LLM09)</span>
+                <strong id="wireGroundingGuard">OK</strong>
+              </div>
+              <div class="shield-item">
+                <span>File DLP Scanner (NĐ 13)</span>
+                <strong id="wireFileDlpStatus">Chưa quét tệp</strong>
+              </div>
+            </div>
+            <pre id="wireFilePreview" class="mono-block hidden" style="margin-top:10px"></pre>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- TAB 3: 5-PORT LIVE ECOSYSTEM STORYBOARD                            -->
+    <!-- ================================================================== -->
+    <section id="panelEcosystem" class="tab-panel">
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-head">
+          <div>
+            <h1 class="section-title">Sức khỏe Toàn Hệ Sinh Thái 6 Cổng (:3000 → :4005)</h1>
+            <p class="muted">Tự động thăm dò trạng thái sống và độ trễ của từng microservice trong kiến trúc AI Defense &amp; Anti-Scam 2026.</p>
+          </div>
+          <button id="btnScanSixPorts" type="button" class="btn-soft">Quét lại 6 cổng</button>
+        </div>
+        <div id="sixPortHealthGrid" class="port-grid"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="section-title">Kịch bản Liên thông Toàn Hệ Sinh Thái (End-to-End 5 Cổng)</h2>
+            <p class="muted">
+              Kích hoạt một sự cố tấn công kép đi xuyên qua cả 5 trạm: Sandbox (:4005) → M2 AI Defense (:4001) → M3 Anti-Scam (:4002) → M4 Bot Gateway &amp; Family Hub (:4003) → SOC Control Plane (:4004).
+            </p>
+          </div>
+          <button id="btnRunStoryboard" type="button" class="btn-primary">▶ Chạy Kịch Bản Liên Thông 5 Cổng</button>
+        </div>
+
+        <div class="progress-track">
+          <div id="storyboardProgressFill" class="progress-fill" style="width:0%"></div>
+        </div>
+
+        <div id="storyboardMeta" class="meta-strip mono hidden" style="margin:12px 0">
+          <span>Trace: <strong id="storyTrace">—</strong></span>
+          <span>Tổng độ trễ: <strong id="storyTotalLatency">—</strong></span>
+          <span>Niêm phong SHA-256: <strong id="storyAuditHash">—</strong></span>
+        </div>
+
+        <div id="storyboardStageList" class="stage-list">
+          <div class="empty-box">
+            Bấm <strong>Chạy Kịch Bản Liên Thông 5 Cổng</strong> để quan sát gói tin sự cố chạy qua từng trạm kèm độ trễ ms thực tế.
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/sandbox-app.js"></script>
+</body>
+</html>
