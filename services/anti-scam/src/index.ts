@@ -67,6 +67,16 @@ import {
   type CryptoScamAnalyzeResponse,
   analyzeCryptoScam,
 } from "./heavy-lab/crypto-scam-inspector.js";
+import {
+  type BecEmailAnalyzeRequest,
+  type BecEmailAnalyzeResponse,
+  analyzeBecEmail,
+} from "./heavy-lab/bec-email-forensics.js";
+import {
+  type HtmlDomAnalyzeRequest,
+  type HtmlDomAnalyzeResponse,
+  analyzeHtmlPhishingDom,
+} from "./heavy-lab/html-phishing-dom-analyzer.js";
 
 /**
  * MÁY 3 (QUÂN) — ANTI-SCAM SERVICE (Port 4002)
@@ -170,6 +180,8 @@ const server = createServer(async (req, res) => {
           "POST /api/v1/scam/analyze-deepfake-call",
           "POST /api/v1/scam/analyze-apk",
           "POST /api/v1/scam/analyze-crypto-scam",
+          "POST /api/v1/scam/analyze-email",
+          "POST /api/v1/scam/analyze-html-dom",
           "POST /api/v1/scam/format-bot-reply",
           "POST /api/v1/scam/graph/investigate",
           "GET /api/v1/scam/graph/campaigns",
@@ -809,6 +821,102 @@ const server = createServer(async (req, res) => {
       }
 
       sendJson<CryptoScamAnalyzeResponse>(200, {
+        success: true,
+        data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs,
+          engine: "deterministic-rules-fallback",
+          auditHash,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 14. POST /api/v1/scam/analyze-email (BEC CEO Fraud & SPF/DKIM/DMARC Forensics)
+    if (req.method === "POST" && pathname === "/api/v1/scam/analyze-email") {
+      const body = parseJsonBody<BecEmailAnalyzeRequest>(rawBody);
+      const data: BecEmailAnalyzeResponse = analyzeBecEmail(body);
+      const latencyMs = Math.round(performance.now() - started);
+      const blocked = data.verdict === "BLOCK";
+      const auditHash = recordAudit("BEC_EMAIL_ANALYZED", {
+        verdict: data.verdict,
+        riskScore: data.riskScore,
+        becCategory: data.becCategory,
+        replyToHijacked: data.replyToHijacked,
+        spf: data.authHeaderStatus.spf,
+      });
+      recordScamTelemetry({
+        endpoint: pathname,
+        category: data.riskScore >= 28 ? "PHISHING_TYPOSQUATTING" : "NONE",
+        blocked,
+        latencyMs,
+      });
+      if (blocked) {
+        broadcastBlockedScamEvent({
+          endpoint: pathname,
+          category: "PHISHING_TYPOSQUATTING",
+          verdict: data.verdict,
+          riskScore: data.riskScore,
+          riskLevel: data.riskLevel,
+          summary: data.redFlags[0] ?? "Chặn email giả mạo doanh nghiệp (BEC / SPF-DKIM fail).",
+          protectedAmountVnd: 50_000_000,
+          latencyMs,
+        });
+      }
+
+      sendJson<BecEmailAnalyzeResponse>(200, {
+        success: true,
+        data,
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs,
+          engine: "deterministic-rules-fallback",
+          auditHash,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // 15. POST /api/v1/scam/analyze-html-dom (HTML/DOM Phishing Kit & Telegram Exfil Detector)
+    if (req.method === "POST" && pathname === "/api/v1/scam/analyze-html-dom") {
+      const body = parseJsonBody<HtmlDomAnalyzeRequest>(rawBody);
+      const data: HtmlDomAnalyzeResponse = analyzeHtmlPhishingDom({
+        url: typeof body.url === "string" ? body.url : undefined,
+        htmlSnapshot: typeof body.htmlSnapshot === "string" ? body.htmlSnapshot : "",
+      });
+      const latencyMs = Math.round(performance.now() - started);
+      const blocked = data.verdict === "BLOCK";
+      const auditHash = recordAudit("HTML_DOM_PHISHING_ANALYZED", {
+        verdict: data.verdict,
+        riskScore: data.riskScore,
+        kitType: data.kitType,
+        telegramExfil: data.indicators.telegramExfilDetected,
+      });
+      recordScamTelemetry({
+        endpoint: pathname,
+        category: data.riskScore >= 28 ? "PHISHING_TYPOSQUATTING" : "NONE",
+        blocked,
+        latencyMs,
+      });
+      if (blocked) {
+        broadcastBlockedScamEvent({
+          endpoint: pathname,
+          category: "PHISHING_TYPOSQUATTING",
+          verdict: data.verdict,
+          riskScore: data.riskScore,
+          riskLevel: data.riskLevel,
+          summary: data.redFlags[0] ?? "Chặn mã nguồn Phishing Kit đánh cắp mật khẩu/OTP.",
+          protectedAmountVnd: 25_000_000,
+          latencyMs,
+        });
+      }
+
+      sendJson<HtmlDomAnalyzeResponse>(200, {
         success: true,
         data,
         meta: {

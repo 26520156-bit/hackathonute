@@ -185,7 +185,7 @@ function finalizeEnvelope<T>(
   verdict: string,
   fallbackUsed: boolean,
   extraSummary: Record<string, string | number | boolean> = {},
-): ApiEnvelope<T> {
+): ApiEnvelope<T> & { viaLiveService: boolean; upstreamTarget: ":4001" | ":4002" } {
   const auditEntry = auditStore.record(eventKind, {
     requestId: envelope.meta.requestId,
     service: envelope.meta.service,
@@ -196,8 +196,11 @@ function finalizeEnvelope<T>(
     ...extraSummary,
   });
 
+  const isDefense = /LLM|RAG|POLICY|DEFENSE/i.test(eventKind);
   return {
     ...envelope,
+    viaLiveService: !fallbackUsed,
+    upstreamTarget: isDefense ? ":4001" : ":4002",
     meta: {
       ...envelope.meta,
       auditHash: envelope.meta.auditHash ?? auditEntry.hash,

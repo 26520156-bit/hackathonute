@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { readFileSync, renameSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { RiskLevel, ScamCategory } from "@hackathon/contracts";
@@ -59,6 +60,7 @@ export class IntelInputError extends Error {
   constructor(
     readonly code: string,
     message: string,
+    readonly details: Record<string, number> = {},
   ) {
     super(message);
   }
@@ -84,6 +86,10 @@ interface IntelRecord {
 
 // Không gian SĐT/STK nhỏ nên SHA-256 trần bị dò ngược được; pepper bí mật chặn việc đó.
 const PEPPER = process.env.INTEL_HASH_PEPPER || "demo-only-pepper";
+/** Dấu niêm phong có khóa cho file trên đĩa: không biết pepper thì không tính lại được. */
+export const keyedSeal = (label: string, text: string) =>
+  createHmac("sha256", PEPPER).update(`${label}|${text}`).digest("hex");
+
 const MAX_RECORDS = 50_000;
 const MAX_REPORTERS_PER_RECORD = 1_000;
 // Báo cáo ẩn danh dễ bị làm giả hàng loạt nên không tự mình đạt mức KNOWN_MALICIOUS (>= 0.8).

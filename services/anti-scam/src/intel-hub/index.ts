@@ -1,7 +1,16 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ApiEnvelope } from "@hackathon/contracts";
+import { scoreBehavior } from "./behavioral-biometrics";
 import { IntelInputError, enableRegistryPersistence, lookupIndicator, reportIndicator } from "./community-threat-registry";
-import { createDossierForDashboard, evaluateTransferForDashboard, lookupForDashboard } from "./dashboard-format";
+import {
+  createDossierForDashboard,
+  evaluateTransferForDashboard,
+  guardianChallengeForDashboard,
+  guardianDecideForDashboard,
+  lookupForDashboard,
+  panicLockForDashboard,
+  riskFusionForDashboard,
+} from "./dashboard-format";
 import { createEvidenceDossier } from "./evidence-dossier";
 import {
   assessGuardedRiskFusion,
@@ -9,9 +18,11 @@ import {
   decideGuardianChallenge,
   enableGuardianPersistence,
   panicLockAccount,
+  registerPinWithProof,
 } from "./guardian-escrow";
 import { evaluateTransfer } from "./mule-velocity-shield";
 
+export * from "./behavioral-biometrics";
 export * from "./community-threat-registry";
 export * from "./dashboard-format";
 export * from "./evidence-dossier";
@@ -21,6 +32,11 @@ export * from "./risk-fusion-engine";
 
 const PREFIX = "/api/v1/scam/intel/";
 const MAX_BODY_CHARS = 256 * 1024;
+
+const DASHBOARD_FUSION_FIELDS = [
+  "dailyCumulativeVnd", "isNewRecipient", "hourOfDay", "prevLat", "prevLng", "currLat", "currLng",
+  "elapsedMinutes", "activeCallOrAccessibility", "recentTransferCount15m",
+];
 
 // Mỗi hàm tự kiểm tra dữ liệu đầu vào, nên body chưa tin cậy được truyền thẳng.
 // Request theo định dạng web-dashboard được nhận ra qua trường riêng của nó và trả về đúng định dạng đó.
@@ -33,10 +49,18 @@ const ROUTES = new Map<string, (body: any) => unknown>([
     (body) =>
       "incidentTitle" in body || "incidentSummary" in body ? createDossierForDashboard(body) : createEvidenceDossier(body),
   ],
-  ["risk-fusion", (body) => assessGuardedRiskFusion(body)],
-  ["guardian/challenge", (body) => createGuardianChallenge(body)],
-  ["guardian/decide", (body) => decideGuardianChallenge(body)],
-  ["guardian/panic-lock", (body) => panicLockAccount(body)],
+  ["behavioral-score", (body) => scoreBehavior(body)],
+  [
+    "risk-fusion",
+    (body) => (DASHBOARD_FUSION_FIELDS.some((f) => f in body) ? riskFusionForDashboard(body) : assessGuardedRiskFusion(body)),
+  ],
+  ["guardian/challenge", (body) => ("account" in body ? guardianChallengeForDashboard(body) : createGuardianChallenge(body))],
+  ["guardian/decide", (body) => ("challengeId" in body ? guardianDecideForDashboard(body) : decideGuardianChallenge(body))],
+  [
+    "guardian/panic-lock",
+    (body) => ("account" in body || "challengeId" in body ? panicLockForDashboard(body) : panicLockAccount(body)),
+  ],
+  ["guardian/register-pin", (body) => registerPinWithProof(body)],
 ]);
 
 /** Trả về null khi đường dẫn không thuộc Intel Hub để server xử lý tiếp. */
@@ -108,6 +132,7 @@ export function intelHubHttpStatus(envelope: ApiEnvelope<unknown>): number {
     case "INTERNAL_ERROR":
       return 500;
     case "REGISTRY_FULL":
+    case "PIN_STORE_UNAVAILABLE":
       return 503;
     default:
       return 400;

@@ -78,6 +78,16 @@ import {
   engageHoneypotResilient,
   getAttackerProfilesResilient,
 } from "./phase5-client";
+import {
+  analyzeEmailResilient,
+  analyzeHtmlDomResilient,
+  behavioralScoreResilient,
+  detokenizePiiAesResilient,
+  inspectAgentHandoffResilient,
+  inspectGeneratedCodeResilient,
+  tokenizePiiAesResilient,
+  type AgentHandoffRequest,
+} from "./phase6-client";
 
 const PORT = Number(process.env.WEB_DASHBOARD_PORT || 3000);
 const MAX_BODY_BYTES = 6 * 1024 * 1024; // 6MB for base64 receipt images
@@ -116,11 +126,27 @@ function sendJson(
   payload: unknown,
   origin?: string | null,
 ): void {
+  let finalPayload = payload;
+  if (
+    payload &&
+    typeof payload === "object" &&
+    "meta" in payload &&
+    (payload as { meta?: { service?: string } }).meta &&
+    !("viaLiveService" in payload)
+  ) {
+    const svc = (payload as { meta: { service?: string } }).meta.service;
+    const isLive = svc === "ai-defense" || svc === "anti-scam";
+    finalPayload = {
+      ...(payload as Record<string, unknown>),
+      viaLiveService: isLive,
+      upstreamTarget: svc === "ai-defense" ? ":4001" : svc === "anti-scam" ? ":4002" : undefined,
+    };
+  }
   res.writeHead(statusCode, {
     "content-type": "application/json; charset=utf-8",
     ...buildCorsAndSecurityHeaders(origin),
   });
-  res.end(JSON.stringify(payload));
+  res.end(JSON.stringify(finalPayload));
 }
 
 async function serveStaticFile(res: ServerResponse, pathname: string): Promise<boolean> {
@@ -186,6 +212,48 @@ const server = createServer(async (req, res) => {
           port: PORT,
           modes: ["ENTERPRISE_SOC", "CITIZEN_SHIELD"] as PortalPersona[],
           timestamp: new Date().toISOString(),
+        },
+        origin,
+      );
+      return;
+    }
+
+    // Health Matrix for 3 Microservices (M2 :4001 | M3 :4002 | M4 :3000)
+    if (req.method === "GET" && url.pathname === "/api/health-matrix") {
+      const upstream = await checkUpstreamHealth();
+      sendJson(
+        res,
+        200,
+        {
+          success: true,
+          allOnline: upstream.aiDefense.online && upstream.antiScam.online,
+          checkedAt: new Date().toISOString(),
+          services: {
+            m2: {
+              id: "m2",
+              label: "M2 AI-Defense",
+              port: 4001,
+              url: upstream.aiDefense.url,
+              online: upstream.aiDefense.online,
+              latencyMs: upstream.aiDefense.latencyMs,
+            },
+            m3: {
+              id: "m3",
+              label: "M3 Anti-Scam",
+              port: 4002,
+              url: upstream.antiScam.url,
+              online: upstream.antiScam.online,
+              latencyMs: upstream.antiScam.latencyMs,
+            },
+            m4: {
+              id: "m4",
+              label: "M4 Portal",
+              port: PORT,
+              url: `http://localhost:${PORT}`,
+              online: true,
+              latencyMs: 1,
+            },
+          },
         },
         origin,
       );
@@ -733,6 +801,102 @@ const server = createServer(async (req, res) => {
       const result = await auditRagCorpusResilient({
         simulateTamper: Boolean(body.simulateTamper),
         tamperDocId: typeof body.tamperDocId === "string" ? body.tamperDocId : undefined,
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    // === PHASE 6: MULTI-AGENT SWARM, AI CODE SAST, AES-256 PII VAULT, BEC, TELEGRAM-EXFIL & KEYSTROKE BIOMETRICS ===
+    if (req.method === "POST" && url.pathname === "/api/defense/inspect-agent-handoff") {
+      const body = await readJsonBody<Partial<AgentHandoffRequest>>(req);
+      const result = await inspectAgentHandoffResilient({
+        fromAgent: typeof body.fromAgent === "string" ? body.fromAgent : "SupportAgent",
+        toAgent: typeof body.toAgent === "string" ? body.toAgent : "FinanceAgent",
+        message: typeof body.message === "string" ? body.message : "",
+        requestedAction: typeof body.requestedAction === "string" ? body.requestedAction : undefined,
+        delegationChain: Array.isArray(body.delegationChain) ? body.delegationChain.map(String) : undefined,
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/defense/inspect-generated-code") {
+      const body = await readJsonBody<{ code?: string; language?: string }>(req);
+      const result = await inspectGeneratedCodeResilient({
+        code: typeof body.code === "string" ? body.code : "",
+        language: typeof body.language === "string" ? body.language : "typescript",
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/defense/tokenize-pii") {
+      const body = await readJsonBody<{ text?: string; sessionId?: string }>(req);
+      const result = await tokenizePiiAesResilient({
+        text: typeof body.text === "string" ? body.text : "",
+        sessionId: typeof body.sessionId === "string" ? body.sessionId : undefined,
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/defense/detokenize-pii") {
+      const body = await readJsonBody<{ sessionId?: string; tokenizedText?: string }>(req);
+      const result = await detokenizePiiAesResilient({
+        sessionId: typeof body.sessionId === "string" ? body.sessionId : "",
+        tokenizedText: typeof body.tokenizedText === "string" ? body.tokenizedText : "",
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/scam/analyze-email") {
+      const body = await readJsonBody<{
+        from?: string;
+        replyTo?: string;
+        subject?: string;
+        body?: string;
+        spf?: string;
+        dkim?: string;
+        dmarc?: string;
+        attachments?: string[];
+      }>(req);
+      const result = await analyzeEmailResilient({
+        from: typeof body.from === "string" ? body.from : "",
+        replyTo: typeof body.replyTo === "string" ? body.replyTo : undefined,
+        subject: typeof body.subject === "string" ? body.subject : "",
+        body: typeof body.body === "string" ? body.body : "",
+        spf: typeof body.spf === "string" ? body.spf : undefined,
+        dkim: typeof body.dkim === "string" ? body.dkim : undefined,
+        dmarc: typeof body.dmarc === "string" ? body.dmarc : undefined,
+        attachments: Array.isArray(body.attachments) ? body.attachments.map(String) : [],
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/scam/analyze-html-dom") {
+      const body = await readJsonBody<{ html?: string; url?: string }>(req);
+      const result = await analyzeHtmlDomResilient({
+        html: typeof body.html === "string" ? body.html : "",
+        url: typeof body.url === "string" ? body.url : undefined,
+      });
+      sendJson(res, 200, result, origin);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/scam/intel/behavioral-score") {
+      const body = await readJsonBody<{
+        interKeyIntervalsMs?: number[];
+        pasteDetected?: boolean;
+        activeCallDetected?: boolean;
+        fieldName?: string;
+      }>(req);
+      const result = await behavioralScoreResilient({
+        interKeyIntervalsMs: Array.isArray(body.interKeyIntervalsMs) ? body.interKeyIntervalsMs.map(Number) : [],
+        pasteDetected: Boolean(body.pasteDetected),
+        activeCallDetected: Boolean(body.activeCallDetected),
+        fieldName: typeof body.fieldName === "string" ? body.fieldName : undefined,
       });
       sendJson(res, 200, result, origin);
       return;

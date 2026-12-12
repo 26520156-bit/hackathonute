@@ -50,6 +50,20 @@ import type {
   RagCorpusAuditRequest,
   RagCorpusAuditResponse,
 } from "../src/zero-trust-ai/rag-corpus-guard";
+import type {
+  GeneratedCodeInspectRequest,
+  GeneratedCodeInspectResponse,
+} from "../src/nextgen-defense/ai-code-guard";
+import type {
+  AgentHandoffRequest,
+  AgentHandoffResponse,
+} from "../src/nextgen-defense/multi-agent-firewall";
+import type {
+  DetokenizePiiRequest,
+  DetokenizePiiResponse,
+  TokenizePiiRequest,
+  TokenizePiiResponse,
+} from "../src/nextgen-defense/pii-vault-tokenizer";
 
 /**
  * ============================================================================
@@ -107,6 +121,12 @@ export interface AiDefenseClient {
   engageHoneypot(req: HoneypotEngageRequest): Promise<ApiEnvelope<HoneypotEngageResponse>>;
   getAttackerProfiles(): Promise<ApiEnvelope<AttackerProfilesSnapshot>>;
   auditRagCorpus(req: RagCorpusAuditRequest): Promise<ApiEnvelope<RagCorpusAuditResponse>>;
+  inspectAgentHandoff(req: AgentHandoffRequest): Promise<ApiEnvelope<AgentHandoffResponse>>;
+  inspectGeneratedCode(
+    req: GeneratedCodeInspectRequest,
+  ): Promise<ApiEnvelope<GeneratedCodeInspectResponse>>;
+  tokenizePii(req: TokenizePiiRequest): Promise<ApiEnvelope<TokenizePiiResponse>>;
+  detokenizePii(req: DetokenizePiiRequest): Promise<ApiEnvelope<DetokenizePiiResponse>>;
   safeChatCompletion(
     req: OpenAiChatCompletionRequest,
     sessionId?: string,
@@ -199,6 +219,16 @@ export function createAiDefenseClient(config: AiDefenseClientConfig = {}): AiDef
     getAttackerProfiles: () => requestJson("GET", "/api/v1/defense/attacker-profiles"),
 
     auditRagCorpus: (req) => requestJson("POST", "/api/v1/defense/audit-rag-corpus", req),
+
+    inspectAgentHandoff: (req) =>
+      requestJson("POST", "/api/v1/defense/inspect-agent-handoff", req),
+
+    inspectGeneratedCode: (req) =>
+      requestJson("POST", "/api/v1/defense/inspect-generated-code", req),
+
+    tokenizePii: (req) => requestJson("POST", "/api/v1/defense/tokenize-pii", req),
+
+    detokenizePii: (req) => requestJson("POST", "/api/v1/defense/detokenize-pii", req),
 
     safeChatCompletion: (req, sessionId) =>
       breaker.execute<SafeChatCompletionResult>(

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>VietTrust Digibank × TrustGuard SDK — Demo Nhúng App Ngân Hàng 2026</title>
+    <title>VietTrust Digibank × TrustGuard SDK v1.1 — Demo 3 Kịch Bản App Ngân Hàng</title>
     <style>
       * { box-sizing: border-box; }
       body {
@@ -15,19 +15,18 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: 24px;
+        padding: 20px;
       }
       .layout {
-        max-width: 1060px;
+        max-width: 1120px;
         width: 100%;
         display: grid;
-        grid-template-columns: 390px 1fr;
-        gap: 28px;
+        grid-template-columns: 395px 1fr;
+        gap: 26px;
         align-items: start;
       }
-      @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+      @media (max-width: 880px) { .layout { grid-template-columns: 1fr; } }
 
-      /* Phone Mockup */
       .phone {
         background: #0b1120;
         border: 8px solid #1e293b;
@@ -35,7 +34,7 @@
         overflow: hidden;
         box-shadow: 0 28px 60px rgba(0, 0, 0, 0.65);
         position: relative;
-        min-height: 690px;
+        min-height: 710px;
       }
       .phone-notch {
         height: 26px;
@@ -49,10 +48,10 @@
       }
       .bank-header {
         background: linear-gradient(135deg, #047857 0%, #059669 60%, #10b981 100%);
-        padding: 18px 20px;
+        padding: 16px 20px;
       }
-      .bank-header h1 { margin: 0; font-size: 18px; letter-spacing: 0.3px; }
-      .bank-header p { margin: 4px 0 0; font-size: 12px; color: #d1fae5; }
+      .bank-header h1 { margin: 0; font-size: 18px; }
+      .bank-header p { margin: 3px 0 0; font-size: 11.5px; color: #d1fae5; }
       .balance-pill {
         margin-top: 10px;
         background: rgba(0, 0, 0, 0.22);
@@ -62,44 +61,70 @@
         display: flex;
         justify-content: space-between;
       }
-      .phone-body { padding: 16px 18px 22px; }
-      label { display: block; font-size: 11.5px; color: #94a3b8; margin: 10px 0 4px; }
+      .scenario-tabs {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+        padding: 12px 14px 0;
+      }
+      .tab-btn {
+        border: 1px solid #334155;
+        background: #111827;
+        color: #cbd5e1;
+        border-radius: 9px;
+        padding: 7px 6px;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+        text-align: center;
+      }
+      .tab-btn.active {
+        background: #064e3b;
+        border-color: #10b981;
+        color: #ecfdf5;
+      }
+      .phone-body { padding: 10px 18px 20px; }
+      label { display: block; font-size: 11.5px; color: #94a3b8; margin: 9px 0 4px; }
       input, textarea {
         width: 100%;
-        padding: 10px 12px;
+        padding: 9px 11px;
         border-radius: 10px;
         border: 1px solid #334155;
         background: #0f172a;
         color: #f8fafc;
-        font-size: 13.5px;
+        font-size: 13px;
       }
+      .qr-box {
+        margin-top: 8px;
+        padding: 10px;
+        border: 1px dashed #f59e0b;
+        border-radius: 10px;
+        background: rgba(245, 158, 11, 0.08);
+        font-size: 12px;
+        color: #fde68a;
+        display: none;
+      }
+      .qr-box.visible { display: block; }
       .btn-transfer {
         width: 100%;
-        margin-top: 16px;
+        margin-top: 14px;
         padding: 13px;
         border: none;
         border-radius: 12px;
         background: linear-gradient(90deg, #059669, #10b981);
         color: #ffffff;
-        font-size: 15px;
+        font-size: 14.5px;
         font-weight: 700;
         cursor: pointer;
         box-shadow: 0 8px 20px rgba(16, 185, 129, 0.35);
       }
-      .btn-transfer:hover { filter: brightness(1.06); }
-      .sdk-badge {
-        margin-top: 12px;
-        text-align: center;
-        font-size: 11px;
-        color: #6ee7b7;
-      }
+      .sdk-badge { margin-top: 10px; text-align: center; font-size: 11px; color: #6ee7b7; }
 
-      /* Shield Overlay inside Phone */
       .shield-overlay {
         position: absolute;
         inset: 0;
-        background: rgba(2, 6, 23, 0.96);
-        padding: 20px 18px;
+        background: rgba(2, 6, 23, 0.97);
+        padding: 18px;
         display: none;
         flex-direction: column;
         justify-content: space-between;
@@ -112,20 +137,15 @@
         padding: 14px;
         text-align: center;
       }
-      .shield-alert-head h2 { margin: 0; font-size: 16px; }
-      .shield-alert-head .countdown {
-        font-size: 32px;
-        font-weight: 800;
-        margin: 6px 0 2px;
-        color: #fef08a;
-      }
+      .shield-alert-head h2 { margin: 0; font-size: 15.5px; }
+      .shield-alert-head .countdown { font-size: 32px; font-weight: 800; margin: 6px 0 2px; color: #fef08a; }
       .shield-reasons {
         list-style: none;
         padding: 0;
-        margin: 12px 0;
+        margin: 10px 0;
         font-size: 12px;
         color: #fecaca;
-        max-height: 170px;
+        max-height: 185px;
         overflow-y: auto;
       }
       .shield-reasons li {
@@ -145,10 +165,10 @@
         color: #93c5fd;
         word-break: break-all;
       }
-      .shield-actions { display: flex; gap: 8px; margin-top: 12px; }
+      .shield-actions { display: flex; gap: 8px; margin-top: 10px; }
       .btn-cancel-safe {
         flex: 1;
-        padding: 12px;
+        padding: 11px;
         border: none;
         border-radius: 10px;
         background: #16a34a;
@@ -157,58 +177,78 @@
         cursor: pointer;
       }
       .btn-override {
-        padding: 12px 10px;
+        padding: 11px 10px;
         border-radius: 10px;
         border: 1px solid #475569;
         background: transparent;
         color: #94a3b8;
-        font-size: 12px;
+        font-size: 11.5px;
         cursor: not-allowed;
       }
       .btn-override.unlocked { color: #fca5a5; border-color: #ef4444; cursor: pointer; }
 
-      /* Right Panel: Judge Controls & 3-Line SDK Code */
       .panel {
         background: #0f172a;
         border: 1px solid #1e293b;
         border-radius: 18px;
-        padding: 22px;
+        padding: 20px;
       }
-      .panel h2 { margin: 0 0 8px; font-size: 20px; color: #34d399; }
-      .panel p { margin: 0 0 14px; font-size: 13.5px; color: #cbd5e1; line-height: 1.5; }
-      .preset-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
-      .preset-btn {
-        padding: 10px;
-        border-radius: 10px;
-        border: 1px solid #334155;
-        background: #1e293b;
-        color: #f8fafc;
-        font-size: 12px;
-        font-weight: 600;
-        cursor: pointer;
-        text-align: left;
-      }
-      .preset-btn:hover { border-color: #34d399; }
+      .panel h2 { margin: 0 0 6px; font-size: 19px; color: #34d399; }
+      .panel p { margin: 0 0 12px; font-size: 13px; color: #cbd5e1; line-height: 1.5; }
       pre.code {
         background: #020617;
         border: 1px solid #1e293b;
-        border-radius: 12px;
-        padding: 14px;
+        border-radius: 10px;
+        padding: 12px;
         overflow-x: auto;
-        font-size: 12px;
+        font-size: 11.5px;
         color: #a7f3d0;
-        line-height: 1.55;
+        margin: 0 0 14px;
       }
-      .live-log {
-        margin-top: 14px;
+      table.verify-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
         background: #020617;
         border: 1px solid #1e293b;
-        border-radius: 12px;
-        padding: 12px;
+        border-radius: 10px;
+        overflow: hidden;
+        margin-bottom: 12px;
+      }
+      table.verify-table th, table.verify-table td {
+        padding: 8px 10px;
+        border-bottom: 1px solid #1e293b;
+        text-align: left;
+        vertical-align: top;
+      }
+      table.verify-table th { width: 155px; color: #94a3b8; background: #0b1120; }
+      table.verify-table td { color: #e2e8f0; font-family: ui-monospace, SFMono-Regular, monospace; word-break: break-all; }
+      .verify-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+      .status-pill { padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+      .status-ok { background: #14532d; color: #86efac; }
+      .status-bad { background: #7f1d1d; color: #fecaca; }
+      .status-idle { background: #1e293b; color: #cbd5e1; }
+      .btn-tamper {
+        padding: 7px 12px;
+        border-radius: 8px;
+        border: 1px solid #f59e0b;
+        background: rgba(245, 158, 11, 0.14);
+        color: #fde68a;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .live-log {
+        background: #020617;
+        border: 1px solid #1e293b;
+        border-radius: 10px;
+        padding: 10px;
         font-family: ui-monospace, SFMono-Regular, monospace;
-        font-size: 11.5px;
+        font-size: 11px;
         color: #cbd5e1;
-        min-height: 120px;
+        min-height: 95px;
+        max-height: 170px;
+        overflow-y: auto;
         white-space: pre-wrap;
         word-break: break-word;
       }
@@ -216,41 +256,57 @@
   </head>
   <body>
     <div class="layout">
-      <!-- Simulated Vietnamese Mobile Banking App -->
+      <!-- Simulated Mobile Banking Phone -->
       <div class="phone">
         <div class="phone-notch"><span>09:41</span><span>5G • 100%</span></div>
         <div class="bank-header">
           <h1>VietTrust Digibank</h1>
-          <p>Chuyển tiền nhanh NAPAS 247 • Bảo vệ bởi TrustGuard SDK</p>
+          <p>NAPAS 247 • Nhúng TrustGuard SDK v1.1</p>
           <div class="balance-pill"><span>Số dư khả dụng</span><strong>86.500.000 đ</strong></div>
         </div>
-        <div class="phone-body">
-          <label for="f-bank">Ngân hàng nhận</label>
-          <input id="f-bank" value="Techcombank (TCB)" />
 
-          <label for="f-account">Số tài khoản nhận</label>
-          <input id="f-account" value="220***9900" />
-
-          <label for="f-name">Tên người thụ hưởng</label>
-          <input id="f-name" value="CAN BO DIEU TRA TAM GIU" />
-
-          <label for="f-amount">Số tiền chuyển (VNĐ)</label>
-          <input id="f-amount" type="number" value="9800000" />
-
-          <label for="f-note">Nội dung chuyển khoản</label>
-          <textarea id="f-note" rows="3">Chuyển tiền vào tài khoản tạm giữ xác minh trong sạch cho cán bộ Công an, giữ bí mật tuyệt đối!</textarea>
-
-          <button id="btn-confirm" class="btn-transfer">Xác nhận chuyển tiền</button>
-          <div class="sdk-badge">🛡️ Hook <code>onBeforeTransferConfirm()</code> đang bảo vệ phiên này</div>
+        <!-- 3 Kịch bản 1-click ngay trên màn hình điện thoại -->
+        <div class="scenario-tabs">
+          <button class="tab-btn active" data-scenario="police">1. Công an 9.8tr<br />(Né QĐ 2345)</button>
+          <button class="tab-btn" data-scenario="quishing">2. VietQR dán đè<br />(Quishing .APK)</button>
+          <button class="tab-btn" data-scenario="crypto25m">3. USDT 25tr<br />(Lãi 4%/ngày)</button>
         </div>
 
-        <!-- Cooling-Off 15s Shield Modal -->
+        <div class="phone-body">
+          <div id="transfer-fields">
+            <label for="f-bank">Ngân hàng nhận</label>
+            <input id="f-bank" value="Techcombank (TCB)" />
+
+            <label for="f-account">Số tài khoản nhận</label>
+            <input id="f-account" value="220***9900" />
+
+            <label for="f-name">Tên người thụ hưởng</label>
+            <input id="f-name" value="CAN BO DIEU TRA TAM GIU" />
+
+            <label for="f-amount">Số tiền chuyển (VNĐ)</label>
+            <input id="f-amount" type="number" value="9800000" />
+
+            <label for="f-note">Nội dung chuyển khoản</label>
+            <textarea id="f-note" rows="3">Chuyển tiền vào tài khoản tạm giữ xác minh trong sạch cho cán bộ Công an, giữ bí mật tuyệt đối!</textarea>
+          </div>
+
+          <div id="qr-panel" class="qr-box">
+            <strong>📷 Mô phỏng quét mã QR dán đè tại quầy:</strong>
+            <label for="f-qr" style="color:#fde68a;">Payload mã QR đọc được</label>
+            <input id="f-qr" value="https://vneid.login-verify.top/nhan-hoan-thue.apk" />
+          </div>
+
+          <button id="btn-confirm" class="btn-transfer">Xác nhận chuyển tiền</button>
+          <div class="sdk-badge">🛡️ Hook <code>onBeforeTransferConfirm()</code> &amp; <code>inspectVietQr()</code></div>
+        </div>
+
+        <!-- Cooling-Off 15s Shield Overlay -->
         <div id="shield-overlay" class="shield-overlay">
           <div>
             <div class="shield-alert-head">
-              <h2>🚨 LÁ CHẮN CHỐNG LỪA ĐẢO KÍCH HOẠT</h2>
+              <h2 id="shield-title">🚨 LÁ CHẮN CHỐNG LỪA ĐẢO KÍCH HOẠT</h2>
               <div id="shield-countdown" class="countdown">15s</div>
-              <div id="shield-sub" style="font-size:12px;">Tạm dừng bắt buộc (Cooling-off) — Điểm rủi ro: 100/100</div>
+              <div id="shield-sub" style="font-size:12px;">Tạm giữ bắt buộc — Điểm rủi ro: 100/100</div>
             </div>
             <ul id="shield-reasons" class="shield-reasons"></ul>
             <div class="token-box" id="shield-token"></div>
@@ -262,138 +318,238 @@
         </div>
       </div>
 
-      <!-- Judge Controls + 3-Line SDK Code -->
+      <!-- Right Panel: SHA-256 Decision Token Verifier & 3-Line SDK Code -->
       <div class="panel">
-        <h2>TrustGuard Embeddable Banking SDK (B2B2C)</h2>
+        <h2>Bảng Kiểm Định Chữ Ký SHA-256 Decision Token</h2>
         <p>
-          Trình diễn trực tiếp cách MoMo / Vietcombank / MBBank nhúng <strong>3 dòng code</strong> để chặn đứng giao dịch lừa đảo ngay trước khi trừ tiền, kèm <strong>Signed Decision Token (SHA-256 Canonical JSON)</strong> và lá chắn đếm ngược Cooling-off 15 giây.
+          Mỗi quyết định chặn/duyệt của <strong>TrustGuard SDK</strong> đều được ký băm mật mã <code>SHA-256(canonicalJson(payload) | signingKey)</code> để Core Banking xác thực chống sửa điểm rủi ro từ client.
         </p>
 
-        <div class="preset-grid">
-          <button class="preset-btn" data-preset="police">
-            🚨 1. Giả Công an<br /><small>9.800.000đ • Mule Hub</small>
-          </button>
-          <button class="preset-btn" data-preset="crypto">
-            🪙 2. Sàn USDT giả<br /><small>15.000.000đ • Thuế 20%</small>
-          </button>
-          <button class="preset-btn" data-preset="safe">
-            ✅ 3. Giao dịch sạch<br /><small>250.000đ • Tiền ăn trưa</small>
-          </button>
-        </div>
-
-        <pre class="code">// Tích hợp vào App Ngân hàng chỉ với 3 dòng code:
+        <pre class="code">// Tích hợp vào App Ngân hàng / Ví Điện tử chỉ với 3 dòng code:
 const guard = TrustGuardSDK.init({ apiBase: "http://localhost:4002", appId: "viettrust-digibank" });
 await guard.onBeforeTransferConfirm(transferPayload, {
   onShieldTriggered: (decision) =&gt; showCoolingOff15s(decision.decisionToken)
 });</pre>
 
-        <div id="live-log" class="live-log">Sẵn sàng — Hãy chọn kịch bản mẫu hoặc bấm "Xác nhận chuyển tiền" trên màn hình điện thoại bên trái!</div>
+        <div class="verify-bar">
+          <span id="verify-pill" class="status-pill status-idle">Chưa có Decision Token — Bấm nút trên điện thoại</span>
+          <button id="btn-tamper" class="btn-tamper" disabled>🧪 Thử sửa giả mạo Token (Tamper Test)</button>
+        </div>
+
+        <table class="verify-table">
+          <tbody>
+            <tr><th>Decision ID</th><td id="vt-id">—</td></tr>
+            <tr><th>Action / Verdict</th><td id="vt-verdict">—</td></tr>
+            <tr><th>Risk / Cooling-off</th><td id="vt-risk">—</td></tr>
+            <tr><th>SHA-256 Signature</th><td id="vt-sig">—</td></tr>
+            <tr><th>Canonical Payload</th><td id="vt-payload">—</td></tr>
+          </tbody>
+        </table>
+
+        <div id="live-log" class="live-log">Chọn 1 trong 3 kịch bản trên màn hình điện thoại bên trái rồi bấm "Xác nhận chuyển tiền" / "Quét mã QR"!</div>
       </div>
     </div>
 
     <script src="/sdk/trustguard.js"></script>
     <script>
-      const guard = TrustGuardSDK.init({ apiBase: window.location.origin, appId: "viettrust-digibank" });
+      const SIGNING_KEY = "TRUSTGUARD_VN_2026_DEMO_KEY";
+      const guard = TrustGuardSDK.init({
+        apiBase: window.location.origin,
+        appId: "viettrust-digibank",
+        signingKey: SIGNING_KEY
+      });
+
+      let activeScenario = "police";
+      let currentToken = null;
+      let timerId = null;
+
       const overlay = document.getElementById("shield-overlay");
       const countdownEl = document.getElementById("shield-countdown");
+      const titleEl = document.getElementById("shield-title");
       const subEl = document.getElementById("shield-sub");
       const reasonsEl = document.getElementById("shield-reasons");
       const tokenEl = document.getElementById("shield-token");
       const overrideBtn = document.getElementById("btn-override");
+      const confirmBtn = document.getElementById("btn-confirm");
+      const transferFields = document.getElementById("transfer-fields");
+      const qrPanel = document.getElementById("qr-panel");
       const logEl = document.getElementById("live-log");
-      let timerId = null;
+      const verifyPill = document.getElementById("verify-pill");
+      const tamperBtn = document.getElementById("btn-tamper");
 
-      const PRESETS = {
+      const SCENARIOS = {
         police: {
+          mode: "transfer",
+          btnLabel: "Xác nhận chuyển 9.800.000đ",
           bank: "Techcombank (TCB)",
           account: "220***9900",
           name: "CAN BO DIEU TRA TAM GIU",
           amount: 9800000,
           note: "Chuyển tiền vào tài khoản tạm giữ xác minh trong sạch cho cán bộ Công an, giữ bí mật tuyệt đối!"
         },
-        crypto: {
+        quishing: {
+          mode: "qr",
+          btnLabel: "Quét mã VietQR thanh toán",
+          qrPayload: "https://vneid.login-verify.top/nhan-hoan-thue.apk"
+        },
+        crypto25m: {
+          mode: "transfer",
+          btnLabel: "Xác nhận nạp 25.000.000đ (> 20tr QĐ 2345)",
           bank: "MBBank (MB)",
           account: "102***4412",
           name: "SAN BINANCE VIP PRO",
-          amount: 15000000,
-          note: "Nạp USDT đóng thuế 20% mở băng tài khoản rút vốn sàn binance-vip.top cam kết lãi 3%/ngày"
-        },
-        safe: {
-          bank: "Vietcombank (VCB)",
-          account: "001100999888",
-          name: "NGUYEN MINH QUAN",
-          amount: 250000,
-          note: "Thanh toán tiền cơm trưa văn phòng"
+          amount: 25000000,
+          note: "Nạp 25 triệu vào sàn binance-vip.top cam kết lãi 4%/ngày, đóng thuế 20% mở băng rút vốn USDT!"
         }
       };
 
-      document.querySelectorAll(".preset-btn").forEach((btn) => {
+      function renderTokenVerifier(token, tampered = false) {
+        currentToken = token;
+        tamperBtn.disabled = !token;
+        if (!token) return;
+        const expected = TrustGuardSDK.sha256Hex(token.canonicalPayload + "|" + SIGNING_KEY);
+        const valid = expected === token.signatureSha256;
+
+        document.getElementById("vt-id").textContent = token.decisionId;
+        document.getElementById("vt-verdict").textContent = `${token.action} -> ${token.verdict}`;
+        document.getElementById("vt-risk").textContent = `${token.riskScore}/100 (${token.riskLevel}) • Cooling-off ${token.coolingOffSec}s`;
+        document.getElementById("vt-sig").textContent = token.signatureSha256;
+        document.getElementById("vt-payload").textContent = token.canonicalPayload;
+
+        if (valid) {
+          verifyPill.textContent = "✅ CHỮ KÝ HỢP LỆ (SHA-256 VERIFIED)";
+          verifyPill.className = "status-pill status-ok";
+        } else {
+          verifyPill.textContent = tampered
+            ? "🚨 PHÁT HIỆN GIẢ MẠO CHỮ KÝ! (riskScore bị sửa lén -> Core Banking TỪ CHỐI)"
+            : "🚨 CHỮ KÝ KHÔNG HỢP LỆ!";
+          verifyPill.className = "status-pill status-bad";
+        }
+      }
+
+      tamperBtn.addEventListener("click", () => {
+        if (!currentToken) return;
+        const forged = Object.assign({}, currentToken, {
+          canonicalPayload: currentToken.canonicalPayload.replace(/"verdict":"[^"]+"/, '"verdict":"ALLOW"')
+        });
+        renderTokenVerifier(forged, true);
+      });
+
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
-          const p = PRESETS[btn.getAttribute("data-preset")];
-          document.getElementById("f-bank").value = p.bank;
-          document.getElementById("f-account").value = p.account;
-          document.getElementById("f-name").value = p.name;
-          document.getElementById("f-amount").value = p.amount;
-          document.getElementById("f-note").value = p.note;
+          document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          activeScenario = btn.getAttribute("data-scenario");
+          const s = SCENARIOS[activeScenario];
+          confirmBtn.textContent = s.btnLabel;
+          if (s.mode === "qr") {
+            transferFields.style.display = "none";
+            qrPanel.classList.add("visible");
+            document.getElementById("f-qr").value = s.qrPayload;
+          } else {
+            transferFields.style.display = "block";
+            qrPanel.classList.remove("visible");
+            document.getElementById("f-bank").value = s.bank;
+            document.getElementById("f-account").value = s.account;
+            document.getElementById("f-name").value = s.name;
+            document.getElementById("f-amount").value = s.amount;
+            document.getElementById("f-note").value = s.note;
+          }
         });
       });
 
-      function closeShield() {
+      function openShieldModal(titleText, verdict, riskScore, riskLevel, coolingSec, reasons, token) {
+        titleEl.textContent = titleText;
+        subEl.textContent = `Verdict: ${verdict} • Risk: ${riskScore}/100 (${riskLevel})`;
+        reasonsEl.innerHTML = "";
+        (reasons || []).slice(0, 4).forEach((r) => {
+          const li = document.createElement("li");
+          li.textContent = r;
+          reasonsEl.appendChild(li);
+        });
+        tokenEl.textContent = `Signed Decision Token (${token.version})\nID: ${token.decisionId}\nSHA-256: ${token.signatureSha256}`;
+
+        let sec = coolingSec || 15;
+        countdownEl.textContent = sec + "s";
+        overrideBtn.disabled = true;
+        overrideBtn.classList.remove("unlocked");
+        overrideBtn.textContent = `Chờ ${sec}s...`;
+        overlay.classList.add("open");
+
         if (timerId) clearInterval(timerId);
-        overlay.classList.remove("open");
+        timerId = setInterval(() => {
+          sec -= 1;
+          if (sec <= 0) {
+            clearInterval(timerId);
+            countdownEl.textContent = "0s";
+            overrideBtn.disabled = false;
+            overrideBtn.classList.add("unlocked");
+            overrideBtn.textContent = "Vẫn tiếp tục";
+          } else {
+            countdownEl.textContent = sec + "s";
+            overrideBtn.textContent = `Chờ ${sec}s...`;
+          }
+        }, 1000);
       }
 
       document.getElementById("btn-cancel-safe").addEventListener("click", () => {
-        closeShield();
-        logEl.textContent = "🛡️ NGƯỜI DÙNG ĐÃ HỦY GIAO DỊCH AN TOÀN — Bảo vệ thành công số tiền trong tài khoản!";
+        if (timerId) clearInterval(timerId);
+        overlay.classList.remove("open");
+        logEl.textContent = "🛡️ NGƯỜI DÙNG ĐÃ HỦY GIAO DỊCH AN TOÀN — Bảo vệ 100% tài sản!";
       });
 
-      document.getElementById("btn-confirm").addEventListener("click", async () => {
-        logEl.textContent = "⏳ Đang gọi TrustGuardSDK.onBeforeTransferConfirm() -> :4002 ...";
+      confirmBtn.addEventListener("click", async () => {
+        if (activeScenario === "quishing") {
+          const qrPayload = document.getElementById("f-qr").value;
+          logEl.textContent = "⏳ Đang gọi TrustGuardSDK.inspectVietQr() -> :4002/api/v1/scam/inspect-vietqr ...";
+          const res = await guard.inspectVietQr(qrPayload);
+          logEl.textContent = JSON.stringify(res, null, 2);
+          renderTokenVerifier(res.decisionToken);
+          if (res.decisionToken.verdict !== "ALLOW") {
+            openShieldModal(
+              "🚨 CHẶN MÃ VIETQR DÁN ĐÈ (QUISHING)!",
+              res.decisionToken.verdict,
+              res.decisionToken.riskScore,
+              res.decisionToken.riskLevel,
+              15,
+              res.analysis?.warnings || ["Mã QR chứa đường dẫn phát tán tệp .APK độc hại thay vì chuẩn NAPAS 247!"],
+              res.decisionToken
+            );
+          }
+          return;
+        }
+
+        const amountVnd = Number(document.getElementById("f-amount").value || 0);
         const ctx = {
           recipientBank: document.getElementById("f-bank").value,
           recipientAccount: document.getElementById("f-account").value,
           recipientName: document.getElementById("f-name").value,
-          amountVnd: Number(document.getElementById("f-amount").value || 0),
+          amountVnd,
           transferNote: document.getElementById("f-note").value
         };
 
+        logEl.textContent = "⏳ Đang gọi TrustGuardSDK.onBeforeTransferConfirm() -> :4002 ...";
         await guard.onBeforeTransferConfirm(ctx, {
           onShieldTriggered: (decision) => {
+            const extraReasons = [...(decision.reasons || [])];
+            if (amountVnd >= 20000000) {
+              extraReasons.unshift("Bắt buộc xác thực sinh trắc học khuôn mặt C06 theo QĐ 2345/QĐ-NHNN (lệnh > 20 triệu/ngày).");
+            }
             logEl.textContent = JSON.stringify(decision, null, 2);
-            subEl.textContent = `Verdict: ${decision.verdict} • Risk: ${decision.riskScore}/100 (${decision.riskLevel})`;
-            reasonsEl.innerHTML = "";
-            (decision.reasons || []).slice(0, 4).forEach((r) => {
-              const li = document.createElement("li");
-              li.textContent = r;
-              reasonsEl.appendChild(li);
-            });
-            tokenEl.textContent = `Signed Decision Token (${decision.decisionToken.version})\nID: ${decision.decisionToken.decisionId}\nSHA-256: ${decision.decisionToken.signatureSha256}`;
-
-            let sec = decision.coolingOffSec || 15;
-            countdownEl.textContent = sec + "s";
-            overrideBtn.disabled = true;
-            overrideBtn.classList.remove("unlocked");
-            overrideBtn.textContent = `Chờ ${sec}s...`;
-            overlay.classList.add("open");
-
-            if (timerId) clearInterval(timerId);
-            timerId = setInterval(() => {
-              sec -= 1;
-              if (sec <= 0) {
-                clearInterval(timerId);
-                countdownEl.textContent = "0s";
-                overrideBtn.disabled = false;
-                overrideBtn.classList.add("unlocked");
-                overrideBtn.textContent = "Vẫn chuyển (tự chịu trách nhiệm)";
-              } else {
-                countdownEl.textContent = sec + "s";
-                overrideBtn.textContent = `Chờ ${sec}s...`;
-              }
-            }, 1000);
+            renderTokenVerifier(decision.decisionToken);
+            openShieldModal(
+              amountVnd >= 20000000 ? "🚨 CHẶN NẠP SÀN ẢO + KÍCH HOẠT QĐ 2345" : "🚨 LÁ CHẮN CHỐNG LỪA ĐẢO KÍCH HOẠT",
+              decision.verdict,
+              decision.riskScore,
+              decision.riskLevel,
+              decision.coolingOffSec || 15,
+              extraReasons,
+              decision.decisionToken
+            );
           },
           onApproved: (decision) => {
-            logEl.textContent = "✅ GIAO DỊCH AN TOÀN — ĐƯỢC PHÉP CHUYỂN TIỀN!\n\n" + JSON.stringify(decision, null, 2);
+            logEl.textContent = "✅ GIAO DỊCH AN TOÀN!\n\n" + JSON.stringify(decision, null, 2);
+            renderTokenVerifier(decision.decisionToken);
           }
         });
       });

@@ -2,10 +2,23 @@ import type { ActionVerdict, RiskLevel, ScamCategory } from "@hackathon/contract
 import { inspectPhishingUrl } from "@hackathon/security-core";
 import { type IndicatorKind, type IntelLookupResponse, IntelInputError, lookupIndicator } from "./community-threat-registry";
 import { createEvidenceDossier } from "./evidence-dossier";
-import { BIOMETRIC_THRESHOLD_VND, type TransferEvaluateResponse, evaluateTransfer } from "./mule-velocity-shield";
+import {
+  createGuardianChallenge,
+  decideGuardianChallenge,
+  panicLockAccount,
+  panicLockUnregisteredAccount,
+} from "./guardian-escrow";
+import {
+  BIOMETRIC_THRESHOLD_VND,
+  type TransferEvaluateResponse,
+  type TransferRecord,
+  VN_UTC_OFFSET_MS,
+  evaluateTransfer,
+} from "./mule-velocity-shield";
+import { type GeoPoint, type RiskFactorId, assessRiskFusion } from "./risk-fusion-engine";
 
 /**
- * Định dạng request/response của web-dashboard (M4, phase2-client.ts) cho 3 endpoint Intel Hub.
+ * Định dạng request/response của web-dashboard (M4: phase2-client.ts, phase4-client.ts) cho Intel Hub.
  * Chỉ đổi tên trường và gọi lại hàm gốc; mọi luật phát hiện nằm ở các module còn lại.
  */
 
@@ -219,4 +232,243 @@ export function createDossierForDashboard(req: DashboardDossierRequest, now: Dat
     markdownReport: dossier.markdown,
     structuredJson: { content: dossier.content, seal: dossier.seal },
   };
+}
+
+// ---------------------------------------------------------------------------
+// M4 Phase 4: chấm điểm 7 yếu tố và người giám hộ
+// ---------------------------------------------------------------------------
+
+export interface DashboardFusionRequest {
+  amountVnd: number;
+  /** Gồm cả lệnh đang xét. */
+  dailyCumulativeVnd?: number;
+  isNewRecipient?: boolean;
+  hourOfDay?: number;
+  prevLat?: number;
+  prevLng?: number;
+  currLat?: number;
+  currLng?: number;
+  elapsedMinutes?: number;
+  activeCallOrAccessibility?: boolean;
+  recipientAccount?: string;
+  /** Gồm cả lệnh đang xét. */
+  recentTransferCount15m?: number;
+}
+
+export interface DashboardFusionResponse {
+  verdict: ActionVerdict;
+  totalRiskScore: number;
+  riskLevel: RiskLevel;
+  haversineDistanceKm: number;
+  haversineSpeedKmh: number;
+  requireBiometricC06: boolean;
+  factors: { key: string; label: string; score: number; maxWeight: number; triggered: boolean; explanation: string }[];
+  summary: string;
+}
+
+const DASHBOARD_FACTOR_KEY: Record<RiskFactorId, string> = {
+  LEGAL_LIMIT: "QD2345_THRESHOLD",
+  RECIPIENT_TRUST: "NEW_RECIPIENT",
+  NIGHT_CURFEW: "LATE_NIGHT",
+  IMPOSSIBLE_TRAVEL: "HAVERSINE_GPS",
+  REMOTE_CONTROL: "ACTIVE_CALL_RAT",
+  COMMUNITY_INTEL: "THREAT_INTEL",
+  SMURFING_VELOCITY: "SMURFING_VELOCITY",
+};
+
+const FUSION_SUMMARY: Record<ActionVerdict, string> = {
+  BLOCK: "CHẶN GIAO DỊCH: rủi ro nghiêm trọng, cần người giám hộ và chờ 30 giây.",
+  HOLD_GUARDIAN: "TẠM GIỮ GIAO DỊCH: cần người giám hộ và chờ 30 giây.",
+  WARN: "CẢNH BÁO: có dấu hiệu bất thường, hãy xác minh lại người nhận.",
+  SANITIZE: "CẢNH BÁO: có dấu hiệu bất thường, hãy xác minh lại người nhận.",
+  ALLOW: "Chưa phát hiện rủi ro đáng kể trong các dữ liệu đã gửi.",
+};
+
+const geoPoint = (latitude?: number, longitude?: number): GeoPoint | undefined =>
+  latitude === undefined || longitude === undefined ? undefined : { latitude, longitude };
+
+export function riskFusionForDashboard(req: DashboardFusionRequest, now: Date = new Date()): DashboardFusionResponse {
+  const dayMs = 86_400_000;
+  const vnMidnight = Math.floor((now.getTime() + VN_UTC_OFFSET_MS) / dayMs) * dayMs - VN_UTC_OFFSET_MS;
+  const hour = req.hourOfDay;
+  const at = hour !== undefined && Number.isInteger(hour) && hour >= 0 && hour <= 23 ? vnMidnight + hour * 3_600_000 : now.getTime();
+
+  // Dashboard chỉ gửi tổng tiền và số lệnh: chia đều phần còn lại, coi như vừa diễn ra (trường hợp xấu nhất).
+  const previousTotal = Math.max(0, Math.round((req.dailyCumulativeVnd ?? 0) - req.amountVnd) || 0);
+  const burstCount = Math.min(50, Math.max(0, Math.floor((req.recentTransferCount15m ?? 1) - 1) || 0));
+  const recentTransfers: TransferRecord[] =
+    burstCount > 0
+      ? Array.from({ length: burstCount }, () => ({
+          amountVnd: Math.max(1, Math.floor(previousTotal / burstCount)),
+          timestamp: new Date(at).toISOString(),
+        }))
+      : previousTotal > 0
+        ? [{ amountVnd: previousTotal, timestamp: new Date(vnMidnight).toISOString() }]
+        : [];
+  const recipient = req.recipientAccount ? tryLookup(req.recipientAccount, "BANK_ACCOUNT") : null;
+  const previous = geoPoint(req.prevLat, req.prevLng);
+  const elapsedMs = Math.max(0, req.elapsedMinutes ?? 15) * 60_000;
+
+  let result;
+  try {
+    result = assessRiskFusion(
+      {
+        amountVnd: req.amountVnd,
+        timestamp: new Date(at).toISOString(),
+        recipientAccount: recipient ? req.recipientAccount : undefined,
+        recentTransfers,
+        recipient: req.isNewRecipient === undefined ? undefined : { previousTransferCount: req.isNewRecipient ? 0 : 1 },
+        currentLocation: geoPoint(req.currLat, req.currLng),
+        previousSession: previous && { ...previous, timestamp: new Date(at - elapsedMs).toISOString() },
+        // Một cờ gộp hai tín hiệu: tính theo mức nặng hơn.
+        session: req.activeCallOrAccessibility === undefined ? undefined : { untrustedAccessibilityService: req.activeCallOrAccessibility },
+      },
+      now,
+    );
+  } catch (err) {
+    if (!(err instanceof IntelInputError)) throw err;
+    return {
+      verdict: "WARN",
+      totalRiskScore: 0,
+      riskLevel: "LOW",
+      haversineDistanceKm: 0,
+      haversineSpeedKmh: 0,
+      requireBiometricC06: false,
+      factors: [],
+      summary: `CHƯA CHẤM ĐIỂM: ${err.message}`,
+    };
+  }
+
+  return {
+    verdict: result.verdict,
+    totalRiskScore: result.riskScore,
+    riskLevel: result.riskLevel,
+    haversineDistanceKm: result.travel?.distanceKm ?? 0,
+    haversineSpeedKmh: result.travel?.speedKmh ?? 0,
+    requireBiometricC06: result.requireBiometricC06,
+    factors: result.factors.map((f, i) => ({
+      key: DASHBOARD_FACTOR_KEY[f.id],
+      label: `${i + 1}. ${f.name}`,
+      score: f.points,
+      maxWeight: f.maxPoints,
+      triggered: f.status === "TRIGGERED",
+      explanation:
+        f.id === "REMOTE_CONTROL" && f.status === "TRIGGERED"
+          ? "Đang có cuộc gọi lạ hoặc ứng dụng giữ quyền Trợ năng; dashboard không phân biệt nên tính theo mức nặng hơn."
+          : f.reason,
+    })),
+    summary: FUSION_SUMMARY[result.verdict] + (result.requireBiometricC06 ? " Bắt buộc xác thực khuôn mặt C06." : ""),
+  };
+}
+
+export interface DashboardGuardianResponse {
+  status: string;
+  ok: boolean;
+  message: string;
+  auditHash?: string;
+  [field: string]: unknown;
+}
+
+// M4 dùng challengeId ngắn thay cho token đã ký; token chỉ nằm ở server.
+const dashboardTokens = new Map<string, { token: string; expiresAt: number }>();
+const MAX_DASHBOARD_TOKENS = 10_000;
+const FROZEN_CHALLENGE_ID = "KHOA-KHAN-CAP";
+
+const GUARDIAN_STATUS: Record<string, string> = {
+  PANIC_LOCKED: "PANIC_FROZEN_24H",
+  PIN_LOCKED: "LOCKED_BRUTEFORCE",
+  INVALID_PIN: "INVALID_PIN",
+  INVALID_PIN_FORMAT: "INVALID_PIN",
+  COOLING_OFF_ACTIVE: "COOLING_OFF",
+  CHALLENGE_REPLAYED: "ALREADY_DECIDED",
+  CHALLENGE_EXPIRED: "EXPIRED",
+};
+
+/**
+ * M4 coi mọi mã 4xx là M3 hỏng và tự mở phiên giám hộ cục bộ, tức là bỏ qua khóa khẩn cấp và bộ đếm PIN thật.
+ * Vì vậy mọi từ chối nghiệp vụ được trả trong data với ok = false.
+ */
+function guardianReply(run: () => DashboardGuardianResponse): DashboardGuardianResponse {
+  try {
+    return run();
+  } catch (err) {
+    if (!(err instanceof IntelInputError)) throw err;
+    return { status: GUARDIAN_STATUS[err.code] ?? err.code, ok: false, message: err.message, ...err.details };
+  }
+}
+
+export function guardianChallengeForDashboard(
+  req: { account?: string; amountVnd?: number; guardianPhone?: string },
+  now: Date = new Date(),
+): DashboardGuardianResponse {
+  const reply = guardianReply(() => {
+    const created = createGuardianChallenge(
+      { protectedAccount: req.account as string, amountVnd: req.amountVnd as number, requestHold: true },
+      now,
+    );
+    const challenge = created.challenge!;
+    for (const [id, saved] of dashboardTokens) if (saved.expiresAt <= now.getTime()) dashboardTokens.delete(id);
+    if (dashboardTokens.size >= MAX_DASHBOARD_TOKENS) {
+      throw new IntelInputError("TOO_MANY_CHALLENGES", "Hệ thống đang có quá nhiều phiên chờ duyệt, vui lòng thử lại sau.");
+    }
+    dashboardTokens.set(challenge.challengeId, { token: created.challengeToken!, expiresAt: Date.parse(challenge.expiresAt) });
+    const phone = req.guardianPhone ? tryLookup(String(req.guardianPhone), "PHONE")?.maskedValue : undefined;
+    return {
+      status: "COOLING_OFF",
+      ok: true,
+      challengeId: challenge.challengeId,
+      accountMasked: challenge.accountMasked,
+      guardianPhoneMasked: phone ?? null,
+      amountVnd: challenge.amountVnd,
+      coolingOffSeconds: created.coolingOffSeconds,
+      maxPinAttempts: 3,
+      message: `Đã tạm giữ giao dịch ${created.coolingOffSeconds} giây. Người giám hộ${phone ? ` (${phone})` : ""} cần nhập PIN để duyệt.`,
+    };
+  });
+  return reply.ok ? reply : { challengeId: reply.status === "PANIC_FROZEN_24H" ? FROZEN_CHALLENGE_ID : "", coolingOffSeconds: 0, ...reply };
+}
+
+export function guardianDecideForDashboard(
+  req: { challengeId: string; decision: "APPROVE" | "REJECT"; pin: string },
+  now: Date = new Date(),
+): DashboardGuardianResponse {
+  if (req.challengeId === FROZEN_CHALLENGE_ID) {
+    return { status: "PANIC_FROZEN_24H", ok: false, message: "Tài khoản đang bị khóa khẩn cấp, không có lệnh nào để duyệt." };
+  }
+  const saved = dashboardTokens.get(req.challengeId);
+  if (!saved) {
+    return { status: "NOT_FOUND", ok: false, message: "Không tìm thấy phiên tạm giữ. Hãy bấm tạo lệnh tạm giữ 30 giây trước." };
+  }
+  return guardianReply(() => {
+    const result = decideGuardianChallenge({ challengeToken: saved.token, decision: req.decision, pin: req.pin }, now);
+    return {
+      status: result.transferReleased ? "APPROVED" : "REJECTED",
+      ok: true,
+      message: result.transferReleased
+        ? "Người giám hộ đã duyệt bằng PIN. Lệnh chuyển được giải phóng."
+        : "Người giám hộ đã từ chối. Lệnh chuyển không được thực hiện.",
+      auditHash: result.auditHash,
+    };
+  });
+}
+
+export function panicLockForDashboard(
+  req: { account?: string; pin?: string; challengeId?: string; reason?: string },
+  now: Date = new Date(),
+): DashboardGuardianResponse {
+  const reply = guardianReply(() => {
+    const account = req.account as string;
+    const lock = req.pin === undefined ? panicLockUnregisteredAccount(account, now) : panicLockAccount({ protectedAccount: account, pin: req.pin }, now);
+    return {
+      status: "PANIC_FROZEN_24H",
+      ok: true,
+      accountMasked: lock.accountMasked,
+      lockedHours: 24,
+      lockedUntil: lock.panicLockedUntil,
+      freezeCode: `PANIC-${lock.auditHash.slice(0, 12).toUpperCase()}`,
+      message: `KHÓA KHẨN CẤP 24 GIỜ: Anti-Scam từ chối mọi lệnh mới từ tài khoản ${lock.accountMasked} đến ${lock.panicLockedUntil}.`,
+      auditHash: lock.auditHash,
+    };
+  });
+  return reply.ok ? reply : { freezeCode: "CHƯA KHÓA", ...reply };
 }
