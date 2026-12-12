@@ -1,0 +1,30 @@
+# Git & VCS
+.git
+.gitignore
+
+# Secrets & Environment (CIS-4.10-IGN)
+.env
+.env.*
+!.env.example
+
+# Node & Build Caches
+node_modules
+**/node_modules
+dist
+**/dist
+.next
+**/.next
+coverage
+*.tsbuildinfo
+
+# Local Runtime Caches & Logs
+**/.cache
+**/.local-threat-cache.json
+*.log
+
+# IDE / Agent / Temp
+.antigravity
+.cursor
+.vscode
+.tmp-*
+security-qa/reports
