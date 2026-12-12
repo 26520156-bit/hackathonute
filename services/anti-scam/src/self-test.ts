@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 /** Chạy từ thư mục gốc: npx tsx services/anti-scam/src/self-test.ts */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -233,6 +234,11 @@ const postHttp = async (name: string, body: unknown) => {
 };
 
 const tests: [string, () => void | Promise<void>][] = [
+  ["đóng gói: intel-hub nằm trong bản build cho Vercel", async () => {
+    const { build } = await import("esbuild");
+    const { metafile } = await build({ entryPoints: [fileURLToPath(new URL("./index.ts", import.meta.url))], bundle: true, platform: "node", format: "cjs", write: false, metafile: true, logLevel: "silent" });
+    assert.ok(Object.keys(metafile.inputs).some((file) => file.endsWith("intel-hub/guardian-escrow.ts")), "thiếu intel-hub: web sẽ rơi sang bản dự phòng");
+  }],
   ["registry: >= 40 mẫu, tra cứu được hết, không lưu số thô", () => {
     assert.ok(SEED_INDICATORS.length >= 40);
     const dump = dumpRegistry();

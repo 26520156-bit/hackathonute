@@ -467,11 +467,10 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     return;
   }
 
-  // Ủy quyền động các route /api/v1/scam/intel/* sang ./intel-hub/index.js (an toàn khi phát triển song song)
+  // Đường dẫn phải là chuỗi viết thẳng: để trong biến thì esbuild không đóng phân hệ này vào gói Vercel.
   if (pathname.startsWith("/api/v1/scam/intel/")) {
     try {
-      const intelHubPath = "./intel-hub/index.js";
-      const hub = (await import(intelHubPath)) as IntelHubModule;
+      const hub: IntelHubModule = await import("./intel-hub/index");
       const handler = hub.handleIntelHubRequest ?? hub.handleIntelRequest ?? hub.default;
       if (typeof handler === "function") {
         const handled = await handler(req, res, { pathname, rawBody, secHeaders, started });

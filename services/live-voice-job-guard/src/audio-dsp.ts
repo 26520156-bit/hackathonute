@@ -271,7 +271,12 @@ function estimateFramePitchHz(samples: Float32Array, start: number, len: number,
   return bestLag > 0 && bestCorr > 0.0002 ? sampleRate / bestLag : 0;
 }
 
+/** Dưới mức này thì chưa đủ tiếng nói để kết luận giọng thật hay giả. */
+const MIN_SOUND_SEC = 0.5;
+
 function scoreDeepfakeMetrics(params: {
+  /** Tiếng lấy từ thẻ cuộc gọi: Meet, Zoom lọc ồn nên khoảng nghỉ của người thật cũng là số 0 tuyệt đối. */
+  callAudio?: boolean;
   sampleRate: number;
   rms: number;
   zeroSilenceRatio: number;
@@ -282,21 +287,9 @@ function scoreDeepfakeMetrics(params: {
   const findings: string[] = [];
   let score = 8;
 
-  // 1. Khoảng lặng số tuyệt đối (Unnatural Zero-Noise Silence Floor)
-  if (params.zeroSilenceRatio >= 0.14) {
-    score += 34;
-    findings.push(
-      `Phát hiện ${(params.zeroSilenceRatio * 100).toFixed(1)}% khung lặng số tuyệt đối (RMS ≈ 0) — dấu hiệu đặc trưng của giọng tổng hợp AI/TTS không có nhiễu nền micro thật.`,
-    );
-  } else if (params.zeroSilenceRatio >= 0.06) {
-    score += 18;
-    findings.push(
-      `Tỷ lệ khung lặng tuyệt đối cao (${(params.zeroSilenceRatio * 100).toFixed(1)}%), cần lưu ý lọc nhiễu/AI.`,
-    );
-  }
-
-  // 2. Cắt phổ tần số cao > 7.5 kHz (Vocoder Cutoff) — áp dụng khi băng thông mẫu đủ rộng (>= 16 kHz)
-  if (params.sampleRate >= 16_000) {
+  // 1. Cắt phổ tần số cao > 7.5 kHz (Vocoder Cutoff) — chỉ áp dụng khi mẫu ghi trên 16 kHz.
+  // Ở 16 kHz (đoạn 4 giây từ trình duyệt), dải này nằm sát mép băng thông nên giọng người thật cũng gần như bằng 0.
+  if (params.sampleRate > 16_000) {
     if (params.hfCutoffRatio < 0.0025) {
       score += 32;
       findings.push(
@@ -310,7 +303,7 @@ function scoreDeepfakeMetrics(params: {
     }
   }
 
-  // 3. Phương sai ZCR quá đồng đều
+  // 2. Phương sai ZCR quá đồng đều
   if (params.zcrVariance < 0.00035) {
     score += 16;
     findings.push(
@@ -318,11 +311,27 @@ function scoreDeepfakeMetrics(params: {
     );
   }
 
-  // 4. Pitch Jitter quá đều nhân tạo
+  // 3. Pitch Jitter quá đều nhân tạo
   if (params.pitchJitter >= 0 && params.pitchJitter < 0.0055) {
     score += 20;
     findings.push(
       `Độ rung cao độ Pitch Jitter quá phẳng (${(params.pitchJitter * 100).toFixed(2)}%), đặc trưng giọng clone AI.`,
+    );
+  }
+
+  // 4. Khoảng lặng số tuyệt đối (Unnatural Zero-Noise Silence Floor)
+  // Trong cuộc gọi, im lặng chỉ củng cố dấu hiệu khác, không tự nó là dấu hiệu.
+  if (params.callAudio && score < 40) {
+    // Chưa có dấu hiệu nào khác.
+  } else if (params.zeroSilenceRatio >= 0.14) {
+    score += 34;
+    findings.push(
+      `Phát hiện ${(params.zeroSilenceRatio * 100).toFixed(1)}% khung lặng số tuyệt đối (RMS ≈ 0) — dấu hiệu đặc trưng của giọng tổng hợp AI/TTS không có nhiễu nền micro thật.`,
+    );
+  } else if (params.zeroSilenceRatio >= 0.06) {
+    score += 18;
+    findings.push(
+      `Tỷ lệ khung lặng tuyệt đối cao (${(params.zeroSilenceRatio * 100).toFixed(1)}%), cần lưu ý lọc nhiễu/AI.`,
     );
   }
 
@@ -346,7 +355,7 @@ function scoreDeepfakeMetrics(params: {
 /**
  * Phân tích sâu tín hiệu âm thanh .WAV bằng Radix-2 FFT + phân tích miền thời gian.
  */
-export function analyzeWavBufferDeepfake(buf: Buffer): AudioDeepfakeAnalysis {
+export function analyzeWavBufferDeepfake(buf: Buffer, callAudio = false): AudioDeepfakeAnalysis {
   const wav = parseWavPcm(buf);
   const { samples, sampleRate, durationSec } = wav;
 
@@ -388,6 +397,9 @@ export function analyzeWavBufferDeepfake(buf: Buffer): AudioDeepfakeAnalysis {
     }
   }
 
+  if (((numFrames - zeroSilenceFrames) * frameLen) / sampleRate < MIN_SOUND_SEC) {
+    return { ...notAnalyzed(), source: "WAV_BINARY_FFT", sampleRate, durationSec };
+  }
   const zeroSilenceRatio = zeroSilenceFrames / numFrames;
 
   // Phương sai ZCR
@@ -466,6 +478,7 @@ export function analyzeWavBufferDeepfake(buf: Buffer): AudioDeepfakeAnalysis {
   }
 
   const scored = scoreDeepfakeMetrics({
+    callAudio,
     sampleRate,
     rms,
     zeroSilenceRatio,
@@ -538,16 +551,21 @@ export function analyzeClientAudioMetrics(m: ClientAudioMetrics): AudioDeepfakeA
 export function analyzeAudioInput(params: {
   pcmBase64?: string;
   audioMetrics?: ClientAudioMetrics;
+  callAudio?: boolean;
 }): AudioDeepfakeAnalysis {
   const rawB64 = (params.pcmBase64 ?? "").trim();
   if (rawB64.length > 0) {
     const cleaned = rawB64.replace(/^data:[^;]+;base64,/i, "").replace(/\s+/g, "");
     const buf = Buffer.from(cleaned, "base64");
-    return analyzeWavBufferDeepfake(buf);
+    return analyzeWavBufferDeepfake(buf, params.callAudio);
   }
   if (params.audioMetrics && typeof params.audioMetrics === "object") {
     return analyzeClientAudioMetrics(params.audioMetrics);
   }
+  return notAnalyzed();
+}
+
+function notAnalyzed(): AudioDeepfakeAnalysis {
   return {
     analyzed: false,
     source: "NONE",

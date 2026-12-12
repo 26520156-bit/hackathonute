@@ -144,6 +144,21 @@ async function main(): Promise<void> {
     check(synthDsp.metrics.hfCutoffRatio < 0.0025, "Synthetic TTS detects >7.5kHz vocoder cutoff", `got ${synthDsp.metrics.hfCutoffRatio}`);
     check(synthDsp.spectrumBands.length === 16, "Synthetic TTS outputs 16 spectrum bands");
 
+    // Đoạn 4 giây 16 kHz như trình duyệt gửi lên: khoảng nghỉ không phải là giọng AI.
+    const live = async (speechSec: number, captureMode: string) => {
+      const wav = synthesizeTestWavBuffer("human", 4, 16_000);
+      wav.fill(0, 44 + Math.floor(speechSec * 16_000) * 2);
+      return (await runHttpJson(`${baseUrl}/api/v1/voice-job/live-call/analyze-chunk`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionId: `quiet-${speechSec}-${captureMode}`, captureMode, pcmBase64: wav.toString("base64"), offlineMode: true }) })).json as any;
+    };
+    for (const mode of ["INTERNAL_SYSTEM_AUDIO", "EXTERNAL_MIC"]) {
+      const quiet = await live(0, mode);
+      check(quiet.safetyLevel === "SAFE" && quiet.safetyMeterScore === 0 && quiet.audioDeepfake.verdict === "NOT_ANALYZED" && !quiet.shouldTriggerAlarm, `Im lặng không bị báo giọng AI (${mode})`, `${quiet.safetyLevel} ${quiet.safetyMeterScore}`);
+    }
+    for (const sec of [1, 2, 3.2, 4]) {
+      const turn = await live(sec, "INTERNAL_SYSTEM_AUDIO");
+      check(turn.safetyLevel === "SAFE" && turn.audioDeepfake.verdict === "HUMAN_LIKELY", `Nói ${sec} giây rồi nghỉ trong cuộc gọi: an toàn`, `${turn.safetyLevel} ${turn.audioDeepfake.syntheticVoiceProbability}`);
+    }
+
     // Chặn tệp HTML & PE giả đuôi .wav
     let spoofHtmlRejected = false;
     try {

@@ -526,6 +526,7 @@ async function runAllTests(): Promise<void> {
       guardianPhone: "0600000101",
     });
     const cid = gc.json.data.challengeId;
+    assertTest("Phản hồi giữ lệnh không chứa PIN người giám hộ", !/202699|pinhint/i.test(JSON.stringify(gc.json)), JSON.stringify(gc.json.data));
     await reqJson("/api/scam/intel/guardian/decide", "POST", { challengeId: cid, decision: "APPROVE", pin: "000000" });
     await reqJson("/api/scam/intel/guardian/decide", "POST", { challengeId: cid, decision: "APPROVE", pin: "000000" });
     const pin3 = await reqJson<{ success: boolean; data: { status: string } }>("/api/scam/intel/guardian/decide", "POST", {

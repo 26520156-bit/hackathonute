@@ -184,7 +184,8 @@ let fetchPatched = false;
 
 function configureRuntimeEnv(): string {
   process.env.DISABLE_AUTO_LISTEN = "1";
-  process.env.GUARDIAN_PIN ||= "202699";
+  // PIN mẫu nằm trong mã nguồn công khai nên chỉ dùng khi chạy trên máy. Trên Vercel phải đặt biến GUARDIAN_PIN.
+  if (process.env.VERCEL !== "1") process.env.GUARDIAN_PIN ||= "202699";
   process.env.OWNER_PIN ||= "202688";
   process.env.INTEL_HASH_PEPPER ||= "hackathon2026-demo-pepper-secret";
 

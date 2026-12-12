@@ -1037,7 +1037,6 @@ interface GuardianChallengeRecord {
   amountVnd: number;
   pinSaltHex: string;
   pinDigestHex: string;
-  demoPinHint: string;
   coolingOffEndsAt: number;
   expiresAtMs: number;
   failedAttempts: number;
@@ -1065,8 +1064,9 @@ export async function createGuardianChallengeResilient(payload: {
     },
     () => {
       const challengeId = `GRD-${randomUUID()}`;
-      const demoPin = "202699";
-      const hashed = hashSecretWithScrypt(demoPin);
+      // Không có PIN cấu hình thì sinh ngẫu nhiên: không ai duyệt được, lệnh vẫn bị giữ. PIN không bao giờ gửi về trình duyệt.
+      const configured = process.env.GUARDIAN_PIN ?? "";
+      const hashed = hashSecretWithScrypt(/^\d{6}$/.test(configured) ? configured : randomUUID());
       const nowMs = Date.now();
       const rec: GuardianChallengeRecord = {
         challengeId,
@@ -1074,7 +1074,6 @@ export async function createGuardianChallengeResilient(payload: {
         amountVnd: Number(payload.amountVnd ?? 29_500_000),
         pinSaltHex: hashed.saltHex,
         pinDigestHex: hashed.digestHex,
-        demoPinHint: demoPin,
         coolingOffEndsAt: nowMs + 30_000,
         expiresAtMs: nowMs + 10 * 60_000,
         failedAttempts: 0,
@@ -1091,9 +1090,8 @@ export async function createGuardianChallengeResilient(payload: {
           amountVnd: rec.amountVnd,
           coolingOffSeconds: 30,
           maxPinAttempts: 3,
-          demoPinHint: demoPin,
           status: rec.status,
-          message: "Đã tạm giữ giao dịch 30 giây Cooling-Off & gửi thông báo tới Người Giám Hộ (PIN demo: 202699).",
+          message: "Đã tạm giữ giao dịch 30 giây Cooling-Off & gửi thông báo tới Người Giám Hộ.",
         },
         started,
         "GUARDIAN_ESCROW_CHALLENGE",

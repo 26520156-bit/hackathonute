@@ -224,6 +224,7 @@ export async function analyzeLiveCallChunk(
   const audioDeepfake = analyzeAudioInput({
     pcmBase64: input.pcmBase64,
     audioMetrics: input.audioMetrics,
+    callAudio: captureMode === "INTERNAL_SYSTEM_AUDIO",
   });
 
   // 3. Tầng 2 — Streaming Vietnamese Scam NLP + Psychological Escalation Tracker (theo sessionId)
