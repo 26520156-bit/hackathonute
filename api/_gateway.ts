@@ -543,19 +543,24 @@ function resolveRouteTarget(pathname: string): {
   ) {
     return { port: 4002, rewrittenPath: pathname, mountPrefix: null };
   }
-  if (pathname.startsWith("/api/v1/bot") || pathname.startsWith("/webhook/")) {
+  if (pathname.startsWith("/api/v1/bot") || pathname.startsWith("/api/bot/") || pathname.startsWith("/webhook/")) {
     return { port: 4003, rewrittenPath: pathname, mountPrefix: null };
   }
-  if (pathname.startsWith("/api/v1/soc")) {
+  if (pathname.startsWith("/api/v1/soc") || pathname.startsWith("/api/soc/")) {
     return { port: 4004, rewrittenPath: pathname, mountPrefix: null };
   }
-  if (pathname.startsWith("/api/v1/sandbox")) {
+  if (pathname.startsWith("/api/v1/sandbox") || pathname.startsWith("/api/sandbox/")) {
     return { port: 4005, rewrittenPath: pathname, mountPrefix: null };
   }
   if (pathname.startsWith("/api/v1/mcp") || pathname === "/mcp") {
     return { port: 4006, rewrittenPath: pathname, mountPrefix: null };
   }
-  if (pathname.startsWith("/api/v1/taxii") || pathname === "/taxii2" || pathname.startsWith("/taxii2/")) {
+  if (
+    pathname.startsWith("/api/v1/taxii") ||
+    pathname.startsWith("/api/exchange/") ||
+    pathname === "/taxii2" ||
+    pathname.startsWith("/taxii2/")
+  ) {
     return { port: 4007, rewrittenPath: pathname, mountPrefix: null };
   }
   if (pathname.startsWith("/api/v1/pos") || pathname === "/widget" || pathname.startsWith("/widget/")) {
