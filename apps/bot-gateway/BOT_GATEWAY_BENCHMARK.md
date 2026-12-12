@@ -1,16 +1,16 @@
 # @hackathon/bot-gateway V2.0 — 1,000-Message Concurrent Benchmark Report
 
-- **Generated:** 2026-12-12T07:19:40.801Z
+- **Generated:** 2026-12-12T17:52:08.212Z
 - **Workload:** 1,000 mixed signed multi-channel requests (Telegram + Zalo OA v3 + Meta Messenger X-Hub-Signature-256 + Telco Fake BTS SMS + Slack HMAC-SHA256)
 - **Concurrency:** 50 parallel workers
 - **Success Rate:** 1000/1000 (100.00%)
-- **Total Duration:** 367.7 ms
-- **Throughput:** **2719 messages/sec**
-- **Avg Latency:** 17.90 ms
-- **P50 Latency:** 14.77 ms
-- **P95 Latency:** 36.46 ms
-- **P99 Latency:** 57.53 ms
-- **Total Assertions Verified:** 250/250
+- **Total Duration:** 811.8 ms
+- **Throughput:** **1232 messages/sec**
+- **Avg Latency:** 39.72 ms
+- **P50 Latency:** 31.60 ms
+- **P95 Latency:** 97.44 ms
+- **P99 Latency:** 138.88 ms
+- **Total Assertions Verified:** 255/255
 
 ## Security & V2.0 Invariants Verified
 - Constant-time authentication (`timingSafeStringEqual`) across Telegram, Zalo OA v3, Meta Messenger (`X-Hub-Signature-256`), and Slack HMAC-SHA256

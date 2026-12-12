@@ -47,12 +47,13 @@
 
 ---
 
-### Câu 6: Sản phẩm chống lừa đảo xử lý rất nhiều số CCCD, SĐT, STK ngân hàng — hệ thống bảo vệ quyền riêng tư theo Luật 91/2025/QH15 (kế thừa NĐ 13) bằng cơ chế kỹ thuật nào?
-- **Trả lời sắc bén:** Chúng em thực thi **Privacy-by-Design & Zero-Storage** xuyên suốt 4 tầng:
-  1. **Trước khi ra LLM ngoài (`:4001` & `:4002`):** Bắt buộc qua `redactPiiForLlm` + **PII Vault AES-256-GCM** (dùng token mã hóa thay thế, không bao giờ gửi CCCD/SĐT/API Key thô ra nhà cung cấp LLM quốc tế).
-  2. **Kiểm định toán học CCCD 63 tỉnh (`:4002`):** Xác thực hoàn toàn trong bộ nhớ tạm `< 1ms`, **tuyệt đối không ghi số CCCD thô xuống log, RAM cache hay ổ đĩa**; mọi kết quả trả ra chỉ chứa bản che (`079******123`).
-  3. **Sàn Tình báo TAXII 2.1 (`:4007`):** Cài sẵn **STIX PII Scrubber** tự động chặn mọi gói tình báo chứa CCCD, SĐT hoặc tên công dân chưa ẩn danh trước khi phát tán liên ngân hàng, gắn nhãn lưu trữ nội địa `VN_LOCALIZATION_ND53` và đồng hồ SLA xử lý khiếu nại **72 giờ**.
-  4. **Biểu mẫu sự cố 72h & DPIA (`:4010`):** Xuất sẵn Mẫu 08 (thông báo vi phạm 72h) & Mẫu 09 (chuyển dữ liệu xuyên biên giới) đã che sạch 100% PII thô.
+### Câu 6: Sản phẩm chống lừa đảo xử lý rất nhiều số CCCD, SĐT, STK ngân hàng — hệ thống bảo vệ quyền riêng tư theo Luật 91/2025/QH15 (thay thế NĐ 13/2023) bằng cơ chế kỹ thuật nào?
+- **Trả lời sắc bén:** Chúng em thực thi **Privacy-by-Design, Khiên PII ALLOW/DENY & Zero-Storage** xuyên suốt 5 tầng:
+  1. **Khiên PII ALLOW/DENY trên Trình duyệt & Màn hình (`/` & `:4012`):** Chặn tức thì thao tác dán CCCD/SĐT/API Key ngay tại ô nhập liệu và yêu cầu đồng ý rõ ràng **ALLOW / DENY** trước khi quay màn hình live hay quét khuôn mặt Mobile.
+  2. **Trước khi ra LLM ngoài (`:4001` & `:4002`):** Bắt buộc qua `redactPiiForLlm` + **PII Vault AES-256-GCM** (dùng token mã hóa thay thế, không bao giờ gửi CCCD/SĐT/API Key thô ra nhà cung cấp LLM quốc tế).
+  3. **Kiểm định toán học CCCD 63 tỉnh (`:4002`):** Xác thực hoàn toàn trong bộ nhớ tạm `< 1ms`, **tuyệt đối không ghi số CCCD thô xuống log, RAM cache hay ổ đĩa**; mọi kết quả trả ra chỉ chứa bản che (`079******123`).
+  4. **Sàn Tình báo TAXII 2.1 (`:4007`):** Cài sẵn **STIX PII Scrubber** tự động chặn mọi gói tình báo chứa CCCD, SĐT, STK thô hoặc tên công dân chưa ẩn danh trước khi phát tán liên ngân hàng (HTTP 422/400), gắn nhãn lưu trữ nội địa `VN_LOCALIZATION_ND53` và đồng hồ SLA xử lý khiếu nại **72 giờ**.
+  5. **Biểu mẫu sự cố 72h & DPIA (`:4010`):** Xuất sẵn Mẫu 08 (thông báo vi phạm 72h theo Điều 23 Luật 91/2025) & Mẫu 09 (chuyển dữ liệu xuyên biên giới theo Điều 20 Luật 91/2025) đã che sạch 100% PII thô.
 - **Dẫn chứng thực tế:** `shared/security-core/src/pii-masking.ts`, `services/anti-scam/forensics-v2/cccd-math-validator.ts`, `services/threat-intel-exchange/src/legal-retention-policy.ts`.
 
 ---
@@ -72,7 +73,7 @@
   2. **Byzantine-Resistant Weighted Quorum:** Một nguồn duy nhất (kể cả bị chiếm quyền) chỉ đưa chỉ báo vào trạng thái `UNVERIFIED` hoặc `SUSPICIOUS`; chỉ khi đạt đủ trọng số đồng thuận độc lập từ nhiều tổ chức (Ngân hàng Tier-1 = 0.45, Cơ quan/SOC = 0.50, Nhà mạng = 0.30, Cộng đồng = 0.15) mới tự động kích hoạt `CONFIRMED_MALICIOUS` và bắn Webhook ký HMAC-SHA256.
   3. **Exponential Time-Decay (chu kỳ bán rã 30 ngày):** Chỉ báo cũ không còn tái xác nhận sẽ tự giảm điểm rủi ro, tránh chặn oan tài nguyên đã thu hồi.
   4. **Cơ chế Khiếu nại minh bạch (`POST /api/exchange/disputes`):** Gỡ chặn có kiểm duyệt kèm chuỗi nhật ký SHA-256 và SLA 72 giờ.
-- **Dẫn chứng thực tế:** `services/threat-intel-exchange/src/quorum-engine.ts`, `EXCHANGE_BENCHMARK.md` (**306/306 PASS, 2,487.4 TPS**).
+- **Dẫn chứng thực tế:** `services/threat-intel-exchange/src/quorum-engine.ts`, `EXCHANGE_BENCHMARK.md` (**312/312 PASS, 2,552 TPS**, chặn XSS/SQLi/dãy số thô theo Luật 91/2025/QH15).
 
 ---
 

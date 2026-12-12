@@ -63,6 +63,38 @@ html, body {
   font-family: "Inter", system-ui, -apple-system, sans-serif;
   line-height: 1.5;
   min-height: 100vh;
+  overflow-x: hidden;
+  max-width: 100vw;
+}
+
+.kbd-hint {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  margin-top: -4px;
+}
+
+@keyframes sbSpin {
+  to { transform: rotate(360deg); }
+}
+
+button.is-loading {
+  opacity: 0.78;
+  cursor: wait;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+button.is-loading::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: sbSpin 0.65s linear infinite;
+  flex-shrink: 0;
 }
 
 .hidden { display: none !important; }
@@ -821,6 +853,35 @@ body[data-theme="dark"] .chat-msg.user { color: #0e1624; }
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.geo-inline-label {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.geo-layer-select {
+  width: auto;
+  min-width: 220px;
+  max-width: 100%;
+}
+
+.geo-coord-form {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.geo-coord-form input {
+  flex: 1 1 240px;
+  min-width: 0;
 }
 
 .geo-layout {
@@ -972,8 +1033,51 @@ body[data-theme="dark"] .chat-msg.user { color: #0e1624; }
 .geo-kv span { color: var(--ink-2); }
 
 @media (max-width: 980px) {
-  .split-2, .copilot-grid, .compare-grid, .port-grid, .wire-meta-grid, .field-grid, .field-grid.three-col, .preset-grid, .geo-layout {
-    grid-template-columns: 1fr;
+  .split-2, .copilot-grid, .compare-grid, .port-grid, .wire-meta-grid, .field-grid, .field-grid.three-col, .preset-grid, .geo-layout, .shield-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .geo-canvas-wrap { height: 420px; }
+  .container, .topbar-inner, .main-shell {
+    padding-left: 12px;
+    padding-right: 12px;
+    max-width: 100%;
+  }
+  .card, .compare-box, .port-card, .stage-row, .verdict-banner, .info-banner, .meta-strip, .wire-metric, .shield-item, .brand, .header-actions {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .stage-row {
+    grid-template-columns: 36px minmax(0, 1fr);
+  }
+  .guardian-top {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .guardian-controls input {
+    min-width: 0;
+    width: 100%;
+  }
+  .geo-layer-select {
+    min-width: 0;
+    width: 100%;
+  }
+  .geo-inline-label {
+    width: 100%;
+  }
+  .geo-hud-top {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .geo-canvas-wrap { height: 390px; }
+  .tab-btn, .sub-pill, .btn-soft, .btn-primary, .btn-danger, .quick-btn {
+    min-height: 44px;
+    max-width: 100%;
+    white-space: normal;
+  }
+  .input-field, select, textarea, input[type="text"], input[type="number"], input[type="password"] {
+    font-size: 16px;
+    max-width: 100%;
+    min-width: 0;
+  }
 }

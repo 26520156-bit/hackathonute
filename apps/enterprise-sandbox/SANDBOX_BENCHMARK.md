@@ -1,14 +1,14 @@
 # Enterprise Live Sandbox (:4005) — Automated Self-Test & Load Benchmark
 
-- **Generated At:** 2026-12-12T10:18:24.113Z
+- **Generated At:** 2026-12-12T17:52:14.390Z
 - **Assertions Passed:** 277 / 277
 - **Total Requests:** 1000 (Concurrency: 50)
 - **Success Rate:** 1000/1000 (100.00%)
-- **Throughput:** **1,877 req/s**
-- **Latency P50:** 21.16 ms
-- **Latency P95:** 65.23 ms
-- **Latency P99:** 78.86 ms
-- **HTML-ID <-> JS Integrity:** 0 broken IDs (127 verified), 0 JS syntax errors
+- **Throughput:** **1,629 req/s**
+- **Latency P50:** 24.04 ms
+- **Latency P95:** 56.46 ms
+- **Latency P99:** 76.50 ms
+- **HTML-ID <-> JS Integrity:** 0 broken IDs (133 verified), 0 JS syntax errors
 
 ## Verified Workloads
 1. VietSafe Digital Bank Transfer (7-Factor Risk Fusion + Haversine GPS + Keystroke RAT Biometrics + 30s Guardian Escrow & 3x PIN Lockout)

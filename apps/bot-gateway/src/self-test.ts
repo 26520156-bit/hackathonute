@@ -754,6 +754,52 @@ async function runHttpTests(): Promise<void> {
       check(`Telco Clean (${tc.senderBrandname}) spoofDetected=false`, j.spoofDetected === false);
     }
 
+    // Regression: Unknown / Impersonation Brandnames & ALL-CAPS lockout WITHOUT Fake BTS checkboxes
+    const telcoRegressionCases = [
+      {
+        label: "Unknown brandname 'vietgangbang' + 2G_GSM + ALL-CAPS lockout (no checkboxes)",
+        payload: { carrier: "VIETTEL", senderBrandname: "vietgangbang", networkTech: "2G_GSM", btsCellMismatch: false, senderRouteUnverified: false, smsBody: "TÀI KHOẢN QUÝ KHÁCH ĐÃ BỊ KHÓA" },
+        minRisk: 80,
+      },
+      {
+        label: "Impersonation brandname 'VCB-Verify' + ALL-CAPS lockout (4G_LTE, no checkboxes)",
+        payload: { carrier: "VIETTEL", senderBrandname: "VCB-Verify", networkTech: "4G_LTE", btsCellMismatch: false, senderRouteUnverified: false, smsBody: "TÀI KHOẢN QUÝ KHÁCH ĐÃ BỊ KHÓA" },
+        minRisk: 80,
+      },
+      {
+        label: "Impersonation brandname 'CongAnVN' + coercion (4G_LTE, no checkboxes)",
+        payload: { carrier: "VNPT", senderBrandname: "CongAnVN", networkTech: "4G_LTE", btsCellMismatch: false, senderRouteUnverified: false, smsBody: "Tài khoản quý khách liên quan rửa tiền, giữ bí mật và xác minh ngay!" },
+        minRisk: 70,
+      },
+    ];
+    for (const rc of telcoRegressionCases) {
+      const r = await fetch(`${BASE_URL}/webhooks/sms-telco`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(rc.payload),
+      });
+      const j = (await r.json()) as Record<string, unknown>;
+      check(`Telco Regression: ${rc.label}`, r.status === 200 && j.spoofDetected === true && Number(j.riskScore) >= rc.minRisk, `score=${String(j.riskScore)} action=${String(j.action)}`);
+    }
+
+    // Regression: Empty SMS body returns 400 Vietnamese error cleanly (never hangs/undefined)
+    const telcoEmpty = await fetch(`${BASE_URL}/webhooks/sms-telco`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ carrier: "VIETTEL", senderBrandname: "Vietcombank", smsBody: "   " }),
+    });
+    const telcoEmptyJson = (await telcoEmpty.json()) as { ok?: boolean; error?: { code?: string; message?: string } };
+    check("Telco Regression: empty smsBody -> 400 EMPTY_SMS_BODY", telcoEmpty.status === 400 && telcoEmptyJson.error?.code === "EMPTY_SMS_BODY");
+
+    // Regression: Console simulator /api/bot/simulate/messenger works even when MESSENGER_APP_SECRET is enforced
+    const simMsgRes = await fetch(`${BASE_URL}/api/bot/simulate/messenger`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ senderId: "sim-fb-1", text: "Nhân viên MBBank yêu cầu bấm https://mbbamk-login.top và đọc mã OTP!" }),
+    });
+    const simMsgJson = (await simMsgRes.json()) as Record<string, unknown>;
+    check("Console Simulator /api/bot/simulate/messenger -> 200 BLOCK (no undefined)", simMsgRes.status === 200 && simMsgJson.verdict === "BLOCK" && Number(simMsgJson.riskScore) >= 60 && typeof simMsgJson.auditHash === "string" && simMsgJson.auditHash.length === 64);
+
     // === 7d. V2.0 TELEGRAM .WAV DEEPFAKE AUDIO FORENSICS & MAGIC BYTES ===
     const deepfakeWavB64 = buildValidWavBase64({ syntheticFlat: true, noteTag: "ElevenLabs_VoiceClone_CongAn_VNeID", sampleRate: 16000 });
     const tgWavDeepfake = await callTg({
