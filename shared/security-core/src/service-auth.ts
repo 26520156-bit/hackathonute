@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 
 /**
  * Xác thực nội bộ giữa các Microservices & Phiên Dashboard (HMAC-SHA256 Constant-Time).
@@ -64,4 +64,160 @@ export function verifySessionToken(token: string | null | undefined): {
   } catch {
     return { valid: false };
   }
+}
+
+/**
+ * Băm mật khẩu / PIN / API token bằng scryptSync với salt ngẫu nhiên 16-byte (chuẩn NIST/OWASP).
+ */
+export function hashSecretWithScrypt(
+  secret: string,
+  existingSaltHex?: string,
+): { saltHex: string; digestHex: string; algorithm: "scrypt-N16384-r8-p1" } {
+  const saltHex = existingSaltHex ?? randomBytes(16).toString("hex");
+  const derived = scryptSync(secret, Buffer.from(saltHex, "hex"), 32, { N: 16384, r: 8, p: 1 });
+  return {
+    saltHex,
+    digestHex: derived.toString("hex"),
+    algorithm: "scrypt-N16384-r8-p1",
+  };
+}
+
+/**
+ * Xác thực secret chống Timing Attack bằng scryptSync + crypto.timingSafeEqual.
+ */
+export function verifySecretWithScrypt(
+  candidate: string,
+  saltHex: string,
+  expectedDigestHex: string,
+): boolean {
+  if (!candidate || !saltHex || !expectedDigestHex) return false;
+  try {
+    const derived = scryptSync(candidate, Buffer.from(saltHex, "hex"), 32, { N: 16384, r: 8, p: 1 });
+    const expected = Buffer.from(expectedDigestHex, "hex");
+    if (derived.length !== expected.length) {
+      timingSafeEqual(derived, derived);
+      return false;
+    }
+    return timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Sinh Set-Cookie phiên an toàn đủ 3 cờ: HttpOnly + SameSite + Secure (trên HTTPS/Production) + Max-Age.
+ */
+export function buildSecureSessionCookie(
+  cookieName: string,
+  token: string,
+  options?: { maxAgeSeconds?: number; sameSite?: "Strict" | "Lax"; isHttps?: boolean },
+): string {
+  const safeName = cookieName.replace(/[^A-Za-z0-9_-]/g, "") || "aid_session";
+  const maxAge = Math.max(60, Math.min(86_400, Math.round(options?.maxAgeSeconds ?? 3600)));
+  const sameSite = options?.sameSite ?? "Lax";
+  const requireSecure = options?.isHttps === true || process.env.NODE_ENV === "production";
+  const parts = [
+    `${safeName}=${encodeURIComponent(token)}`,
+    "Path=/",
+    `Max-Age=${maxAge}`,
+    "HttpOnly",
+    `SameSite=${sameSite}`,
+  ];
+  if (requireSecure) parts.push("Secure");
+  return parts.join("; ");
+}
+
+export interface AdminAuthDecision {
+  authorized: boolean;
+  statusCode?: 401 | 403;
+  code?: string;
+  message?: string;
+  principalRole?: string;
+}
+
+const NON_ADMIN_ROLES = new Set(["user", "citizen", "guest", "viewer", "anonymous", "member"]);
+
+/**
+ * Kiểm soát quyền Quản trị (RBAC) chống leo thang đặc quyền cho route Admin
+ * (PUT /policies, POST /tenants/issue-key, GET /attacker-profiles).
+ * - Từ chối 403 ngay lập tức nếu request mang x-role: user/citizen/guest hoặc Bearer role không phải enterprise-admin.
+ * - Khi REQUIRE_ADMIN_AUTH=1 hoặc NODE_ENV=production: bắt buộc X-Admin-Token hoặc Bearer enterprise-admin hợp lệ.
+ */
+export function verifyAdminAuthorization(
+  headers: Record<string, string | string[] | undefined>,
+): AdminAuthDecision {
+  const read = (name: string): string | undefined => {
+    const v = headers[name] ?? headers[name.toLowerCase()];
+    return Array.isArray(v) ? v[0]?.trim() : v?.trim();
+  };
+
+  // 1. Chặn cứng nếu caller khai báo vai trò không phải admin (chống leo thang đặc quyền)
+  const declaredRole = read("x-role")?.toLowerCase();
+  if (declaredRole && NON_ADMIN_ROLES.has(declaredRole)) {
+    return {
+      authorized: false,
+      statusCode: 403,
+      code: "FORBIDDEN_ADMIN_REQUIRED",
+      message: `Vai trò '${declaredRole}' không có quyền thực hiện thao tác quản trị hệ thống.`,
+    };
+  }
+
+  // 2. Xác thực X-Admin-Token / X-Hub-Token hằng thời gian
+  const adminToken = read("x-admin-token") ?? read("x-hub-token");
+  const expectedAdminToken = (
+    process.env.ADMIN_API_TOKEN ||
+    process.env.HUB_SECRET_TOKEN ||
+    "AID-HUB-2026-INTERNAL"
+  ).trim();
+
+  if (adminToken) {
+    if (timingSafeStringEqual(adminToken, expectedAdminToken)) {
+      return { authorized: true, principalRole: "enterprise-admin" };
+    }
+    return {
+      authorized: false,
+      statusCode: 403,
+      code: "INVALID_ADMIN_TOKEN",
+      message: "Admin token không hợp lệ.",
+    };
+  }
+
+  // 3. Xác thực Bearer Session Token (phải còn hạn exp & role === enterprise-admin)
+  const authHeader = read("authorization");
+  if (authHeader && /^Bearer\s+/i.test(authHeader)) {
+    const bearer = authHeader.replace(/^Bearer\s+/i, "").trim();
+    const session = verifySessionToken(bearer);
+    if (!session.valid) {
+      return {
+        authorized: false,
+        statusCode: 401,
+        code: "INVALID_OR_EXPIRED_SESSION",
+        message: "Phiên đăng nhập không hợp lệ hoặc đã hết hạn.",
+      };
+    }
+    if (session.role !== "enterprise-admin") {
+      return {
+        authorized: false,
+        statusCode: 403,
+        code: "FORBIDDEN_ADMIN_REQUIRED",
+        message: `Vai trò '${session.role ?? "unknown"}' không có quyền quản trị.`,
+      };
+    }
+    return { authorized: true, principalRole: session.role };
+  }
+
+  // 4. Ở Production hoặc khi bật REQUIRE_ADMIN_AUTH=1 -> bắt buộc phải có chứng thực Admin
+  const strictRequired =
+    process.env.REQUIRE_ADMIN_AUTH === "1" || process.env.NODE_ENV === "production";
+  if (strictRequired) {
+    return {
+      authorized: false,
+      statusCode: 401,
+      code: "ADMIN_AUTH_REQUIRED",
+      message: "Yêu cầu xác thực quản trị (X-Admin-Token hoặc Bearer enterprise-admin).",
+    };
+  }
+
+  // Local demo compatibility khi không bật REQUIRE_ADMIN_AUTH và không có x-role user
+  return { authorized: true, principalRole: "local-demo-admin" };
 }

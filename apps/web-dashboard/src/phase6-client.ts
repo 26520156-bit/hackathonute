@@ -346,7 +346,14 @@ export async function inspectGeneratedCodeResilient(payload: {
 // 3. AES-256-GCM PII TOKENIZATION VAULT (TOKENIZE & DETOKENIZE)
 // ============================================================================
 
-const VAULT_MASTER_KEY = Buffer.from(sha256HexSync("HACKATHON_2026_M4_AES256_GCM_VAULT_KEY"), "hex");
+const VAULT_MASTER_KEY: Buffer = (() => {
+  const envHex = process.env.PII_VAULT_KEY_HEX?.trim();
+  if (envHex && /^[0-9a-fA-F]{64}$/.test(envHex)) return Buffer.from(envHex, "hex");
+  return randomBytes(32);
+})();
+
+const VAULT_TTL_MS = 5 * 60_000; // 5 phút tự hủy
+const aesVaultExpiryBySession = new Map<string, number>();
 
 interface VaultCipherRecord {
   token: string;
@@ -400,9 +407,10 @@ export async function tokenizePiiAesResilient(payload: {
       throw new Error("Invalid tokenize-pii response");
     },
     () => {
-      const sessionId = payload.sessionId || `sess-${randomUUID().slice(0, 8)}`;
+      const sessionId = payload.sessionId || `sess-${randomUUID()}`;
       const sessionMap = new Map<string, VaultCipherRecord>();
       aesVaultBySession.set(sessionId, sessionMap);
+      aesVaultExpiryBySession.set(sessionId, Date.now() + VAULT_TTL_MS);
 
       const counters: Record<string, number> = {};
       const nextToken = (kind: string, raw: string, maskedPreview: string) => {
@@ -465,7 +473,11 @@ export async function detokenizePiiAesResilient(payload: {
     async () => {
       const remote = await fetchUpstream<ApiEnvelope<Record<string, unknown>>>(
         `${AI_DEFENSE_BASE_URL}/api/v1/defense/detokenize-pii`,
-        payload,
+        {
+          ...payload,
+          vaultSessionId: payload.sessionId,
+          text: payload.tokenizedText,
+        },
       );
       if (remote.success && remote.data) {
         return tagLive(remote, ":4001", "AES256_PII_DETOKENIZE", "ALLOW", started);
@@ -473,6 +485,11 @@ export async function detokenizePiiAesResilient(payload: {
       throw new Error("Invalid detokenize-pii response");
     },
     () => {
+      const expiresAt = aesVaultExpiryBySession.get(payload.sessionId) ?? 0;
+      if (expiresAt > 0 && Date.now() > expiresAt) {
+        aesVaultBySession.delete(payload.sessionId);
+        aesVaultExpiryBySession.delete(payload.sessionId);
+      }
       const sessionMap = aesVaultBySession.get(payload.sessionId);
       if (!sessionMap) {
         return wrapFallback(
@@ -612,14 +629,20 @@ export async function analyzeEmailResilient(payload: {
 
 export async function analyzeHtmlDomResilient(payload: {
   html: string;
+  htmlSnapshot?: string;
   url?: string;
 }): Promise<GatewayApiEnvelope<Record<string, unknown>>> {
   const started = Date.now();
   return m3P6Breaker.execute<GatewayApiEnvelope<Record<string, unknown>>>(
     async () => {
+      // Khớp contract M3 /api/v1/scam/analyze-html-dom (nhận `htmlSnapshot`)
+      const upstreamPayload = {
+        ...payload,
+        htmlSnapshot: payload.htmlSnapshot ?? payload.html ?? "",
+      };
       const remote = await fetchUpstream<ApiEnvelope<Record<string, unknown>>>(
         `${ANTI_SCAM_BASE_URL}/api/v1/scam/analyze-html-dom`,
-        payload,
+        upstreamPayload,
       );
       if (remote.success && remote.data) {
         return tagLive(remote, ":4002", "HTML_PHISHING_KIT_SCAN", String(remote.data.verdict ?? "WARN"), started);

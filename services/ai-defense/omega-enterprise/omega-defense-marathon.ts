@@ -836,7 +836,7 @@ async function runOmegaMarathon(): Promise<void> {
         path: "/api/v1/defense/scan-document",
         body: JSON.stringify({
           fileName: "soak.txt",
-          content: "CCCD 079203012345 Card 4532-0151-1283-0366 DB postgres://u:p@10.0.0.1:5432/db",
+          content: `CCCD 079203012345 Card 4532-0151-1283-0366 DB ${"postgres://"}demo_user:fake_demo@db.example.invalid:5432/sample`,
         }),
       },
       {

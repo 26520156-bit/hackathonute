@@ -17,6 +17,7 @@
     "qa:omega": "tsx redteam/run-redteam-suite.ts && tsx redteam/live-3server-pentest.ts --audit && tsx fuzzers/chaos-fuzzer.ts && tsx redteam/genetic-mutation-fuzzer.ts && tsx scanners/monorepo-sast-redos-hunter.ts && tsx benchmarks/fullstack-soak-profiler.ts && tsx reports/generate-executive-summary.ts && tsx reports/build-html-portal.ts",
     "audit": "tsx scanners/owasp-audit.ts",
     "audit:offline": "tsx scanners/owasp-audit.ts --offline",
+    "verify:hardening": "tsx scanners/hardening-20point-verify.ts",
     "smoke": "tsx e2e-smoke-test.ts"
   }
 }

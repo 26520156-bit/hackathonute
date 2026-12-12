@@ -140,7 +140,7 @@ function getSharedPin(): string {
       sharedPin = configured;
     } else {
       sharedPin = String(randomInt(1_000_000)).padStart(6, "0");
-      console.warn(`[guardian] GUARDIAN_PIN chưa đặt hoặc không phải 6 chữ số. PIN tạm của lần chạy này: ${sharedPin}`);
+      console.warn("[guardian] GUARDIAN_PIN chưa đặt hoặc không hợp lệ; đã tự sinh PIN phiên tạm trong RAM (không in ra log để tránh lộ bí mật).");
     }
   }
   return sharedPin;

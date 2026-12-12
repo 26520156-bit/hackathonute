@@ -478,21 +478,27 @@ export async function getGraphCampaignsResilient(): Promise<
 export async function investigateGraphResilient(payload: {
   campaignId?: string;
   seedNode?: string;
+  query?: string;
   maxHops?: number;
-}): Promise<ApiEnvelope<{ campaign: ScamGraphCampaign; propagationSummary: string }>> {
+}): Promise<ApiEnvelope<Record<string, unknown>>> {
   const started = Date.now();
   return m3Phase3Breaker.execute(
     async () => {
-      const remote = await fetchJson<ApiEnvelope<{ campaign: ScamGraphCampaign; propagationSummary: string }>>(
+      // Khớp contract M3 /api/v1/scam/graph/investigate (nhận field `query`, trả verdict + nodes + edges)
+      const upstreamPayload = {
+        ...payload,
+        query: payload.query ?? payload.seedNode ?? payload.campaignId ?? "",
+      };
+      const remote = await fetchJson<ApiEnvelope<Record<string, unknown>>>(
         `${ANTI_SCAM_BASE_URL}/api/v1/scam/graph/investigate`,
         "POST",
-        payload,
+        upstreamPayload,
       );
-      if (remote.success && remote.data?.campaign) {
+      if (remote.success && remote.data) {
         auditStore.record("MULE_GRAPH_INVESTIGATE", {
           service: "anti-scam",
-          campaignId: payload.campaignId ?? "custom",
-          verdict: "WARN",
+          campaignId: payload.campaignId ?? payload.seedNode ?? "custom",
+          verdict: String(remote.data.verdict ?? "WARN"),
           latencyMs: remote.meta?.latencyMs ?? Date.now() - started,
           engine: remote.meta?.engine ?? "llm+rules",
           fallback: false,

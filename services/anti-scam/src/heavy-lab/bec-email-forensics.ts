@@ -117,7 +117,12 @@ const BEC_SCRIPT_RULES: readonly {
 
 function extractEmailDomain(headerValue?: string): string | null {
   if (!headerValue) return null;
-  const match = headerValue.match(/[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/);
+  // Tách tuyến tính theo ký tự '@' (O(n), 0 backtracking)
+  const bounded = headerValue.length > 512 ? headerValue.slice(0, 512) : headerValue;
+  const atIdx = bounded.indexOf("@");
+  if (atIdx <= 0) return null;
+  const afterAt = bounded.slice(atIdx + 1);
+  const match = afterAt.match(/^([A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,6})/);
   return match ? match[1].toLowerCase() : null;
 }
 

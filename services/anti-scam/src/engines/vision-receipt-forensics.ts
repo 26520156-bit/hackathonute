@@ -272,8 +272,9 @@ function runByteLevelEla(rawBytes: Uint8Array): number | undefined {
 }
 
 function parseVndAmount(text: string): number | null {
-  // Ưu tiên định dạng có đơn vị tiền tệ (5.000.000 đ / 5,000,000 VND / 5 triệu)
-  const unitMatch = text.match(/(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(vnđ|vnd|đồng|đ|₫|triệu|tr\b|k\b)/i);
+  // Giới hạn độ dài & cố định bậc lượng từ chống ReDoS backtracking trên chuỗi dài
+  const bounded = text.length > 16_384 ? text.slice(0, 16_384) : text;
+  const unitMatch = bounded.match(/\b(\d{1,3}(?:[.,]\d{3}){1,4}|\d{1,12}(?:[.,]\d{1,2})?)\s{0,4}(vnđ|vnd|đồng|đ|₫|triệu|tr\b|k\b)/i);
   if (unitMatch) {
     const rawNum = unitMatch[1];
     const unit = unitMatch[2].toLowerCase();

@@ -17,9 +17,17 @@ import {
   type AuditChainEntry,
   appendAuditEntry,
   buildCorsAndSecurityHeaders,
+  buildSafeClientError,
   checkRateLimit,
+  getHttpsRedirectUrl,
   getRealClientIp,
+  HttpSecurityError,
+  isOriginAllowed,
   isScannerProbePath,
+  logStructuredSecurityEvent,
+  parseJsonObjectBody,
+  readLimitedBody,
+  validateUploadMagicBytes,
 } from "@hackathon/security-core";
 import { analyzeMessageAndVoice } from "./engines/message-voice-radar.js";
 import { analyzePhishingUrl } from "./engines/phishing-domain-intel.js";
@@ -105,7 +113,8 @@ import {
  */
 
 const PORT = Number(process.env.ANTI_SCAM_PORT || 4002);
-const MAX_BODY_BYTES = 8 * 1024 * 1024; // 8MB cho ảnh biên lai base64
+const MAX_JSON_BODY_BYTES = 1 * 1024 * 1024; // 1MB cho JSON text APIs
+const MAX_UPLOAD_BODY_BYTES = 6 * 1024 * 1024; // 6MB cho ảnh biên lai base64
 const SDK_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../sdk");
 const MOBILE_PWA_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../mobile-pwa");
 
@@ -116,23 +125,16 @@ function recordAudit(eventKind: string, summary: Record<string, string | number 
   return latestAuditEntry.hash;
 }
 
-async function readRequestBody(req: IncomingMessage): Promise<string> {
-  const chunks: Buffer[] = [];
-  let total = 0;
-  for await (const chunk of req) {
-    const buf = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
-    total += buf.length;
-    if (total > MAX_BODY_BYTES) {
-      throw new Error("PAYLOAD_TOO_LARGE");
-    }
-    chunks.push(buf);
-  }
-  return Buffer.concat(chunks).toString("utf8");
+function isUploadPath(pathname: string): boolean {
+  return (
+    pathname === "/api/v1/scam/analyze-receipt" ||
+    pathname === "/api/v1/scam/analyze-receipt-deep" ||
+    pathname === "/api/v1/scam/omega/binary-forensics"
+  );
 }
 
-function parseJsonBody<T>(rawBody: string): T {
-  if (!rawBody.trim()) return {} as T;
-  return JSON.parse(rawBody) as T;
+function parseJsonBody<T extends object>(rawBody: string): T {
+  return parseJsonObjectBody<T>(rawBody);
 }
 
 type IntelHubModule = {
@@ -166,7 +168,28 @@ const server = createServer(async (req, res) => {
     res.end(JSON.stringify(payload));
   };
 
+  // 0. Production HTTPS Redirect
+  const httpsRedirect = getHttpsRedirectUrl(req.headers, req.url);
+  if (httpsRedirect) {
+    res.writeHead(301, { Location: httpsRedirect, ...secHeaders }).end();
+    return;
+  }
+
   if (req.method === "OPTIONS") {
+    if (req.headers.origin && !isOriginAllowed(req.headers.origin)) {
+      sendJson(403, {
+        success: false,
+        error: { code: "CORS_ORIGIN_FORBIDDEN", message: "Origin không được phép theo chính sách CORS." },
+        meta: {
+          requestId: crypto.randomUUID(),
+          service: "anti-scam",
+          latencyMs: Math.round(performance.now() - started),
+          engine: "deterministic-rules-fallback",
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
     res.writeHead(204, secHeaders).end();
     return;
   }
@@ -297,17 +320,18 @@ const server = createServer(async (req, res) => {
   }
 
   let rawBody = "";
+  const maxBodyBytes = isUploadPath(pathname) ? MAX_UPLOAD_BODY_BYTES : MAX_JSON_BODY_BYTES;
   try {
     if (req.method !== "GET" && req.method !== "HEAD") {
-      rawBody = await readRequestBody(req);
+      rawBody = await readLimitedBody(req, maxBodyBytes);
     }
   } catch (err) {
-    const isTooLarge = err instanceof Error && err.message === "PAYLOAD_TOO_LARGE";
-    sendJson(isTooLarge ? 413 : 400, {
+    const safe = buildSafeClientError(err);
+    sendJson(safe.statusCode, {
       success: false,
       error: {
-        code: isTooLarge ? "PAYLOAD_TOO_LARGE" : "BODY_READ_ERROR",
-        message: isTooLarge ? "Dung lượng dữ liệu vượt quá giới hạn 8MB." : "Không thể đọc nội dung yêu cầu.",
+        code: safe.code,
+        message: safe.message,
       },
       meta: {
         requestId: crypto.randomUUID(),
@@ -469,6 +493,26 @@ const server = createServer(async (req, res) => {
     // 3. POST /api/v1/scam/analyze-receipt
     if (req.method === "POST" && pathname === "/api/v1/scam/analyze-receipt") {
       const body = parseJsonBody<ReceiptForensicsRequest>(rawBody);
+      const magicCheck = validateUploadMagicBytes({
+        base64: body.imageBase64,
+        mimeType: body.mimeType,
+        fileName: body.fileName,
+        allowEmpty: true,
+      });
+      if (!magicCheck.ok) {
+        sendJson(magicCheck.statusCode, {
+          success: false,
+          error: { code: magicCheck.code, message: magicCheck.message },
+          meta: {
+            requestId: crypto.randomUUID(),
+            service: "anti-scam",
+            latencyMs: Math.round(performance.now() - started),
+            engine: "deterministic-rules-fallback",
+            timestamp: new Date().toISOString(),
+          },
+        });
+        return;
+      }
       const result = await analyzeReceiptForensics({
         fileName: body.fileName ?? "receipt.jpg",
         mimeType: body.mimeType ?? "image/jpeg",
@@ -720,6 +764,26 @@ const server = createServer(async (req, res) => {
     // 10. POST /api/v1/scam/analyze-receipt-deep (12-Bank Receipt Template + Pixel ELA)
     if (req.method === "POST" && pathname === "/api/v1/scam/analyze-receipt-deep") {
       const body = parseJsonBody<DeepReceiptAnalyzeRequest>(rawBody);
+      const magicCheck = validateUploadMagicBytes({
+        base64: body.imageBase64,
+        mimeType: body.mimeType,
+        fileName: body.fileName,
+        allowEmpty: true,
+      });
+      if (!magicCheck.ok) {
+        sendJson(magicCheck.statusCode, {
+          success: false,
+          error: { code: magicCheck.code, message: magicCheck.message },
+          meta: {
+            requestId: crypto.randomUUID(),
+            service: "anti-scam",
+            latencyMs: Math.round(performance.now() - started),
+            engine: "deterministic-rules-fallback",
+            timestamp: new Date().toISOString(),
+          },
+        });
+        return;
+      }
       const result = await analyzeReceiptDeepTemplate({
         ...body,
         fileName: body.fileName ?? "receipt.jpg",
@@ -1149,14 +1213,20 @@ const server = createServer(async (req, res) => {
       },
     });
   } catch (err) {
-    const isSyntax = err instanceof SyntaxError;
-    sendJson(isSyntax ? 400 : 500, {
+    const safe = buildSafeClientError(err);
+    const code = err instanceof HttpSecurityError ? err.code : safe.code;
+    if (safe.statusCode >= 500) {
+      logStructuredSecurityEvent("ERROR", "anti-scam", "UNHANDLED_REQUEST_ERROR", {
+        pathname,
+        statusCode: safe.statusCode,
+        errorName: err instanceof Error ? err.name : typeof err,
+      });
+    }
+    sendJson(safe.statusCode, {
       success: false,
       error: {
-        code: isSyntax ? "INVALID_JSON" : "INTERNAL_ERROR",
-        message: isSyntax
-          ? "JSON đầu vào không hợp lệ."
-          : "Lỗi nội bộ máy chủ Anti-Scam.",
+        code,
+        message: safe.message,
       },
       meta: {
         requestId: crypto.randomUUID(),
