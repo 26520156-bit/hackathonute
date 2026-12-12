@@ -46,7 +46,7 @@ Nền, thẻ, viền và chữ luôn trung tính. Màu chỉ xuất hiện khi c
 
 ## Chữ
 
-- Giao diện: Be Vietnam Pro, rồi Inter, rồi Segoe UI, lấy từ phông có sẵn trên máy. CSP chỉ cho `'self'` nên không nạp từ Google Fonts; muốn mọi máy đều thấy Be Vietnam Pro thì đặt tệp woff2 vào `public/fonts/`.
+- Giao diện: Be Vietnam Pro, dự phòng Inter và Segoe UI. Phông này vẽ riêng cho dấu tiếng Việt. Tệp nằm trong `public/fonts/` (giấy phép OFL) vì CSP chặn Google Fonts.
 - Mã nguồn, mã băm, số tài khoản: JetBrains Mono. Không dùng cho nhãn.
 - Độ đậm 400, 500, 600. Phân cấp bằng cỡ và màu.
 
