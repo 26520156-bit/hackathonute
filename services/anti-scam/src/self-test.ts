@@ -7,6 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ApiEnvelope } from "@hackathon/contracts";
 import {
+  type DashboardDossierResponse,
+  type DashboardLookupResponse,
+  type DashboardTransferResponse,
   type EvidenceDossier,
   type EvidenceDossierRequest,
   type IntelLookupResponse,
@@ -18,6 +21,7 @@ import {
   dumpRegistry,
   enableRegistryPersistence,
   evaluateTransfer,
+  evaluateTransferForDashboard,
   handleIntelHubRequest,
   handleIntelHubRoute,
   intelHubHttpStatus,
@@ -339,6 +343,56 @@ const tests: [string, () => void | Promise<void>][] = [
     // Hồ sơ vẫn kiểm chứng được sau khi đi qua mạng.
     assert.equal(verifyEvidenceDossier(JSON.parse(JSON.stringify(dossier.data))), true);
   }],
+  ["dashboard: 3 endpoint nhận và trả đúng định dạng của web-dashboard", () => {
+    const post = <T>(name: string, body: unknown) => {
+      const res = handleIntelHubRoute("POST", `/api/v1/scam/intel/${name}`, JSON.stringify(body)) as ApiEnvelope<T>;
+      assert.equal(res.success, true, JSON.stringify(res.error));
+      return { data: res.data!, meta: res.meta };
+    };
+    // Ba số mẫu có sẵn trên giao diện phải ra kết quả từ M3.
+    for (const identifier of ["19038889990011", "1029384756", "0987654321"]) {
+      const { data } = post<DashboardLookupResponse>("lookup", { identifier, identifierType: "AUTO" });
+      assert.deepEqual([data.verdict, data.matchedInCommunityDb], ["BLOCK", true], identifier);
+      assert.ok(data.scamTags.includes("Dữ liệu mẫu") && data.hashedIdentifier && data.lastReportedAt);
+      assert.ok(!JSON.stringify(data).includes(identifier));
+    }
+    const unknown = post<DashboardLookupResponse>("lookup", { identifier: "123456789012" }).data;
+    assert.deepEqual([unknown.verdict, unknown.matchedInCommunityDb, unknown.scamTags], ["ALLOW", false, ["Chưa có báo cáo"]]);
+    assert.equal(post<DashboardLookupResponse>("lookup", { identifier: "https://vietcombank-login.xyz" }).data.verdict, "BLOCK");
+
+    const transfer = post<DashboardTransferResponse>("evaluate-transfer", {
+      recipientAccount: "", transfersVnd: [9_800_000, 9_500_000, 9_900_000], windowMinutes: 10,
+    }).data;
+    assert.deepEqual(
+      [transfer.smurfingDetected, transfer.totalAmountVnd, transfer.transferCount, transfer.biometricThresholdVnd],
+      [true, 29_200_000, 3, 10_000_000],
+    );
+    assert.match(transfer.recommendation, /xác thực khuôn mặt/);
+
+    const dossier = post<DashboardDossierResponse>("evidence-dossier", {
+      victimName: "Nguyễn Văn An",
+      incidentTitle: "Giả danh Công an",
+      incidentSummary: "Gửi link https://vneid-capdo2.top/VNeID.apk, chuyển vào tài khoản 19038889990011.",
+      suspectAccount: "19038889990011",
+      suspectPhone: "0987654321",
+      lossAmountVnd: 29_200_000,
+      channel: "ZALO / BANK_TRANSFER",
+    });
+    assert.deepEqual([dossier.data.maskedSuspectAccount, dossier.data.maskedSuspectPhone], ["19*********011", "098***321"]);
+    assert.equal(dossier.meta.auditHash, dossier.data.evidenceSha256);
+    const { content, seal } = dossier.data.structuredJson as unknown as Pick<EvidenceDossier, "content" | "seal">;
+    assert.equal(verifyEvidenceDossier({ content, seal, markdown: dossier.data.markdownReport }, dossier.data.evidenceSha256), true);
+    assert.ok(content.evidence.some((e) => e.kind === "TYPOSQUATTING_URL"));
+    for (const raw of ["Nguyễn Văn An", "19038889990011", "0987654321"]) assert.ok(!JSON.stringify(dossier.data).includes(raw), raw);
+  }],
+  ["dashboard: luật 20 triệu/ngày hiện trong signals, dữ liệu sai bị từ chối", () => {
+    const daily = evaluateTransferForDashboard({ transfersVnd: [5_000_000, 5_000_000, 5_000_000, 5_000_000], windowMinutes: 300 }, NOW);
+    assert.deepEqual([daily.smurfingDetected, daily.dailyTotalVnd, daily.requireBiometricC06], [false, 20_000_000, true]);
+    assert.ok(daily.signals.some((s) => s.includes("20.000.000đ/ngày")));
+    rejects(() => evaluateTransferForDashboard({ transfersVnd: [] }), "INVALID_HISTORY");
+    rejects(() => evaluateTransferForDashboard({ transfersVnd: [1, null as unknown as number] }), "INVALID_AMOUNT");
+    rejects(() => evaluateTransferForDashboard({ transfersVnd: [1], windowMinutes: -5 }), "INVALID_WINDOW");
+  }],
   ["router: lỗi đầu vào không làm sập và có mã HTTP đúng", () => {
     const status = (method: string, name: string, body: string) =>
       intelHubHttpStatus(handleIntelHubRoute(method, `/api/v1/scam/intel/${name}`, body)!);
@@ -352,6 +406,10 @@ const tests: [string, () => void | Promise<void>][] = [
     const badBodies: [string, object][] = [
       ["evaluate-transfer", { amountVnd: 1, recentTransfers: [null] }],
       ["evaluate-transfer", { amountVnd: 1, session: null }],
+      ["lookup", { identifier: "" }],
+      ["lookup", { identifier: 123 }],
+      ["evaluate-transfer", { transfersVnd: "x" }],
+      ["evidence-dossier", { incidentSummary: 1 }],
       ["evidence-dossier", { message: "x" }],
       ["evidence-dossier", { victim: { phone: 912345678 }, message: { text: "x" } }],
       ["evidence-dossier", { receipt: {} }],

@@ -8,7 +8,7 @@ import { IntelInputError, lookupIndicator } from "./community-threat-registry";
  */
 
 // Sinh trắc học áp dụng cho lệnh TRÊN 10 triệu, nên lệnh đúng 10.000.000đ vẫn né được.
-const BIOMETRIC_THRESHOLD_VND = 10_000_000;
+export const BIOMETRIC_THRESHOLD_VND = 10_000_000;
 // Lấy cả mốc đúng 20.000.000đ (>=) để không bỏ lọt biên.
 const DAILY_BIOMETRIC_VND = 20_000_000;
 const VN_UTC_OFFSET_MS = 7 * 3_600_000;

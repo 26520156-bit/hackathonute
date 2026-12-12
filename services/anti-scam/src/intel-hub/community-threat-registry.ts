@@ -313,6 +313,8 @@ type SeedRow = readonly [
 /**
  * DỮ LIỆU MẪU MÔ PHỎNG theo thủ đoạn thực tế, KHÔNG phải STK/SĐT/tên miền của người thật:
  * SĐT dùng đầu 06x chưa cấp cho di động, tên miền dùng đuôi .example (RFC 2606), STK là dãy tự đặt.
+ * Ngoại lệ: 3 số cuối danh sách là số mẫu có sẵn trên web-dashboard (M4), không được cấp riêng cho demo,
+ * nên có thể trùng số thật; chỉ dùng để demo và phải bỏ khi chạy thật.
  * Muốn nạp dữ liệu thật: lấy từ nguồn đã xác minh, không thêm số thật vào mã nguồn.
  */
 export const SEED_INDICATORS: readonly SeedRow[] = [
@@ -360,6 +362,10 @@ export const SEED_INDICATORS: readonly SeedRow[] = [
   ["URL", "giaohang-thanhtoan.example", "PHISHING_TYPOSQUATTING", 53, 0.96, "2026-08-05", "2026-12-11", "Trang thanh toán phí ship giả"],
   ["URL", "ctv-chotdon-hoahong.example", "TASK_COMMISSION_SCAM", 34, 0.93, "2026-09-07", "2026-12-09", "Trang nạp tiền làm nhiệm vụ"],
   ["URL", "sandautu-laicao.example", "ROMANCE_INVESTMENT_SCAM", 12, 0.82, "2026-10-28", "2026-12-04", "Sàn đầu tư giả, chặn rút tiền"],
+
+  ["BANK_ACCOUNT", "19038889990011", "POLICE_GOV_IMPERSONATION", 47, 0.94, "2026-09-01", "2026-12-11", "Mẫu dashboard: 'tài khoản tạm giữ' giả danh Công an"],
+  ["BANK_ACCOUNT", "1029384756", "TASK_COMMISSION_SCAM", 29, 0.92, "2026-09-20", "2026-12-12", "Mẫu dashboard: nạp tiền làm nhiệm vụ chốt đơn"],
+  ["PHONE", "0987654321", "POLICE_GOV_IMPERSONATION", 63, 0.96, "2026-08-10", "2026-12-12", "Mẫu dashboard: giả cán bộ điều tra gọi đe dọa"],
 ];
 
 for (const [kind, value, category, reports, confidence, firstSeen, lastSeen, note] of SEED_INDICATORS) {
