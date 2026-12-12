@@ -525,14 +525,17 @@
             <canvas id="geoMapCanvas" class="geo-canvas" aria-label="Bản đồ vệ tinh ESA WorldCover 10m tương tác"></canvas>
             <div class="geo-hud-top">
               <span id="geoZoomIndicator" class="mono geo-badge">Zoom 6 · 15.800°, 106.800°</span>
-              <button id="btnGeoToggleLegend" type="button" class="quick-btn">Chú giải 11 lớp ESA</button>
+              <button id="btnGeoToggleLegend" type="button" class="quick-btn" aria-expanded="false" aria-controls="geoLegendDrawer">Chú giải 11 lớp ESA</button>
             </div>
-            <div id="geoLegendDrawer" class="geo-legend-drawer hidden">
-              <div class="sub-head" style="margin-bottom:6px">11 Lớp Phủ Mặt Đất ESA WorldCover 10m (v200 · 76.7%)</div>
+            <div id="geoLegendDrawer" class="geo-legend-drawer hidden" role="dialog" aria-label="Chú giải 11 lớp phủ mặt đất ESA WorldCover">
+              <div class="geo-legend-head">
+                <div class="sub-head" style="margin-bottom:0">11 Lớp Phủ Mặt Đất ESA WorldCover 10m (v200 · 76.7%)</div>
+                <button id="btnGeoCloseLegend" type="button" class="geo-legend-close" aria-label="Đóng chú giải">✕</button>
+              </div>
               <div id="geoLegendGrid" class="legend-grid"></div>
             </div>
             <div id="geoAttributionBar" class="geo-attribution">
-              © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium
+              © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC-BY 4.0)
             </div>
           </div>
 
