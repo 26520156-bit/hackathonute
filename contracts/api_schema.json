@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hackathon 2026 — AI Defense & Anti-Scam Inter-Service API Contract",
+  "version": "1.0.0",
+  "owner": "M1 (Tech Lead & Security Architect) — DO NOT MODIFY FROM M2/M3/M4/M5",
+  "services": {
+    "ai-defense": {
+      "baseUrl": "http://localhost:4001",
+      "endpoints": {
+        "health": { "method": "GET", "path": "/health" },
+        "inspectPrompt": {
+          "method": "POST",
+          "path": "/api/v1/defense/inspect-prompt",
+          "requestType": "LlmGatewayInspectRequest",
+          "responseType": "ApiEnvelope<LlmGatewayInspectResponse>"
+        },
+        "factCheck": {
+          "method": "POST",
+          "path": "/api/v1/defense/fact-check",
+          "requestType": "RagFactCheckRequest",
+          "responseType": "ApiEnvelope<RagFactCheckResponse>"
+        }
+      }
+    },
+    "anti-scam": {
+      "baseUrl": "http://localhost:4002",
+      "endpoints": {
+        "health": { "method": "GET", "path": "/health" },
+        "analyzeMessage": {
+          "method": "POST",
+          "path": "/api/v1/scam/analyze-message",
+          "requestType": "ScamMessageAnalyzeRequest",
+          "responseType": "ApiEnvelope<ScamMessageAnalyzeResponse>"
+        },
+        "analyzeUrl": {
+          "method": "POST",
+          "path": "/api/v1/scam/analyze-url",
+          "requestType": "PhishingUrlAnalyzeRequest",
+          "responseType": "ApiEnvelope<PhishingUrlAnalyzeResponse>"
+        },
+        "analyzeReceipt": {
+          "method": "POST",
+          "path": "/api/v1/scam/analyze-receipt",
+          "requestType": "ReceiptForensicsRequest",
+          "responseType": "ApiEnvelope<ReceiptForensicsResponse>"
+        }
+      }
+    },
+    "web-dashboard": {
+      "baseUrl": "http://localhost:3000",
+      "endpoints": {
+        "telegramWebhook": { "method": "POST", "path": "/api/webhooks/telegram" },
+        "zaloWebhook": { "method": "POST", "path": "/api/webhooks/zalo" }
+      }
+    }
+  },
+  "definitions": {
+    "RiskLevel": ["LOW", "MEDIUM", "HIGH", "CRITICAL"],
+    "ActionVerdict": ["ALLOW", "SANITIZE", "WARN", "HOLD_GUARDIAN", "BLOCK"]
+  }
+}

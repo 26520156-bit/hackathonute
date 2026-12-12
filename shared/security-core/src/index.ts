@@ -1,0 +1,13 @@
+/**
+ * @hackathon/security-core — Barrel Export
+ * Kế thừa & tinh chỉnh từ dự án `trustpay-ai` cho Hackathon 2026: AI DEFENSE & ANTI-SCAM.
+ */
+
+export * from "./sha256";
+export * from "./text-normalize";
+export * from "./pii-masking";
+export * from "./prompt-guard";
+export * from "./edge-rate-limit";
+export * from "./service-auth";
+export * from "./audit-and-resilience";
+export * from "./scam-forensics";

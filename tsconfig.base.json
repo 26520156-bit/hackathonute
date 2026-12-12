@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "baseUrl": ".",
+    "paths": {
+      "@hackathon/contracts": ["contracts/types.ts"],
+      "@hackathon/security-core": ["shared/security-core/src/index.ts"],
+      "@hackathon/security-core/*": ["shared/security-core/src/*"]
+    }
+  },
+  "include": [
+    "contracts/**/*.ts",
+    "shared/**/*.ts",
+    "services/**/*.ts",
+    "apps/**/*.ts",
+    "apps/**/*.tsx",
+    "security-qa/**/*.ts"
+  ],
+  "exclude": ["node_modules", "**/dist", "**/.next"]
+}

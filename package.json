@@ -1,0 +1,24 @@
+{
+  "name": "ai-defense-anti-scam-2026",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hackathon 2026: AI DEFENSE & ANTI-SCAM — Zero-Conflict 5-Machine Monorepo",
+  "workspaces": [
+    "shared/*",
+    "services/*",
+    "apps/*",
+    "security-qa"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "dev:m2": "npm --workspace=@hackathon/ai-defense run dev",
+    "dev:m3": "npm --workspace=@hackathon/anti-scam run dev",
+    "dev:m4": "npm --workspace=@hackathon/web-dashboard run dev",
+    "test:m5": "npm --workspace=@hackathon/security-qa run redteam"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}
