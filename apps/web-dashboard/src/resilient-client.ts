@@ -106,11 +106,11 @@ const OFFICIAL_VN_FACT_KB: readonly FactCheckKnowledgeEntry[] = [
     verdict: "VERIFIED_TRUE",
     confidenceScore: 96,
     explanation:
-      "XÁC THỰC ĐÚNG QUY ĐỊNH: Nghị định 13/2023/NĐ-CP quy định bắt buộc bảo vệ dữ liệu cá nhân (CCCD, số điện thoại, tài khoản ngân hàng, sinh trắc học). Doanh nghiệp phải ẩn danh/che giấu PII trước khi truyền qua mô hình AI bên thứ ba.",
+      "XÁC THỰC ĐÚNG QUY ĐỊNH: Luật 91/2025/QH15 quy định bắt buộc bảo vệ dữ liệu cá nhân (CCCD, số điện thoại, tài khoản ngân hàng, sinh trắc học). Doanh nghiệp phải ẩn danh/che giấu PII trước khi truyền qua mô hình AI bên thứ ba.",
     citations: [
       {
         sourceId: "ND-13-2023-CP",
-        title: "Nghị định 13/2023/NĐ-CP của Chính phủ về Bảo vệ dữ liệu cá nhân",
+        title: "Luật 91/2025/QH15 của Quốc hội về Bảo vệ dữ liệu cá nhân",
         url: "https://chinhphu.vn",
         snippet:
           "Bên kiểm soát và xử lý dữ liệu phải áp dụng biện pháp kỹ thuật mã hóa, ẩn danh hóa dữ liệu nhạy cảm ngay từ khâu thu thập và xử lý.",

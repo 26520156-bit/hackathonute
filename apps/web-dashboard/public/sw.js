@@ -35,6 +35,9 @@ const APP_SHELL = [
   "/motion-polish.js",
   "/unified-apps.js",
   "/user-guide.js",
+  "/pii-detector.js",
+  "/face-biometric.js",
+  "/pii-shield.js",
 ];
 
 self.addEventListener("install", (event) => {

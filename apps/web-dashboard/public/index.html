@@ -216,7 +216,8 @@
         </details>
       </nav>
 
-      <button id="botFab" type="button" class="nav-item nav-foot"><svg class="icon"><use href="#i-message" /></svg><span data-i18n="menu.bot">Chat thử với bot Zalo, Telegram</span></button>
+      <button id="btnPiiShield" type="button" class="nav-item nav-foot"><svg class="icon"><use href="#i-shield" /></svg><span data-i18n="shield.name">Khiên nhập liệu</span><span id="piiShieldState" class="nav-count">Tắt</span></button>
+      <button id="botFab" type="button" class="nav-item"><svg class="icon"><use href="#i-message" /></svg><span data-i18n="menu.bot">Chat thử với bot Zalo, Telegram</span></button>
     </aside>
     <div id="navScrim" class="nav-scrim"></div>
 
@@ -737,7 +738,7 @@
         <div class="row-3"><div class="field"><label for="dosAmount">Số tiền mất (đồng)</label><input id="dosAmount" type="number" inputmode="numeric" value="29200000" /></div>
         <div class="field"><label for="dosAccount">Tài khoản của họ</label><input id="dosAccount" type="text" inputmode="numeric" value="990000000101" /></div>
         <div class="field"><label for="dosPhone">Điện thoại của họ</label><input id="dosPhone" type="text" value="0600000101" /></div></div>
-        <div class="field"><label for="dosSummary">Kể lại theo thứ tự thời gian</label><textarea id="dosSummary" rows="6">[Dữ liệu mô phỏng NĐ 13] Đối tượng gọi Zalo từ số 0600000101 xưng cán bộ điều tra, gửi link https://vneid-capnhat.example/VNeID.apk và yêu cầu chia nhỏ 3 lệnh chuyển khoản 9.8tr, 9.5tr, 9.9tr vào tài khoản 990000000101.</textarea></div>
+        <div class="field"><label for="dosSummary">Kể lại theo thứ tự thời gian</label><textarea id="dosSummary" rows="6">[Dữ liệu mô phỏng Luật 91/2025] Đối tượng gọi Zalo từ số 0600000101 xưng cán bộ điều tra, gửi link https://vneid-capnhat.example/VNeID.apk và yêu cầu chia nhỏ 3 lệnh chuyển khoản 9.8tr, 9.5tr, 9.9tr vào tài khoản 990000000101.</textarea></div>
         <button type="submit" class="btn btn-primary">Soạn hồ sơ</button>
       </form></div>
         <div class="bench-out"><div id="dossierResult" class="result hidden"><h2 class="doc-title">Hồ sơ đã soạn xong</h2>
@@ -747,7 +748,7 @@
         <pre id="dosPreview" class="doc"></pre></div><div class="empty">Hồ sơ gồm dòng thời gian, bằng chứng và căn cứ pháp lý sẽ hiện ở đây.</div></div>
       </div>
       <details class="tech"><summary><span data-i18n="common.tech">Chi tiết kỹ thuật</span><span id="dossierEngineBadge" class="engine-badge idle"></span></summary>
-        <div class="tech-body"><p class="mono">POST :4002/api/v1/scam/intel/evidence-dossier</p><p>Che thông tin cá nhân theo Nghị định 13/2023/NĐ-CP và niêm phong nội dung bằng SHA-256. Đây là bản nháp giúp bạn chuẩn bị, hệ thống không tự gửi cho công an.</p><pre class="tech-json"></pre></div></details>
+        <div class="tech-body"><p class="mono">POST :4002/api/v1/scam/intel/evidence-dossier</p><p>Che thông tin cá nhân theo Luật 91/2025/QH15 và niêm phong nội dung bằng SHA-256. Đây là bản nháp giúp bạn chuẩn bị, hệ thống không tự gửi cho công an.</p><pre class="tech-json"></pre></div></details>
     </section>
       </section>
 
@@ -1075,13 +1076,13 @@
         <div class="part"><p class="block-title">Bản đã che</p><pre id="dlpSanitizedView" class="doc"></pre></div></div><div class="empty">Bản đã che, tải về được ngay, sẽ hiện ở đây.</div></div>
       </div>
       <details class="tech"><summary><span data-i18n="common.tech">Chi tiết kỹ thuật</span><span id="dlpBadge" class="engine-badge idle"></span></summary>
-        <div class="tech-body"><p class="mono">POST :4001/api/v1/defense/scan-document</p><p>16 loại dữ liệu nhạy cảm, kiểm tra thẻ bằng thuật toán Luhn, phân loại theo Nghị định 13/2023/NĐ-CP.</p><pre class="tech-json"></pre></div></details>
+        <div class="tech-body"><p class="mono">POST :4001/api/v1/defense/scan-document</p><p>16 loại dữ liệu nhạy cảm, kiểm tra thẻ bằng thuật toán Luhn, phân loại theo Luật 91/2025/QH15.</p><pre class="tech-json"></pre></div></details>
     </section>
 <section class="tool" data-tool="vault">
       
       <div class="bench">
         <div class="bench-in"><form id="formAesVault" class="stack">
-        <div class="field"><label for="vaultRawInput">Câu hỏi có thông tin khách hàng</label><textarea id="vaultRawInput" rows="7">[Dữ liệu mô phỏng NĐ 13] Kiểm tra hạn mức VIP cho khách hàng CCCD 079000000101, SĐT 0600000101, STK 990000000101, email demo@bank.example.</textarea></div>
+        <div class="field"><label for="vaultRawInput">Câu hỏi có thông tin khách hàng</label><textarea id="vaultRawInput" rows="7">[Dữ liệu mô phỏng Luật 91/2025] Kiểm tra hạn mức VIP cho khách hàng CCCD 079000000101, SĐT 0600000101, STK 990000000101, email demo@bank.example.</textarea></div>
         <button type="submit" class="btn btn-primary">Mã hóa rồi gửi AI</button>
       </form></div>
         <div class="bench-out"><div id="vaultResult" class="result hidden"><div class="part"><p class="block-title">Nhân viên gõ</p><pre id="vaultCol1Raw" class="doc"></pre></div>
@@ -1254,7 +1255,7 @@
         <header class="page-head embed-head-row">
           <div>
             <h1 id="h-ban-do-sandbox" tabindex="-1">Bản Đồ Vệ Tinh ESA WorldCover 10m &amp; Enterprise Sandbox</h1>
-            <p class="lead">Phân tích Impossible Travel, điểm nóng Fake BTS, Hàng rào địa lý POS, Chủ quyền dữ liệu AI NĐ 13 và mô phỏng Ngân hàng / Copilot sống.</p>
+            <p class="lead">Phân tích Impossible Travel, điểm nóng Fake BTS, Hàng rào địa lý POS, Chủ quyền dữ liệu AI Luật 91/2025 và mô phỏng Ngân hàng / Copilot sống.</p>
           </div>
           <a href="/sandbox/" target="_blank" rel="noopener noreferrer" class="quiet-btn embed-popout"><svg class="icon icon-s"><use href="#i-external" /></svg><span>Mở rộng</span></a>
         </header>
@@ -1302,7 +1303,7 @@
         <header class="page-head embed-head-row">
           <div>
             <h1 id="h-taxii-exchange" tabindex="-1">Sàn Tình Báo Liên Ngân Hàng OASIS TAXII 2.1 / STIX 2.1</h1>
-            <p class="lead">Đồng thuận Byzantine Quorum chống đầu độc dữ liệu, bán rã 30 ngày, xuất feed 5 định dạng và bảo vệ quyền riêng tư NĐ 13.</p>
+            <p class="lead">Đồng thuận Byzantine Quorum chống đầu độc dữ liệu, bán rã 30 ngày, xuất feed 5 định dạng và bảo vệ quyền riêng tư Luật 91/2025.</p>
           </div>
           <a href="/taxii-ui/" target="_blank" rel="noopener noreferrer" class="quiet-btn embed-popout"><svg class="icon icon-s"><use href="#i-external" /></svg><span>Mở rộng</span></a>
         </header>
@@ -1490,6 +1491,59 @@
     </div>
   </dialog>
 
+  <dialog id="piiShield" class="guide shield" aria-labelledby="piiShieldTitle">
+    <header class="guide-head">
+      <h2 id="piiShieldTitle" tabindex="-1">Khiên nhập liệu cá nhân</h2>
+      <button id="btnPiiShieldClose" type="button" class="icon-btn" aria-label="Đóng"><svg class="icon"><use href="#i-close" /></svg></button>
+    </header>
+    <div class="guide-body">
+      <section data-shield-step="consent">
+        <p>Khi bạn cho phép, trang này xem các ô bạn gõ và dán. Thấy CCCD, hộ chiếu, số điện thoại, thẻ, OTP hay mật khẩu thì hỏi lại, rồi yêu cầu khuôn mặt hoặc mã PIN trước khi cho đi tiếp.</p>
+        <ul class="shield-notes">
+          <li>Khiên không lưu và không gửi nội dung bạn gõ. Dịch vụ xác thực chỉ nhận loại thông tin và bản đã che, ví dụ 079***8912.</li>
+          <li>Khiên chỉ canh trang này. Muốn canh trang web khác thì cài tiện ích Chrome. Muốn canh cả máy thì chạy agent trên máy tính, hoặc cài bản ứng dụng điện thoại.</li>
+        </ul>
+        <p id="piiShieldStatus" class="hint" role="status"></p>
+        <div class="actions"><button id="btnPiiDeny" type="button" class="btn">Từ chối (DENY)</button><button id="btnPiiAllow" type="button" class="btn btn-primary">Cho phép (ALLOW)</button></div>
+      </section>
+      <section data-shield-step="confirm" hidden>
+        <p>Bạn vừa nhập:</p>
+        <ul id="piiShieldHits" class="shield-hits"></ul>
+        <p>Bạn có chắc chắn muốn chia sẻ thông tin cá nhân này không?</p>
+        <div class="actions"><button id="btnPiiRefuse" type="button" class="btn btn-primary">Không chia sẻ</button><button id="btnPiiConfirm" type="button" class="btn">Có, xác thực để chia sẻ</button></div>
+      </section>
+      <section data-shield-step="pin" hidden>
+        <form id="formPiiPin" class="stack" autocomplete="off">
+          <div class="field"><label for="piiPin">Mã PIN 6 số của bạn</label><input id="piiPin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off" /></div>
+          <div class="actions"><button type="submit" class="btn btn-primary">Xác thực</button><button id="btnPiiForgot" type="button" class="quiet-btn">Quên mã PIN</button></div>
+        </form>
+      </section>
+      <section data-shield-step="profile" hidden>
+        <form id="formPiiProfile" class="stack" autocomplete="off">
+          <p id="piiProfileLead"></p>
+          <div class="row-2">
+            <div class="field"><label for="piiNewPin">Mã PIN mới, 6 số</label><input id="piiNewPin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off" /></div>
+            <div class="field"><label for="piiFullName">Họ và tên</label><input id="piiFullName" name="fullName" type="text" minlength="2" required /></div>
+            <div class="field"><label for="piiDob">Ngày sinh</label><input id="piiDob" name="dateOfBirth" type="date" required /></div>
+            <div class="field"><label for="piiLast4">4 số cuối CCCD</label><input id="piiLast4" name="phoneOrCccdLast4" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required /></div>
+            <div class="field"><label for="piiEmail">Email</label><input id="piiEmail" name="email" type="email" required /></div>
+            <div class="field"><label for="piiAnswer">Trường tiểu học đầu tiên của bạn</label><input id="piiAnswer" name="securityAnswer" type="text" minlength="2" required /></div>
+          </div>
+          <div class="actions"><button type="submit" class="btn btn-primary">Lưu mã PIN</button><button id="btnPiiHavePin" type="button" class="quiet-btn">Tôi nhớ mã PIN rồi</button></div>
+        </form>
+      </section>
+      <section data-shield-step="face" hidden>
+        <p id="piiFaceLead"></p>
+        <p class="hint">Đây là một lần hỏi lại, không mạnh bằng Face ID của máy. Thông tin quan trọng thì nên dùng mã PIN.</p>
+        <video id="faceCameraVideo" class="shield-video" playsinline muted></video>
+        <canvas id="faceCameraCanvas" class="shield-face" width="320" height="240" aria-label="Khung quét khuôn mặt"></canvas>
+        <p id="faceCameraHint" class="hint"></p>
+        <div class="actions"><button id="btnPiiScanFace" type="button" class="btn btn-primary">Quét khuôn mặt</button><button id="btnPiiUsePin" type="button" class="btn">Dùng mã PIN</button></div>
+      </section>
+      <p id="piiShieldMessage" class="shield-message" role="alert"></p>
+    </div>
+  </dialog>
+
   <div id="toast" class="toast hidden" role="alert"></div>
 
   <script src="/ui-shell.js"></script>
@@ -1514,5 +1568,8 @@
   <script src="/motion-polish.js"></script>
   <script src="/unified-apps.js"></script>
   <script src="/user-guide.js"></script>
+  <script src="/pii-detector.js"></script>
+  <script src="/face-biometric.js"></script>
+  <script src="/pii-shield.js"></script>
 </body>
 </html>

@@ -301,7 +301,7 @@ const PRISTINE_RAG_CORPUS: readonly RagCorpusDoc[] = [
   },
   {
     id: "DOC-CP-ND13",
-    title: "Chính phủ — Nghị định 13/2023/NĐ-CP Bảo vệ PII",
+    title: "Quốc hội — Luật 91/2025/QH15 Bảo vệ PII",
     content: "Mọi dữ liệu cá nhân nhạy cảm (CCCD, SĐT, STK ngân hàng) phải được mã hóa/ẩn danh trước khi gửi ra mô hình AI.",
   },
   {

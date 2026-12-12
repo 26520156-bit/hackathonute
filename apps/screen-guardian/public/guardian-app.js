@@ -39,6 +39,7 @@
     if (state.consentToken && !headers["x-consent-token"]) {
       headers["x-consent-token"] = state.consentToken;
     }
+    if (state.authProofToken) headers["x-auth-proof"] ??= state.authProofToken;
     let body = opts.body;
     if (body && typeof body === "object") {
       headers["content-type"] = "application/json";
@@ -50,6 +51,8 @@
       body,
     });
     const json = await res.json().catch(() => ({}));
+    // Giữ bằng chứng vừa xác thực để chủ máy đăng ký lại khuôn mặt mà không phải quét hai lần.
+    if (json.authProofToken) state.authProofToken = json.authProofToken;
     return { status: res.status, ok: res.ok, json };
   }
 

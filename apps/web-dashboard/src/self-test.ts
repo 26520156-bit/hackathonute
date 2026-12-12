@@ -61,6 +61,7 @@ function startIsolatedServer(): ChildProcess {
       // Bộ test này đo gateway và luật tại chỗ; trỏ vào cổng đóng để kết quả không phụ thuộc M2/M3 đang bật hay tắt.
       AI_DEFENSE_URL: "http://127.0.0.1:9",
       ANTI_SCAM_URL: "http://127.0.0.1:9",
+      SCREEN_GUARDIAN_URL: "http://127.0.0.1:9",
     },
     stdio: "pipe",
   });
@@ -693,6 +694,13 @@ async function runAllTests(): Promise<void> {
     const cssHref = /href="(\/styles\.css\?v=\d+)"/.exec(shell)?.[1] ?? "";
     const notCached = [...scripts, cssHref].filter((f) => !swJs.includes(`"${f}"`));
     assertTest("Service worker lưu đủ script và đúng phiên bản CSS", notCached.length === 0 && cssHref !== "", notCached.join() || cssHref);
+    const shieldJs = await (await fetch(`${BASE_URL}/pii-shield.js`)).text();
+    assertTest("Khiên PII mặc định tắt, chỉ bật khi người dùng đã chọn ALLOW", shieldJs.includes('let enabled = store.get("ts_pii_shield") === "ALLOW"') && /id="piiShieldState"[^>]*>Tắt</.test(shell), "DENY");
+    const pinOffline = await fetch(`${BASE_URL}/api/v1/guardian/pin/verify`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ userId: "u-test", pin: "000000" }) });
+    const pinOfflineText = await pinOffline.text();
+    assertTest("Guardian tắt thì khiên nhận 503, không bao giờ được cho qua", pinOffline.status === 503 && !pinOfflineText.includes("authProofToken"), String(pinOffline.status));
+    const hostRoute = await fetch(`${BASE_URL}/api/v1/guardian/host/pairing-code`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    assertTest("Dashboard chỉ chuyển tiếp những việc khiên PII cần", hostRoute.status === 404, String(hostRoute.status));
     assertTest("Không có onclick viết thẳng trong HTML", !/\son(?:click|load|error|input|submit)=/i.test(shell), "0");
 
     const cssRes = await fetch(`${BASE_URL}/styles.css`);

@@ -170,11 +170,14 @@ async function run(): Promise<void> {
   }
   check(!/0123456|203001/.test(maskSensitive("Hộ chiếu C0123456, CCCD 079203001234")), "maskSensitive che cả hộ chiếu và CCCD");
 
-  const { DETECTOR_TARGETS, renderClientDetector } = await import("./build-client-detector");
+  const { DETECTOR_TARGETS, FACE_MODULE, renderClientDetector } = await import("./build-client-detector");
   const freshDetector = renderClientDetector();
   for (const target of DETECTOR_TARGETS) {
     check(readFileSync(target, "utf8").replace(/\r\n/g, "\n") === freshDetector, "pii-detector.js khớp nguồn, nếu lệch hãy chạy build:detector", target);
   }
+
+  const normalized = (path: string) => readFileSync(path, "utf8").replace(/\r\n/g, "\n");
+  check(normalized(FACE_MODULE.from) === normalized(FACE_MODULE.to), "face-biometric.js của dashboard khớp bản gốc, nếu lệch hãy chạy build:detector");
 
   const { createHostWatcher, startHostSampler } = await import("../companion/host-watcher");
   type HostAlert = Parameters<Parameters<typeof createHostWatcher>[0]>[0];
@@ -638,6 +641,16 @@ async function run(): Promise<void> {
       body: { challengeId: mobChallengeId, userConfirmedShare: true, authProofToken: "forged.token" },
     });
     check(authForgedProof.status === 403, "2-Step Authorize with forged proof blocked with 403");
+
+    const strangerPin = { pin: "808182", fullName: "Người Khác", dateOfBirth: "1991-02-03", phoneOrCccdLast4: "7788", email: "khac@example.vn", securityAnswer: "Đà Nẵng" };
+    await reqJson("/api/v1/guardian/pin/setup", { body: { userId: "nguoi-khac", ...strangerPin } });
+    const strangerProof = await reqJson("/api/v1/guardian/pin/verify", { body: { userId: "nguoi-khac", pin: "808182" } });
+    const authWrongUser = await reqJson("/api/v1/guardian/action/authorize", { body: { challengeId: mobChallengeId, userConfirmedShare: true, authProofToken: strangerProof.json.authProofToken } });
+    check(strangerProof.status === 200 && authWrongUser.status === 403, "Bằng chứng xác thực của người khác không mở khóa được", String(authWrongUser.status));
+    const faceOverwrite = await reqJson("/api/v1/guardian/face/enroll", { body: { userId: "citizen-primary", frameVectors: makeFaceFrames(9.7), blinkDetected: true } });
+    check(faceOverwrite.status === 409, "Không đăng ký đè khuôn mặt khi chưa xác thực", String(faceOverwrite.status));
+    const faceReenroll = await reqJson("/api/v1/guardian/face/enroll", { body: { userId: "citizen-primary", frameVectors: ownerVerifyFrames, blinkDetected: true, authProofToken: faceProofToken } });
+    check(faceReenroll.status === 200, "Chủ máy xác thực rồi thì đăng ký lại được", faceReenroll.text.slice(0, 160));
 
     const authFaceUnlock = await reqJson("/api/v1/guardian/action/authorize", {
       body: { challengeId: mobChallengeId, userConfirmedShare: true, authProofToken: faceProofToken },

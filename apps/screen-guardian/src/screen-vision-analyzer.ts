@@ -526,7 +526,7 @@ const PHISHING_DOMAIN_PATTERNS: { re: RegExp; reason: string; weight: number }[]
 ];
 
 const SENSITIVE_FIELD_PATTERNS: { re: RegExp; label: string; weight: number }[] = [
-  { re: /(cccd|cmnd|căn cước|citizen.?id|national.?id)/i, label: "CCCD_CMND", weight: 36 },
+  { re: /(cccd|cmnd|căn cước|chứng minh nhân dân|citizen.?id|national.?id)/i, label: "CCCD_CMND", weight: 36 },
   { re: /(passport|hộ chiếu|ho chieu)/i, label: "PASSPORT", weight: 36 },
   { re: /(mật khẩu|mat khau|password|passwd|passcode|pin\b)/i, label: "PASSWORD_CREDENTIAL", weight: 38 },
   { re: /(otp|smart.?otp|mã xác thực|verification.?code)/i, label: "OTP_TOKEN", weight: 42 },
@@ -790,7 +790,7 @@ export class ScreenVisionAnalyzer {
   public resolvePiiShareChallenge(input: {
     challengeId: string;
     userConfirmedShare: boolean;
-    authProofValid: boolean;
+    authProofUserId?: string;
     authMethod?: "FACE_BIOMETRIC" | "SCRYPT_PIN";
     authProofDetail?: string;
   }): {
@@ -838,7 +838,8 @@ export class ScreenVisionAnalyzer {
     }
 
     // User wants to proceed -> MUST provide valid Face Biometric or scrypt PIN proof!
-    if (!input.authProofValid) {
+    // Bằng chứng xác thực phải thuộc đúng người đã cấp quyền cho phiên này.
+    if (input.authProofUserId !== ch.userId) {
       throw new HttpSecurityError(
         403,
         "IDENTITY_VERIFICATION_REQUIRED",

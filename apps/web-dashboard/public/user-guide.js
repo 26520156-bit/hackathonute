@@ -177,7 +177,7 @@
       ["Nhận tin nhắn hoặc đường link lạ", "Đừng bấm vào link. Chép nội dung rồi kiểm tra.", ["tin-nhan"]],
       ["Khách đưa ảnh chuyển khoản, hoặc mã QR lạ", "Chỉ giao hàng khi tiền đã vào tài khoản.", ["bien-lai", "pos-shield"]],
       ["Thấy tin tuyển dụng việc nhẹ lương cao", "Không đóng phí, không gửi ảnh CCCD, không đi xa một mình.", ["ghi-am-viec-lam"]],
-      ["Sắp nhập mật khẩu, OTP hay CCCD", "Bật lớp hỏi lại bằng khuôn mặt hoặc mã PIN.", ["bao-ve-man-hinh"]],
+      ["Sắp nhập mật khẩu, OTP hay CCCD", "Bật lớp hỏi lại bằng khuôn mặt hoặc mã PIN.", ["bao-ve-man-hinh"], ["btnPiiShield", "Bật khiên trên trang này"]],
       ["Sắp chuyển tiền cho người chưa quen", "Kiểm tra người nhận trước.", ["trustpay-ai", "ho-so"]],
       ["Bị rủ cài file .apk hoặc đầu tư tiền ảo", "Chưa cài, chưa nạp tiền.", ["apk-crypto"]],
       ["Muốn bảo vệ cha mẹ, ông bà", "Giữ lệnh chuyển lớn 30 giây, hoặc bật chữ to và đọc to.", ["giam-ho"], ["btnToggleSeniorMode", "Bật, tắt chế độ người cao tuổi"]],

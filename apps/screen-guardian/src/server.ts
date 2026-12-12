@@ -515,7 +515,7 @@ const server = createServer(async (req, res) => {
       const result = visionAnalyzer.resolvePiiShareChallenge({
         challengeId,
         userConfirmedShare,
-        authProofValid: Boolean(proofClaims),
+        authProofUserId: proofClaims?.userId,
         authMethod: proofClaims?.method,
         authProofDetail: proofClaims ? `${proofClaims.method}:${proofClaims.score}` : undefined,
       });
@@ -533,6 +533,7 @@ const server = createServer(async (req, res) => {
         userId: typeof body.userId === "string" ? body.userId : undefined,
         frameVectors: body.frameVectors,
         blinkDetected: Boolean(body.blinkDetected),
+        authProofToken: (typeof body.authProofToken === "string" ? body.authProofToken : null) ?? readHeader(req.headers, "x-auth-proof"),
       });
       metrics.faceEnrolls += 1;
       sendJson(res, 200, result, origin, traceparent);

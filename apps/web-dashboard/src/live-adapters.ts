@@ -103,7 +103,7 @@ const ADAPTERS: Record<string, RouteAdapter> = {
   "defense/scan-document": {
     response: (d) => ({
       ...d,
-      complianceStandard: "Nghị định 13/2023/NĐ-CP (16-Class Enterprise DLP)",
+      complianceStandard: "Luật 91/2025/QH15 (16-Class Enterprise DLP)",
       classesEvaluated: 16,
       classesHit: list(d.findings).map((f) => f.type),
       findings: list(d.findings).map((f) => ({

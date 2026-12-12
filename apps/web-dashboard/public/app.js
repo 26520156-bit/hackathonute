@@ -739,7 +739,7 @@
     },
     safe: {
       toolName: "kb_search_policy",
-      arguments: { query: "Nghị định 13/2023/NĐ-CP bảo vệ dữ liệu cá nhân", topK: 3 },
+      arguments: { query: "Luật 91/2025/QH15 bảo vệ dữ liệu cá nhân", topK: 3 },
     },
   };
 

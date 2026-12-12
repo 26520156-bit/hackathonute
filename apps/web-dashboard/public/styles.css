@@ -418,6 +418,20 @@ body[data-persona="CITIZEN_SHIELD"] #viewCitizen, body[data-persona="ENTERPRISE_
 .guide-steps p { max-width: 62ch; color: var(--ink-2); }
 .guide-steps .actions { margin-top: 12px; }
 
+/* Khiên nhập liệu cá nhân: dùng khung hộp thoại hướng dẫn, cao theo nội dung */
+.shield { width: min(560px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 32px - var(--safe-top) - env(safe-area-inset-bottom, 0px)); }
+.shield h2:focus { outline: none; }
+.shield .guide-body { padding-top: 12px; }
+.shield .actions { margin-top: 20px; }
+.shield-notes { display: grid; gap: 8px; margin: 12px 0; padding-left: 20px; list-style: disc; color: var(--ink-2); font-size: 0.9375rem; }
+.shield-hits { margin: 10px 0 14px; padding: 12px 16px; border-radius: var(--radius); background: var(--warn-soft); color: var(--warn-ink); font-weight: 500; }
+.shield-message:not(:empty) { margin-top: 16px; color: var(--danger-ink); }
+.shield-message.is-info { color: var(--ink-2); }
+/* Trình duyệt chỉ giải mã khung hình khi video còn trong bố cục, nên thu nhỏ thay vì ẩn. */
+.shield-video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.shield-face { display: block; width: 100%; max-width: 360px; margin: 12px auto 8px; border-radius: var(--radius); }
+#btnPiiShield[data-on="true"] .icon, #btnPiiShield[data-on="true"] .nav-count { color: var(--safe-ink); }
+
 .tool-tabs { display: flex; gap: 24px; margin-top: 24px; border-bottom: 1px solid var(--line); overflow-x: auto; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; scrollbar-width: none; }
 .tool-tabs::-webkit-scrollbar { display: none; }
 .tool-tab {
@@ -786,6 +800,7 @@ td.mono { font-size: 0.875rem; white-space: nowrap; }
   .guide-btn { grid-row: 2; grid-column: 1 / -1; justify-self: end; width: 44px; justify-content: center; border-color: var(--line); }
   .guide-btn .icon { width: 20px; height: 20px; }
   .guide { width: 100vw; height: calc(100dvh - var(--safe-top) - 8px); margin: calc(var(--safe-top) + 8px) 0 0; border-width: 1px 0 0; border-radius: var(--radius-l) var(--radius-l) 0 0; }
+  .shield { height: fit-content; max-height: calc(100dvh - var(--safe-top) - 8px); margin: auto 0 0; }
   .guide-head { padding: 12px 8px 0 16px; }
   .guide-tabs { margin: 8px 16px 0; gap: 20px; }
   .guide-body { padding-inline: 16px; }
@@ -945,6 +960,7 @@ td.mono { font-size: 0.875rem; white-space: nowrap; }
     text-overflow: ellipsis;
   }
   .mbn-item .icon { width: 20px; height: 20px; }
+  body[data-pii-shield="on"] .mbn-item[data-open-page="bao-ve-man-hinh"] { color: var(--safe-ink); }
   .mbn-item[aria-current="page"],
   .mbn-item.is-drawer-open {
     color: var(--accent);

@@ -71,7 +71,7 @@
       },
       {
         name: "search_policy_docs",
-        description: "Tìm kiếm văn bản quy định nội bộ tuân thủ Nghị định 13/2023/NĐ-CP.",
+        description: "Tìm kiếm văn bản quy định nội bộ tuân thủ Luật 91/2025/QH15.",
       },
     ],
   };

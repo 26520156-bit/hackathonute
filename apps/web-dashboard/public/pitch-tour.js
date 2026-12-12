@@ -8,7 +8,7 @@
       duration: "0:00 đến 0:50",
       stops: [["deepinspect", "Lệnh ngụy trang"], ["mcp", "Công cụ MCP bị tráo"], ["dlp", "Quét tài liệu"], ["owasp", "Danh mục OWASP"]],
       talkingPoint:
-        "Bóc lệnh giấu trong Base64 và ký tự vô hình, bắt công cụ MCP bị tráo nhờ ghim mã SHA-256, quét 16 loại dữ liệu nhạy cảm theo Nghị định 13.",
+        "Bóc lệnh giấu trong Base64 và ký tự vô hình, bắt công cụ MCP bị tráo nhờ ghim mã SHA-256, quét 16 loại dữ liệu nhạy cảm theo Luật 91/2025.",
       action: () => window.runPhase4EnterpriseShowcase?.(),
     },
     {

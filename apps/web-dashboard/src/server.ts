@@ -125,6 +125,10 @@ const MIME_TYPES: Record<string, string> = {
   ".mp4": "video/mp4",
 };
 
+const SCREEN_GUARDIAN_BASE_URL = (process.env.SCREEN_GUARDIAN_URL ?? "http://localhost:4012").replace(/\/+$/, "");
+/** Chỉ mở đúng những việc khiên PII cần. */
+const GUARDIAN_PROXY_PATHS = /^\/api\/v1\/guardian\/(?:consent\/(?:decide|revoke)|screen\/analyze-frame|action\/authorize|face\/(?:enroll|verify|status)|pin\/(?:setup|verify|recover|status))$/;
+
 const DEFAULT_TRUSTPAY_URL = "https://trustpay-ai-tau.vercel.app";
 
 function getTrustPayConfig(): {
@@ -299,6 +303,23 @@ const server = createServer(async (req, res) => {
         },
         origin,
       );
+      return;
+    }
+
+    // Khiên PII dùng chung hồ sơ khuôn mặt và PIN của Screen Guardian. Bản gộp cổng chuyển thẳng đường dẫn này tới 4012.
+    if (GUARDIAN_PROXY_PATHS.test(url.pathname) && (req.method === "GET" || req.method === "POST")) {
+      const headers: Record<string, string> = { "content-type": "application/json" };
+      for (const name of ["user-agent", "x-consent-token", "x-auth-proof"]) {
+        const value = req.headers[name];
+        if (typeof value === "string") headers[name] = value;
+      }
+      const body = req.method === "POST" ? JSON.stringify(await readJsonBody<Record<string, unknown>>(req)) : undefined;
+      try {
+        const upstream = await fetch(`${SCREEN_GUARDIAN_BASE_URL}${url.pathname}${url.search}`, { method: req.method, headers, body, signal: AbortSignal.timeout(5_000) });
+        sendJson(res, upstream.status, await upstream.json(), origin);
+      } catch {
+        sendJson(res, 503, { success: false, error: { code: "GUARDIAN_OFFLINE", message: "Chưa kết nối được dịch vụ xác thực khuôn mặt và PIN (cổng 4012)." } }, origin);
+      }
       return;
     }
 

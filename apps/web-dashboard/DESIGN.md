@@ -81,6 +81,9 @@ Viết hoa chữ đầu câu. Không in hoa toàn bộ, không giãn chữ.
 ```
 
 - Sidebar 264px. Dưới 1000px sidebar thành ngăn kéo, bàn kiểm tra xếp dọc.
+- Sidebar chia 4 nhóm mỗi chế độ, chỉ nhóm đầu mở sẵn. Mở trang từ đâu thì nhóm chứa nó cũng tự mở. Trên cùng có nút hướng dẫn và ô tìm nhanh.
+- Tên, từ khóa tìm, "khi nào dùng" và ba bước của mỗi trang nằm ở bảng `FEATURES` trong `public/user-guide.js`. Thêm trang mới thì thêm một dòng ở đó.
+- Không tự bật hộp thoại lúc tải trang. Lời chào lần đầu nằm trong trang và ẩn hẳn sau khi bấm "Đã hiểu".
 - Khoảng cách theo lưới 4px. Trong nhóm nhỏ hơn giữa các nhóm.
 - Bo góc theo cỡ: thẻ nhãn 6, ô nhập và nút 8, bàn kiểm tra 12.
 - Một lớp khung. Không đặt thẻ trong thẻ, bên trong chia bằng khoảng trống và đường kẻ.
@@ -94,6 +97,7 @@ Viết hoa chữ đầu câu. Không in hoa toàn bộ, không giãn chữ.
 - **Lỗi.** Nói chuyện gì xảy ra và cách sửa, hiện ở góc màn hình.
 - **Kết quả.** Thứ tự cố định: câu trả lời, việc cần làm, vì sao, chi tiết kỹ thuật.
 - **Chi tiết kỹ thuật.** Đóng sẵn. Chứa dịch vụ đã trả lời, độ trễ, mã băm và JSON gốc cho Ban Giám khảo.
+- **Khiên nhập liệu.** Mặc định tắt. Hỏi ALLOW hoặc DENY, nút an toàn đứng trước, chỉ hiện bản đã che. Không xác thực được thì giữ lại, không cho qua.
 - **Biểu đồ.** Màu nguy hiểm cho phần cần chú ý, còn lại dùng các nấc trung tính.
 
 ## Chuyển động

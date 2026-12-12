@@ -352,8 +352,13 @@ export class BiometricAndPinVault {
     userId?: string;
     frameVectors: unknown;
     blinkDetected?: boolean;
+    authProofToken?: string | null;
   }): Record<string, unknown> {
     const userId = normalizeUserId(input.userId);
+    // Giống mã PIN: người ngồi vào máy không được tự đăng ký mặt mình đè lên mặt chủ máy.
+    if (this.faces.has(userId) && verifyAuthProofToken(input.authProofToken)?.userId !== userId) {
+      throw new HttpSecurityError(409, "FACE_ALREADY_ENROLLED", "Đã có khuôn mặt được đăng ký. Quét mặt cũ hoặc nhập mã PIN trước khi đăng ký lại.");
+    }
     if (!Array.isArray(input.frameVectors) || input.frameVectors.length < 3) {
       throw new HttpSecurityError(
         400,
