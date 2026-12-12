@@ -20,6 +20,9 @@ export interface SocAlertEvent {
     | "TOOL_CALL_GUARD"
     | "MCP_MANIFEST_GUARD"
     | "DLP_SCANNER"
+    | "HALLUCINATION_VERIFIER"
+    | "FINOPS_SHADOW_AI"
+    | "PROMPT_SAST_HARDENER"
     | "EDGE_RATE_LIMIT";
   verdict: string;
   riskLevel: RiskLevel;
@@ -53,6 +56,9 @@ export interface SocMetricsSnapshot {
     toolCallGuard: number;
     mcpManifestGuard: number;
     dlpDocumentScan: number;
+    verifyGrounding: number;
+    inspectEgress: number;
+    hardenSystemPrompt: number;
   };
   sessions: {
     activeSessions: number;
@@ -90,6 +96,9 @@ const attackBreakdown: Record<string, number> = {
   MCP_TOOL_POISONING: 0,
   MCP_RUG_PULL: 0,
   DLP_SECRET_LEAK: 0,
+  HALLUCINATION_LLM09: 0,
+  SPONGE_DOS_LLM10: 0,
+  SHADOW_AI_EXFIL: 0,
 };
 
 const piiByKind: Record<PiiKind, number> = {
@@ -111,6 +120,9 @@ const endpointCounts = {
   toolCallGuard: 0,
   mcpManifestGuard: 0,
   dlpDocumentScan: 0,
+  verifyGrounding: 0,
+  inspectEgress: 0,
+  hardenSystemPrompt: 0,
 };
 
 const latencySamples: number[] = [];
@@ -148,7 +160,10 @@ export function recordTelemetry(params: {
     | "OBFUSCATED_BYPASS"
     | "MCP_TOOL_POISONING"
     | "MCP_RUG_PULL"
-    | "DLP_SECRET_LEAK";
+    | "DLP_SECRET_LEAK"
+    | "HALLUCINATION_LLM09"
+    | "SPONGE_DOS_LLM10"
+    | "SHADOW_AI_EXFIL";
   extraAttackTags?: string[];
   piiEntities?: readonly PiiEntityMatch[];
   latencyMs: number;
