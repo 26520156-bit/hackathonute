@@ -1,14 +1,16 @@
 /** Chạy từ thư mục gốc: npx tsx services/anti-scam/src/self-test.ts */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { type Server, createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ApiEnvelope } from "@hackathon/contracts";
-import { appendAuditEntry, verifyAuditChain } from "@hackathon/security-core";
+import { appendAuditEntry, canonicalJson, verifyAuditChain } from "@hackathon/security-core";
 import {
   type BehavioralRequest,
+  type DashboardBehaviorResponse,
   type DashboardDossierResponse,
   type DashboardFusionResponse,
   type DashboardGuardianResponse,
@@ -16,27 +18,42 @@ import {
   type DashboardTransferResponse,
   type EvidenceDossier,
   type EvidenceDossierRequest,
+  type FederationPackage,
+  type FlowPattern,
   type IntelLookupResponse,
   type GuardedRiskFusionResponse,
   type GuardianChallengeResponse,
   type GuardianDecision,
   type IntelReportResponse,
+  type LedgerTransaction,
   type RiskFactorId,
   type RiskFusionRequest,
+  type SealBatchResponse,
   type TransferEvaluateResponse,
+  type VerifyProofRequest,
+  type VerifyProofResponse,
+  INTEL_HUB_ROUTES,
   IntelInputError,
   SEED_INDICATORS,
+  analyzeLedger,
   assessGuardedRiskFusion,
   assessRiskFusion,
+  behavioralScoreForDashboard,
+  bloomFpr,
+  buildFederationPackage,
+  buildMerkleTree,
+  computeItemToken,
   createDossierForDashboard,
   createEvidenceDossier,
   createGuardianChallenge,
+  currentEpoch,
   decideGuardianChallenge,
   dumpRegistry,
   enableGuardianPersistence,
   enableRegistryPersistence,
   evaluateTransfer,
   evaluateTransferForDashboard,
+  federationStats,
   getGuardianAuditChain,
   guardianChallengeForDashboard,
   guardianDecideForDashboard,
@@ -46,14 +63,21 @@ import {
   intelHubHttpStatus,
   lookupForDashboard,
   lookupIndicator,
+  merkleLeafHash,
+  optimalBloomParameters,
   panicLockAccount,
   panicLockForDashboard,
+  publishFilter,
+  queryFederation,
   registerGuardianPin,
   registerPinWithProof,
   riskFusionForDashboard,
   scoreBehavior,
+  sealBatch,
   reportIndicator,
   verifyEvidenceDossier,
+  verifyInclusion,
+  verifyProof,
 } from "./intel-hub/index";
 
 // Bật trước với file tạm để bộ test không chạm vào dữ liệu demo thật.
@@ -161,6 +185,52 @@ const HANOI = { latitude: 21.0278, longitude: 105.8342 };
 const HCMC = { latitude: 10.8231, longitude: 106.6297 };
 const fuse = (req: Partial<RiskFusionRequest>) => assessRiskFusion({ amountVnd: 1_000_000, ...req }, NOW);
 const factor = (req: Partial<RiskFusionRequest>, id: RiskFactorId) => fuse(req).factors.find((f) => f.id === id)!;
+
+/** Bộ sinh số giả ngẫu nhiên có hạt giống, để lỗi fuzz tái hiện được. */
+const seededRandom = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+};
+const syntheticAccounts = (prefix: string, count: number) =>
+  Array.from({ length: count }, (_, i) => ({ value: `${prefix}${String(i * 7_919).padStart(10, "0")}`, kind: "BANK_ACCOUNT" as const }));
+
+/** Dữ liệu lá của bộ vector kiểm thử Merkle trong dự án Certificate Transparency. */
+const CT_LEAVES = ["", "00", "10", "2021", "3031", "40414243", "5051525354555657", "606162636465666768696a6b6c6d6e6f"].map((hex) => Buffer.from(hex, "hex"));
+const CT_ROOTS = [
+  "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d",
+  "fac54203e7cc696cf0dfcb42c92a1d9dbaf70ad9e621f4bd8d98662f00e3c125",
+  "aeb6bcfe274b70a14fb067a5e5578264db0fa9b51af5e0ba159158f329e06e77",
+  "d37ee418976dd95753c1c73862b9398fa2a2cf9b4ff0fdfe8b30cd95209614b7",
+  "4e3bbb1f7b478dcfe71fb631631519a3bca12c9aefca1612bfce4c13a86264d4",
+  "76e67dadbcdf1e10e1b74ddc608abd2f98dfb16fbce75277b5232a127f2087ef",
+  "ddb89be403809e325750d3d263cd78929c2942b7942a34b77e122c9594a74c8c",
+  "5dc9da79a70659a9ad559cb701ded9a2ab9d823aad2f4960cfe370eff4604328",
+];
+const ctTree = (size: number) => buildMerkleTree(CT_LEAVES.slice(0, size).map(merkleLeafHash));
+const flipBit = (hex: string, bit: number) => {
+  const bytes = Buffer.from(hex, "hex");
+  bytes[bit >> 3] ^= 1 << (bit & 7);
+  return bytes.toString("hex");
+};
+
+const T0 = NOW.getTime();
+let txSeq = 0;
+/** Tài khoản viết tắt: "A" thành một số tài khoản giả cố định. */
+const acct = (name: string) => `86${Buffer.from(name.padEnd(4, "_")).reduce((n, b) => n * 256 + b, 0).toString().padStart(10, "0")}`;
+const tx = (from: string, to: string, million: number, minute: number): LedgerTransaction => ({
+  id: `tx-${++txSeq}`, fromAccount: acct(from), toAccount: acct(to), amountVnd: Math.round(million * 1_000_000), timestampMs: T0 + Math.round(minute * 60_000),
+});
+const patternsOf = (transactions: LedgerTransaction[]): FlowPattern[] => [...new Set(analyzeLedger({ transactions }).findings.map((f) => f.pattern))].sort();
+const payroll = (company: string, staff: number, million: number, minute = 0) =>
+  Array.from({ length: staff }, (_, i) => tx(company, `e${i}`, million, minute + i * 0.05));
+
+const postHttp = async (name: string, body: unknown) => {
+  await startContractServer();
+  const res = await fetch(`${process.env.ANTI_SCAM_URL}/api/v1/scam/intel/${name}`, { method: "POST", body: JSON.stringify(body) });
+  return { status: res.status, json: (await res.json()) as ApiEnvelope<any> };
+};
 
 const tests: [string, () => void | Promise<void>][] = [
   ["registry: >= 40 mẫu, tra cứu được hết, không lưu số thô", () => {
@@ -1089,6 +1159,612 @@ const tests: [string, () => void | Promise<void>][] = [
       server.close();
     }
   }],
+
+  // ------------------------------------------------------------------ Bloom liên ngân hàng
+  ["bloom: công thức m, k đúng toán học và đạt mục tiêu FPR", () => {
+    for (const [n, p] of [[1, 0.001], [100, 0.001], [500, 0.001], [10_000, 0.001], [500, 0.0001]]) {
+      const { bitSize, hashCount, theoreticalFpr } = optimalBloomParameters(n, p);
+      const ideal = (-n * Math.log(p)) / Math.LN2 ** 2;
+      assert.ok(bitSize >= ideal && bitSize <= ideal * 1.02 + 16, `m=${bitSize} ideal=${ideal}`);
+      assert.equal(hashCount, Math.round((ideal / n) * Math.LN2));
+      assert.ok(theoreticalFpr <= p && bitSize % 8 === 0);
+    }
+    // n = 500, p = 0.001: m xấp xỉ 7.189 bit, k = 10.
+    assert.equal(optimalBloomParameters(500).hashCount, 10);
+    assert.ok(Math.abs(optimalBloomParameters(500).bitSize - 7_189) < 30);
+  }],
+  ["bloom: tham số vô lý hoặc FPR lỏng hơn 0.001 bị từ chối", () => {
+    for (const n of [0, -1, 1.5, Number.NaN, 1e9]) rejects(() => optimalBloomParameters(n), "INVALID_FILTER");
+    for (const p of [0, -0.1, 0.0011, 1, Number.NaN]) rejects(() => optimalBloomParameters(100, p), "INVALID_FILTER");
+    rejects(() => buildFederationPackage("BANK_A", [], NOW), "INVALID_FILTER");
+    rejects(() => buildFederationPackage("bank a", syntheticAccounts("88", 1), NOW), "INVALID_BANK");
+  }],
+  ["bloom: 500 phần tử có 0 bỏ sót; 2.000 phần tử ngoài tập có FPR thực nghiệm < 0.005", () => {
+    const members = syntheticAccounts("88", 500);
+    const outsiders = syntheticAccounts("77", 2_000);
+    publishFilter(buildFederationPackage("BANK_STAT", members, later(1)), later(1));
+    const baseline = federationStats(later(2)).banks.length;
+    assert.equal(baseline, 4);
+    const matches = (item: { value: string; kind: "BANK_ACCOUNT" }) => queryFederation(item, later(2)).matchedBankCount;
+    assert.equal(members.filter((m) => matches(m) === 0).length, 0, "có phần tử bị bỏ sót");
+    const falsePositives = outsiders.reduce((n, o) => n + matches(o), 0);
+    // Đếm trên cả 4 bộ lọc: 8.000 phép thử độc lập.
+    assert.ok(falsePositives / (outsiders.length * baseline) < 0.005, `FPR=${falsePositives / (outsiders.length * baseline)}`);
+  }],
+  ["bloom: mật độ bit và FPR đo được khớp lý thuyết", () => {
+    const pkg = buildFederationPackage("BANK_B", syntheticAccounts("85", 2_000), NOW);
+    let ones = 0;
+    for (const byte of Buffer.from(pkg.bloomBase64, "base64")) ones += byte.toString(2).split("1").length - 1;
+    const fill = ones / pkg.bitSize;
+    assert.ok(Math.abs(fill - (1 - Math.exp((-pkg.hashCount * pkg.itemCount) / pkg.bitSize))) < 0.01, `fill=${fill}`);
+    assert.ok(fill ** pkg.hashCount <= 0.001 && bloomFpr(pkg.itemCount, pkg.bitSize, pkg.hashCount) <= 0.001);
+  }],
+  ["bloom: danh sách rất ngắn vẫn dựng được và được hub chấp nhận", () => {
+    for (let n = 1; n <= 40; n++) {
+      const pkg = buildFederationPackage(`TINY_${n}`, syntheticAccounts(`84${n % 10}`, n), NOW);
+      assert.ok(publishFilter(pkg, NOW).estimatedFpr <= 0.001, `n=${n}`);
+    }
+  }],
+  ["bloom: danh sách ngắn được nâng lên 8.192 bit để FPR thực nghiệm không vượt 0.001", async () => {
+    // Trước đây bộ lọc 14 phần tử chỉ 216 bit có FPR đo được khoảng 0,0035 dù công thức báo 0,0008.
+    const url = `./intel-hub/cross-bank-psi.ts?restart=${++restarts}`;
+    const mod = (await import(url)) as typeof import("./intel-hub/cross-bank-psi");
+    const pkg = mod.buildFederationPackage("BANK_SMALL", syntheticAccounts("76", 14), NOW);
+    assert.equal(pkg.bitSize, 8_192);
+    mod.publishFilter(pkg, NOW);
+    // 4 bộ lọc ngắn x 5.000 số ngoài tập = 20.000 phép thử, mức 0.001 tương ứng 20 lần trùng.
+    const hits = syntheticAccounts("75", 5_000).reduce((n, o) => n + mod.queryFederation(o, NOW).matchedBankCount, 0);
+    assert.equal(mod.federationStats(NOW).banks.length, 4);
+    assert.ok(hits <= 4, `${hits} lần trùng`);
+  }],
+  ["bloom: gói gửi đi không chứa số thô, phần tử trùng chỉ tính một lần", () => {
+    const item = { value: "880000001234", kind: "BANK_ACCOUNT" as const };
+    const pkg = buildFederationPackage("BANK_C", [item, item, { ...item, value: "8800 0000 1234" }], NOW);
+    assert.equal(pkg.itemCount, 1);
+    assert.ok(!JSON.stringify(pkg).includes("1234\"") && !Buffer.from(pkg.bloomBase64, "base64").includes(item.value));
+    assert.ok(!JSON.stringify(queryFederation(item, NOW)).includes(item.value));
+  }],
+  ["bloom: chữ ký giả hoặc sửa bất kỳ trường nào đều bị chặn", () => {
+    const pkg = buildFederationPackage("BANK_D", syntheticAccounts("83", 20), NOW);
+    const forged: Partial<Record<keyof FederationPackage, unknown>>[] = [
+      { bankId: "BANK_E" }, { epoch: pkg.epoch + 1 }, { issuedAtMs: pkg.issuedAtMs + 1 }, { itemCount: 21 }, { hashCount: 1 },
+      { bitSize: pkg.bitSize + 8 }, { bloomBase64: Buffer.alloc(pkg.bitSize / 8, 255).toString("base64") },
+      { hmacSignature: flipBit(pkg.hmacSignature, 0) }, { hmacSignature: "" }, { hmacSignature: undefined }, { hmacSignature: pkg.hmacSignature.slice(2) },
+    ];
+    for (const change of forged) {
+      rejects(() => publishFilter({ ...pkg, ...change } as FederationPackage, NOW), "INVALID_SIGNATURE");
+    }
+    rejects(() => publishFilter({ ...pkg, extra: 1 } as FederationPackage, NOW), "INVALID_SIGNATURE");
+    assert.equal(publishFilter(pkg, NOW).accepted, true);
+  }],
+  ["bloom: gửi lại gói cũ trong epoch bị từ chối, gói mới hơn thay thế được", () => {
+    const first = buildFederationPackage("BANK_F", syntheticAccounts("82", 5), later(10));
+    const second = buildFederationPackage("BANK_F", syntheticAccounts("82", 6), later(20));
+    publishFilter(second, later(30));
+    rejects(() => publishFilter(first, later(31)), "FILTER_REPLAYED");
+    rejects(() => publishFilter(second, later(32)), "FILTER_REPLAYED");
+    assert.equal(queryFederation(syntheticAccounts("82", 6)[5], later(33)).matchedBankCount >= 1, true);
+  }],
+  ["bloom: khóa vòng theo epoch, gói và token epoch cũ không dùng được", () => {
+    const item = { value: "880000009999", kind: "BANK_ACCOUNT" as const };
+    const nextWeek = new Date(T0 + 7 * 86_400_000);
+    const pkg = buildFederationPackage("BANK_G", [item], NOW);
+    publishFilter(pkg, NOW);
+    rejects(() => publishFilter(pkg, nextWeek), "STALE_EPOCH");
+    const epoch = currentEpoch(NOW);
+    assert.notEqual(computeItemToken(item.value, item.kind, epoch), computeItemToken(item.value, item.kind, epoch + 1));
+    assert.equal(queryFederation(item, NOW).matchedBankCount >= 1, true);
+    rejects(() => queryFederation({ itemToken: computeItemToken(item.value, item.kind, epoch), epoch }, nextWeek), "STALE_EPOCH");
+    // Sang epoch mới bộ lọc cũ bị loại, chỉ còn ngân hàng mô phỏng tự phát hành lại.
+    assert.deepEqual(federationStats(nextWeek).banks.map((b) => b.bankId), ["SIM_VCB", "SIM_MBB", "SIM_TCB"]);
+  }],
+  ["bloom: thành viên hợp lệ gửi bộ lọc bật gần hết bit bị chặn dù chữ ký đúng", async () => {
+    // Nạp module với khóa liên minh biết trước để tự ký một gói độc hại.
+    process.env.FEDERATION_MASTER_KEY = "test-master-key";
+    const url = `./intel-hub/cross-bank-psi.ts?restart=${++restarts}`;
+    const mod = (await import(url)) as typeof import("./intel-hub/cross-bank-psi");
+    delete process.env.FEDERATION_MASTER_KEY;
+    const { createHmac } = await import("node:crypto");
+    const sign = (pkg: Omit<FederationPackage, "hmacSignature">) => {
+      const key = createHmac("sha256", "test-master-key").update(`BANK|${pkg.bankId}`).digest();
+      return { ...pkg, hmacSignature: createHmac("sha256", key).update(`FEDERATION_FILTER|${canonicalJson(pkg)}`).digest("hex") };
+    };
+    const { hmacSignature: _drop, ...honest } = mod.buildFederationPackage("BANK_EVIL", syntheticAccounts("81", 100), NOW);
+    assert.equal(mod.publishFilter(sign(honest), NOW).accepted, true);
+    const next = { ...honest, issuedAtMs: honest.issuedAtMs + 1 };
+    const bytes = honest.bitSize / 8;
+    const attack = (change: Partial<typeof next>, code: string) => rejects(() => mod.publishFilter(sign({ ...next, ...change }), later(1)), code);
+    attack({ bloomBase64: Buffer.alloc(bytes, 255).toString("base64") }, "POISONED_FILTER");
+    attack({ bloomBase64: Buffer.alloc(bytes, 255).toString("base64"), itemCount: 1_000_000 }, "POISONED_FILTER");
+    attack({ bloomBase64: Buffer.alloc(bytes).toString("base64") }, "POISONED_FILTER");
+    attack({ itemCount: 1 }, "POISONED_FILTER");
+    attack({ bloomBase64: "AAAA" }, "INVALID_FILTER");
+    attack({ hashCount: 33 }, "INVALID_FILTER");
+    attack({ bitSize: 8_191 }, "INVALID_FILTER");
+    attack({ bitSize: 1_024, bloomBase64: Buffer.alloc(128, 1).toString("base64") }, "INVALID_FILTER");
+    attack({ issuedAtMs: T0 + 86_400_000 }, "INVALID_FILTER");
+  }],
+  ["bloom: ngân hàng khác khóa không ký thay được cho nhau", () => {
+    const a = buildFederationPackage("BANK_H", syntheticAccounts("80", 3), NOW);
+    const b = buildFederationPackage("BANK_I", syntheticAccounts("80", 3), NOW);
+    assert.notEqual(a.hmacSignature, b.hmacSignature);
+    rejects(() => publishFilter({ ...a, hmacSignature: b.hmacSignature }, NOW), "INVALID_SIGNATURE");
+  }],
+  ["bloom: truy vấn bằng token cho cùng kết quả mà hub không thấy số thô", () => {
+    const item = { value: "990000000101", kind: "BANK_ACCOUNT" as const };
+    const epoch = currentEpoch(NOW);
+    const raw = queryFederation(item, NOW);
+    const blind = queryFederation({ itemToken: computeItemToken(item.value, item.kind, epoch), epoch }, NOW);
+    assert.ok(raw.matchedBankCount >= 2);
+    assert.deepEqual([blind.matchedBankCount, blind.verdict], [raw.matchedBankCount, "HOLD_GUARDIAN"]);
+    for (const itemToken of ["x", "A".repeat(64), 5]) rejects(() => queryFederation({ itemToken: itemToken as string, epoch }, NOW), "INVALID_VALUE");
+  }],
+  ["bloom: kết quả không nêu tên ngân hàng, không khẳng định an toàn, không tự BLOCK", () => {
+    const hit = queryFederation({ value: "0600000101", kind: "PHONE" }, NOW);
+    assert.ok(hit.matchedBankCount >= 1 && hit.verdict !== "BLOCK");
+    assert.ok(hit.falsePositiveProbability > 0 && hit.falsePositiveProbability < 0.1);
+    assert.ok(!/SIM_|BANK_/.test(JSON.stringify(hit)));
+    const miss = queryFederation({ value: "123456789012", kind: "BANK_ACCOUNT" }, NOW);
+    assert.deepEqual([miss.verdict, miss.matchedBankCount, miss.falsePositiveProbability], ["ALLOW", 0, 0]);
+    assert.match(miss.advice, /KHÔNG có nghĩa là an toàn/);
+    // Cùng dãy số nhưng khác loại là định danh khác.
+    assert.equal(queryFederation({ value: "0600000101", kind: "BANK_ACCOUNT" }, NOW).matchedBankCount, 0);
+    rejects(() => queryFederation({ value: "0600000101" }, NOW), "INVALID_KIND");
+  }],
+  ["bloom: một phép truy vấn chạy ở mức micro giây, không phụ thuộc số phần tử", () => {
+    queryFederation({ value: "990000000101", kind: "BANK_ACCOUNT" }, NOW);
+    const times = Array.from({ length: 200 }, () => queryFederation({ value: "990000000101", kind: "BANK_ACCOUNT" }, NOW).lookupMicros).sort((a, b) => a - b);
+    assert.ok(times[100] < 2_000, `trung vị ${times[100]} micro giây`);
+  }],
+
+  // ------------------------------------------------------------------ Cây Merkle RFC 6962
+  ["merkle: gốc cây khớp 8 vector chuẩn của Certificate Transparency", () => {
+    CT_ROOTS.forEach((root, i) => assert.equal(ctTree(i + 1).root.toString("hex"), root, `n=${i + 1}`));
+    assert.equal(buildMerkleTree([]).root.toString("hex"), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+  }],
+  ["merkle: mọi lá của mọi cỡ cây 1-70 đều có bằng chứng đúng", () => {
+    for (let size = 1; size <= 70; size++) {
+      const data = Array.from({ length: size }, (_, i) => Buffer.from(`leaf-${i}`));
+      const { root, auditPaths } = buildMerkleTree(data.map(merkleLeafHash));
+      data.forEach((leaf, i) => {
+        assert.ok(auditPaths[i].length <= Math.ceil(Math.log2(size)), "auditPath dài quá log2(n)");
+        assert.equal(verifyInclusion(leaf, i, size, auditPaths[i], root), true, `size=${size} i=${i}`);
+      });
+    }
+  }],
+  ["merkle second-preimage: ghép hai mã băm con làm lá giả bị từ chối", () => {
+    const leaves = CT_LEAVES.slice(0, 4).map(merkleLeafHash);
+    const { root, auditPaths } = buildMerkleTree(leaves);
+    // Nút trong bên trái = H(0x01 || l0 || l1). Kẻ tấn công nộp (l0 || l1) như một "lá" của cây 2 phần tử.
+    const fakeLeaf = Buffer.concat([leaves[0], leaves[1]]);
+    const rightSubtree = auditPaths[0][1];
+    for (const [index, size] of [[0, 2], [0, 4], [1, 2], [0, 3]]) {
+      assert.equal(verifyInclusion(fakeLeaf, index, size, [rightSubtree], root), false);
+    }
+    // Thêm sẵn tiền tố 0x01 vào dữ liệu cũng không qua được vì luôn bị băm kèm 0x00.
+    assert.equal(verifyInclusion(Buffer.concat([Buffer.from([1]), fakeLeaf]), 0, 2, [rightSubtree], root), false);
+    // Nếu không có phân tách miền thì đòn này thành công: chứng minh test thực sự kiểm tra đúng lỗ hổng.
+    const plain = (...parts: Buffer[]) => createHash("sha256").update(Buffer.concat(parts)).digest();
+    const naive = [Buffer.from("a"), Buffer.from("b"), Buffer.from("c"), Buffer.from("d")].map((d) => plain(d));
+    const naiveRoot = plain(plain(naive[0], naive[1]), plain(naive[2], naive[3]));
+    assert.ok(plain(plain(Buffer.concat([naive[0], naive[1]])), plain(naive[2], naive[3])).equals(naiveRoot));
+  }],
+  ["merkle: lật từng bit của gốc và của mọi nút anh em đều bị từ chối", () => {
+    const { root, auditPaths } = ctTree(7);
+    const path = auditPaths[4].map((h) => h.toString("hex"));
+    const check = (p: string[], r: string) => verifyInclusion(CT_LEAVES[4], 4, 7, p.map((h) => Buffer.from(h, "hex")), Buffer.from(r, "hex"));
+    assert.equal(check(path, root.toString("hex")), true);
+    for (let bit = 0; bit < 256; bit++) {
+      assert.equal(check(path, flipBit(root.toString("hex"), bit)), false);
+      path.forEach((_, i) => assert.equal(check(path.map((h, j) => (i === j ? flipBit(h, bit) : h)), root.toString("hex")), false));
+    }
+  }],
+  ["merkle: lật từng bit của dữ liệu lá đều bị từ chối", () => {
+    const { root, auditPaths } = ctTree(8);
+    for (let bit = 0; bit < CT_LEAVES[7].length * 8; bit++) {
+      const leaf = Buffer.from(flipBit(CT_LEAVES[7].toString("hex"), bit), "hex");
+      assert.equal(verifyInclusion(leaf, 7, 8, auditPaths[7], root), false);
+    }
+  }],
+  ["merkle: sai vị trí, sai cỡ cây, thiếu, thừa hoặc đảo auditPath đều bị từ chối", () => {
+    const { root, auditPaths } = ctTree(7);
+    const leaf = CT_LEAVES[2];
+    const path = auditPaths[2];
+    assert.equal(verifyInclusion(leaf, 2, 7, path, root), true);
+    for (let i = 0; i < 7; i++) if (i !== 2) assert.equal(verifyInclusion(leaf, i, 7, path, root), false);
+    for (const size of [0, 1, 2, 3, 4, 9, 16, -1, 1.5, Number.NaN, Infinity]) assert.equal(verifyInclusion(leaf, 2, size, path, root), false, String(size));
+    for (const bad of [path.slice(1), path.slice(0, -1), [...path, path[0]], [...path].reverse(), [], [path[0].subarray(1), ...path.slice(1)]]) {
+      assert.equal(verifyInclusion(leaf, 2, 7, bad, root), false);
+    }
+    for (const index of [-1, 7, 0.5, Number.NaN]) assert.equal(verifyInclusion(leaf, index, 7, path, root), false);
+  }],
+  ["notary: niêm phong lô, mỗi hồ sơ tự kiểm chứng được, không phụ thuộc thứ tự trường JSON", () => {
+    const records = Array.from({ length: 9 }, (_, i) => ({ caseId: `VU-${i}`, lossVnd: i * 1_000_000 }));
+    const batch = sealBatch({ records }, NOW);
+    assert.deepEqual([batch.treeSize, batch.proofs.length], [9, 9]);
+    records.forEach((record, i) => {
+      const result = verifyProof({ record, ...batch.proofs[i] });
+      assert.deepEqual(result, { valid: true, inclusionValid: true, rootSealed: true, batchId: batch.batchId, sealedAt: NOW.toISOString() });
+    });
+    assert.equal(verifyProof({ ...batch.proofs[3], record: { lossVnd: 3_000_000, caseId: "VU-3" } }).valid, true);
+  }],
+  ["notary: sửa hồ sơ, salt, hoặc dùng bằng chứng của hồ sơ khác đều không hợp lệ", () => {
+    const records = [{ a: 1 }, { a: 2 }, { a: 3 }];
+    const { proofs } = sealBatch({ records }, NOW);
+    const check = (change: Partial<VerifyProofRequest>) => verifyProof({ record: records[0], ...proofs[0], ...change }).valid;
+    assert.equal(check({}), true);
+    assert.equal(check({ record: { a: 2 } }), false);
+    assert.equal(check({ record: { a: 1, b: null } }), false);
+    assert.equal(check({ record: { a: "1" } }), false);
+    assert.equal(check({ salt: flipBit(proofs[0].salt, 0) }), false);
+    assert.equal(check({ ...proofs[1] }), false);
+    assert.equal(check({ merkleRoot: flipBit(proofs[0].merkleRoot, 255) }), false);
+    assert.equal(check({ auditPath: proofs[0].auditPath.map((h) => flipBit(h, 7)) }), false);
+  }],
+  ["notary: cây tự dựng đúng toán học nhưng không do hub niêm phong thì không hợp lệ", () => {
+    const record = { forged: true };
+    const salt = "0".repeat(64);
+    const root = merkleLeafHash(Buffer.from(canonicalJson({ record, salt }))).toString("hex");
+    const r = verifyProof({ record, salt, leafIndex: 0, treeSize: 1, auditPath: [], merkleRoot: root });
+    assert.deepEqual([r.inclusionValid, r.rootSealed, r.valid], [true, false, false]);
+  }],
+  ["notary: bằng chứng không lộ hồ sơ bên cạnh, kể cả khi đoán đúng nội dung", () => {
+    const secret = { stk: "880000001111", soTien: 5_000_000 };
+    const { proofs } = sealBatch({ records: [{ mine: true }, secret] }, NOW);
+    const mine = JSON.stringify(proofs[0]);
+    assert.ok(!mine.includes("880000001111"));
+    // Không có salt của hồ sơ bên cạnh thì băm thử nội dung đoán đúng cũng không khớp nút anh em.
+    const guesses = [canonicalJson(secret), canonicalJson({ record: secret }), canonicalJson({ record: secret, salt: proofs[0].salt })];
+    for (const guess of guesses) assert.notEqual(merkleLeafHash(Buffer.from(guess)).toString("hex"), proofs[0].auditPath[0]);
+    const twice = sealBatch({ records: [secret, secret] }, NOW);
+    assert.notEqual(twice.proofs[0].auditPath[0], twice.proofs[1].auditPath[0]);
+  }],
+  ["notary: niêm phong nhật ký quyết định giám hộ, người giám hộ kiểm chứng bằng auditHash", () => {
+    const approved = decide(openChallenge(newAccount()).token, "APPROVE", 31);
+    const batch = sealBatch({ source: "GUARDIAN_DECISIONS" }, NOW);
+    const mine = batch.proofs.find((p) => p.record?.auditHash === approved.auditHash);
+    assert.ok(mine);
+    assert.equal(verifyProof({ ...mine, record: { auditHash: approved.auditHash } }).valid, true);
+    assert.ok(!JSON.stringify(batch).includes("accountHash"));
+  }],
+  ["notary: gốc cây còn sau restart; sửa file thì mất hiệu lực và giữ bằng chứng", async () => {
+    const path = join(cacheDir, "notary", "log.json");
+    const restart = async () => {
+      const url = `./intel-hub/merkle-evidence-notary.ts?restart=${++restarts}`;
+      const mod = (await import(url)) as typeof import("./intel-hub/merkle-evidence-notary");
+      mod.enableNotaryPersistence(path);
+      return mod;
+    };
+    const record = { caseId: "VU-1", hoTen: "Nguyễn Văn An" };
+    const { proofs } = (await restart()).sealBatch({ records: [record, { x: 1 }] });
+    assert.equal((await restart()).verifyProof({ record, ...proofs[0] }).valid, true);
+    const saved = readFileSync(path, "utf8");
+    assert.ok(!saved.includes("Nguyễn") && !saved.includes(proofs[0].salt), "file chỉ được chứa gốc cây");
+    writeFileSync(path, saved.replace(proofs[0].merkleRoot, flipBit(proofs[0].merkleRoot, 3)));
+    const after = await restart();
+    assert.equal(after.verifyProof({ record, ...proofs[0] }).valid, false);
+    assert.equal(after.getNotaryLog()[0].eventKind, "AUDIT_TAMPER_DETECTED");
+    assert.ok(readdirSync(join(cacheDir, "notary")).some((f) => f.includes(".tampered-")));
+  }],
+  ["notary: lô rỗng, quá lớn, sai kiểu và bằng chứng sai định dạng bị từ chối", () => {
+    for (const records of [[], undefined, "x", {}, Array(513).fill(1)]) rejects(() => sealBatch({ records: records as unknown[] }, NOW), "INVALID_BATCH");
+    rejects(() => sealBatch({ source: "ALL" as "RECORDS" }, NOW), "INVALID_SOURCE");
+    const good = { record: 1, ...sealBatch({ records: [1, 2] }, NOW).proofs[0] };
+    const bad: object[] = [
+      { record: undefined }, { salt: "" }, { salt: good.salt.toUpperCase() + "0" }, { auditPath: null }, { auditPath: ["zz"] }, { auditPath: Array(65).fill(good.salt) },
+      { merkleRoot: 1 }, { leafIndex: "0" }, { treeSize: null }, { leafIndex: 1e400 },
+    ];
+    for (const change of bad) rejects(() => verifyProof({ ...good, ...change } as VerifyProofRequest), "INVALID_PROOF");
+  }],
+  ["notary: lô tối đa 512 hồ sơ niêm phong dưới 1 giây, auditPath chỉ 9 nút", () => {
+    const started = performance.now();
+    const batch = sealBatch({ records: Array.from({ length: 512 }, (_, i) => ({ i })) }, NOW);
+    assert.ok(performance.now() - started < 1_000);
+    assert.ok(batch.proofs.every((p) => p.auditPath.length === 9));
+    assert.equal(verifyProof({ ...batch.proofs[511], record: { i: 511 } }).valid, true);
+  }],
+
+  // ------------------------------------------------------------------ Race condition guardian
+  ["race: 20 APPROVE đồng thời qua HTTP cùng một token, đúng 1 lệnh được duyệt", async () => {
+    const { token } = openChallenge(newAccount(), new Date(Date.now() - 31_000));
+    const before = getGuardianAuditChain().length;
+    const results = await Promise.all(Array.from({ length: 20 }, () => postHttp("guardian/decide", { challengeToken: token, decision: "APPROVE", pin: PIN })));
+    assert.equal(results.filter((r) => r.status === 200 && r.json.data.transferReleased).length, 1);
+    assert.equal(results.filter((r) => r.status === 409 && r.json.error?.code === "CHALLENGE_REPLAYED").length, 19);
+    const added = getGuardianAuditChain().slice(before).filter((e) => e.eventKind === "GUARDIAN_APPROVE");
+    assert.equal(added.length, 1);
+  }],
+  ["race: 20 APPROVE đồng thời theo định dạng M4 cùng challengeId, đúng 1 lệnh được duyệt", async () => {
+    const { challengeId } = guardianChallengeForDashboard({ account: newAccount(), amountVnd: 5_000_000 }, new Date(Date.now() - 31_000));
+    const results = await Promise.all(Array.from({ length: 20 }, () => postHttp("guardian/decide", { challengeId, decision: "APPROVE", pin: PIN })));
+    const statuses = results.map((r) => r.json.data.status);
+    assert.deepEqual([statuses.filter((x) => x === "APPROVED").length, statuses.filter((x) => x === "ALREADY_DECIDED").length], [1, 19]);
+  }],
+  ["race: APPROVE, REJECT và PANIC_LOCK tranh nhau một challenge, chỉ một quyết định có hiệu lực", async () => {
+    const { token } = openChallenge(newAccount(), new Date(Date.now() - 31_000));
+    const kinds = Array.from({ length: 21 }, (_, i) => (["REJECT", "APPROVE", "PANIC_LOCK"] as const)[i % 3]);
+    const results = await Promise.all(kinds.map((decision) => postHttp("guardian/decide", { challengeToken: token, decision, pin: PIN })));
+    assert.equal(results.filter((r) => r.status === 200).length, 1);
+  }],
+  ["race: 20 PIN sai gửi cùng lúc chỉ được tính 3 lượt đoán", async () => {
+    const account = newAccount();
+    const { token } = openChallenge(account, new Date(Date.now() - 31_000));
+    const results = await Promise.all(
+      Array.from({ length: 20 }, (_, i) => postHttp("guardian/decide", { challengeToken: token, decision: "APPROVE", pin: String(100_000 + i) })),
+    );
+    assert.equal(results.filter((r) => r.json.error?.code === "INVALID_PIN").length, 2);
+    assert.equal(results.filter((r) => r.json.error?.code === "PIN_LOCKED").length, 18);
+    assert.equal((await postHttp("guardian/decide", { challengeToken: token, decision: "APPROVE", pin: PIN })).status, 429);
+  }],
+  ["race: chuỗi nhật ký vẫn toàn vẹn sau khi ghi đồng thời", async () => {
+    const tokens = Array.from({ length: 15 }, () => openChallenge(newAccount(), new Date(Date.now() - 31_000)).token);
+    await Promise.all(tokens.map((challengeToken) => postHttp("guardian/decide", { challengeToken, decision: "REJECT", pin: PIN })));
+    const chain = getGuardianAuditChain();
+    assert.equal(verifyAuditChain(chain).ok, true);
+    assert.equal(new Set(chain.map((e) => e.index)).size, chain.length);
+    const onDisk = JSON.parse(readFileSync(join(cacheDir, "guardian-main", ".local-guardian-audit.json"), "utf8")) as { entries: unknown[] };
+    assert.equal(onDisk.entries.length, chain.length);
+  }],
+  ["race: 20 báo cáo trùng gửi đồng thời chỉ tính một người báo", async () => {
+    const body = { value: "dong-thoi.example", category: "PHISHING_TYPOSQUATTING", reporterId: "race" };
+    const results = await Promise.all(Array.from({ length: 20 }, () => postHttp("report", body)));
+    assert.equal(results.filter((r) => r.json.data.accepted).length, 1);
+    assert.equal(lookupIndicator({ value: body.value }).reportCount, 1);
+  }],
+
+  // ------------------------------------------------------------------ Đồ thị dòng tiền
+  ["flow FAN_IN_HUB: 4 nguồn dồn về rồi đẩy đi bị phát hiện, tài khoản được che", () => {
+    const ledger = [tx("a", "M", 5, 0), tx("b", "M", 5, 5), tx("c", "M", 5, 10), tx("d", "M", 5, 15), tx("M", "X", 18, 40)];
+    const r = analyzeLedger({ transactions: ledger });
+    assert.deepEqual(r.findings.map((f) => [f.pattern, f.severity, f.totalVnd]), [["FAN_IN_HUB", "HIGH", 20_000_000]]);
+    assert.equal(r.verdict, "HOLD_GUARDIAN");
+    assert.equal(r.freezeCandidates.length, 1);
+    assert.equal(r.freezeCandidates[0].accountHash, lookupIndicator({ value: acct("M"), kind: "BANK_ACCOUNT" }).indicatorHash);
+    for (const name of ["a", "M", "X"]) assert.ok(!JSON.stringify(r).includes(acct(name)), "lộ số tài khoản thô");
+  }],
+  ["flow FAN_IN_HUB: biên 4 nguồn và cửa sổ 30 phút", () => {
+    const ledger = (sources: number, gap: number) => [
+      ...Array.from({ length: sources }, (_, i) => tx(`s${i}`, "M", 5, i * gap)), tx("M", "X", sources * 5, sources * gap + 10),
+    ];
+    assert.deepEqual(patternsOf(ledger(4, 10)), ["FAN_IN_HUB"]);
+    assert.deepEqual(patternsOf(ledger(3, 10)), []);
+    assert.deepEqual(patternsOf(ledger(4, 10.1)), []);
+    // Một người gửi 4 lần không phải 4 nguồn.
+    assert.deepEqual(patternsOf([0, 5, 10, 15].map((m) => tx("a", "M", 5, m)).concat(tx("M", "X", 20, 40))), []);
+  }],
+  ["flow 0 báo nhầm: cửa hàng đông khách chỉ được ghi nhận, kể cả khi hoàn tiền", () => {
+    const customers = Array.from({ length: 12 }, (_, i) => tx(`k${i}`, "SHOP", 3, i));
+    const r = analyzeLedger({ transactions: customers });
+    assert.deepEqual([r.findings.length, r.verdict, r.freezeCandidates.length, r.observations.length], [0, "ALLOW", 0, 1]);
+    assert.deepEqual(patternsOf([...customers, ...customers.map((c, i) => tx(`k${i}`, "SHOP2", 1, 20 + i))]), []);
+    // Hoàn tiền một phần hoặc hoàn cho khách cũ cũng không phải trung chuyển.
+    assert.deepEqual(patternsOf([tx("k1", "SHOP3", 20, 0), tx("k2", "SHOP3", 20, 10), tx("SHOP3", "k1", 18, 12)]), []);
+    const refunds = customers.map((_, i) => tx("SHOP", `k${i}`, 3, 13 + i * 0.1));
+    assert.deepEqual(patternsOf([...customers, ...refunds]), []);
+  }],
+  ["flow RAPID_PASS_THROUGH: từ 80% trong dưới 5 phút, đúng ở cả hai biên", () => {
+    const pass = (out: number, minute: number) => patternsOf([tx("V", "M", 100, 0), tx("M", "X", out, minute)]);
+    assert.deepEqual(pass(80, 4.99), ["RAPID_PASS_THROUGH"]);
+    assert.deepEqual(pass(79.9, 4), []);
+    assert.deepEqual(pass(100, 5), []);
+    assert.deepEqual(pass(100, -1), [], "tiền ra trước khi vào không phải chuyển tiếp");
+    assert.deepEqual(patternsOf([tx("V", "M", 100, 0), tx("M", "X", 30, 1), tx("M", "Y", 30, 2), tx("M", "Z", 25, 3)]), ["RAPID_PASS_THROUGH"]);
+    assert.deepEqual(patternsOf([tx("V", "M", 4.9, 0), tx("M", "X", 4.9, 1)]), [], "khoản sinh hoạt nhỏ");
+  }],
+  ["flow RAPID_PASS_THROUGH: một lần đơn lẻ chỉ cảnh báo, nhiều tầng thì đề xuất phong tỏa", () => {
+    const single = analyzeLedger({ transactions: [tx("V", "M", 50, 0), tx("M", "X", 50, 2)] });
+    assert.deepEqual([single.verdict, single.freezeCandidates.length, single.reviewAccounts.length], ["WARN", 0, 1]);
+    const layered = analyzeLedger({ transactions: [tx("V", "M1", 50, 0), tx("M1", "M2", 49, 2), tx("M2", "M3", 48, 4), tx("M3", "X", 47, 6)] });
+    assert.deepEqual([layered.findings.length, layered.freezeCandidates.length, layered.reviewAccounts.length], [3, 3, 0]);
+    assert.equal(layered.verdict, "BLOCK");
+  }],
+  ["flow RAPID_PASS_THROUGH: một khoản ra không bị tính trùng cho nhiều khoản vào", () => {
+    // Nhận 3 khoản 10 triệu nhưng chỉ chuyển đi 10 triệu: chỉ 1 khoản được coi là chuyển tiếp.
+    const r = analyzeLedger({ transactions: [tx("a", "M", 10, 0), tx("b", "M", 10, 1), tx("c", "M", 10, 2), tx("M", "X", 10, 3)] });
+    assert.deepEqual(r.findings.map((f) => f.totalVnd), [10_000_000]);
+  }],
+  ["flow RAPID_PASS_THROUGH: giả hoàn tiền nhiều hơn số đã nhận vẫn bị tính phần vượt", () => {
+    const ledger = [tx("BOSS", "M", 1, 0), tx("V", "M", 100, 10), tx("M", "BOSS", 95, 12)];
+    const r = analyzeLedger({ transactions: ledger });
+    assert.deepEqual(r.findings.map((f) => [f.pattern, f.totalVnd]), [["RAPID_PASS_THROUGH", 94_000_000]]);
+  }],
+  ["flow SMURFING_SPLIT: tách 6-9,99 triệu qua trung gian rồi gom về một nơi", () => {
+    const split = (million: number, relays = 4) => [
+      ...Array.from({ length: relays }, (_, i) => tx("V", `m${i}`, million, i)),
+      ...Array.from({ length: relays }, (_, i) => tx(`m${i}`, "BOSS", million * 0.95, 20 + i)),
+    ];
+    const r = analyzeLedger({ transactions: split(9.9) });
+    const finding = r.findings.find((f) => f.pattern === "SMURFING_SPLIT")!;
+    assert.deepEqual([finding.totalVnd, finding.moneyPath.length], [39_600_000, 3]);
+    assert.ok(r.freezeCandidates.some((a) => a.accountHash === lookupIndicator({ value: acct("BOSS"), kind: "BANK_ACCOUNT" }).indicatorHash));
+    assert.ok(!r.freezeCandidates.some((a) => a.accountHash === lookupIndicator({ value: acct("V"), kind: "BANK_ACCOUNT" }).indicatorHash), "nguồn có thể là nạn nhân");
+    const has = (ledger: LedgerTransaction[]) => patternsOf(ledger).includes("SMURFING_SPLIT");
+    assert.deepEqual([has(split(6)), has(split(5.99)), has(split(9.999999)), has(split(10)), has(split(9, 2)), has(split(9, 3))], [true, false, true, false, false, true]);
+  }],
+  ["flow SMURFING_SPLIT: trung gian tỏa ra nhiều nơi khác nhau vẫn bị phát hiện", () => {
+    const ledger = Array.from({ length: 5 }, (_, i) => [tx("V", `m${i}`, 9, i), tx(`m${i}`, `x${i}`, 8.9, i + 30)]).flat();
+    assert.deepEqual(patternsOf(ledger), ["SMURFING_SPLIT"]);
+  }],
+  ["flow CIRCULAR_WASH: A -> B -> C -> A bị phát hiện đúng một lần với đường đi đầy đủ", () => {
+    const r = analyzeLedger({ transactions: [tx("A", "B", 100, 0), tx("B", "C", 98, 10), tx("C", "A", 96, 20)] });
+    assert.deepEqual(r.findings.map((f) => [f.pattern, f.severity]), [["CIRCULAR_WASH", "HIGH"]]);
+    const path = r.findings[0].moneyPath;
+    assert.deepEqual([path.length, path[0]], [4, path[3]]);
+    assert.equal(r.freezeCandidates.length, 3);
+  }],
+  ["flow CIRCULAR_WASH: sai thứ tự thời gian, hao hụt lớn, hoàn tiền 2 chiều không phải vòng rửa tiền", () => {
+    assert.deepEqual(patternsOf([tx("A", "B", 100, 20), tx("B", "C", 98, 10), tx("C", "A", 96, 0)]), []);
+    assert.deepEqual(patternsOf([tx("A", "B", 100, 0), tx("B", "C", 98, 10), tx("C", "A", 60, 20)]), []);
+    assert.deepEqual(patternsOf([tx("A", "B", 100, 0), tx("B", "A", 100, 60)]), []);
+    assert.deepEqual(patternsOf([tx("A", "B", 4, 0), tx("B", "C", 4, 10), tx("C", "A", 4, 20)]), []);
+    assert.deepEqual(patternsOf([tx("A", "B", 100, 0), tx("B", "C", 98, 10), tx("C", "A", 96, 1_441)]), []);
+    assert.deepEqual(patternsOf([tx("A", "A", 100, 0)]), []);
+  }],
+  ["flow CIRCULAR_WASH: tìm được vòng 6 chặng, vòng 7 chặng nằm ngoài giới hạn", () => {
+    const ring = (n: number) => Array.from({ length: n }, (_, i) => tx(`r${i}`, `r${(i + 1) % n}`, 50, i * 8));
+    assert.deepEqual(patternsOf(ring(6)), ["CIRCULAR_WASH"]);
+    assert.deepEqual(patternsOf(ring(7)), []);
+  }],
+  ["flow 0 báo nhầm: công ty chi lương cho 50 nhân viên ở mọi mức lương", () => {
+    for (const million of [5, 6, 8, 9.99, 15, 30]) {
+      const r = analyzeLedger({ transactions: payroll("CTY", 50, million) });
+      assert.deepEqual([r.findings.length, r.verdict], [0, "ALLOW"], `lương ${million} triệu`);
+    }
+  }],
+  ["flow 0 báo nhầm: công ty nhận vốn hoặc thu tiền khách rồi chi lương ngay", () => {
+    assert.deepEqual(patternsOf([tx("ME", "CTY", 400, 0), ...payroll("CTY", 50, 8, 1)]), []);
+    const sales = Array.from({ length: 6 }, (_, i) => tx(`kh${i}`, "CTY", 70, i));
+    assert.deepEqual(patternsOf([...sales, ...payroll("CTY", 50, 8, 7)]), []);
+  }],
+  ["flow: vài nhân viên trả tiền nhà ngay khi nhận lương không bị đề xuất phong tỏa", () => {
+    const ledger = [...payroll("CTY", 50, 8), tx("e1", "nha1", 7, 3), tx("e2", "nha2", 7, 3), tx("e3", "nha3", 7, 3)];
+    const r = analyzeLedger({ transactions: ledger });
+    assert.ok(!r.findings.some((f) => f.pattern !== "RAPID_PASS_THROUGH"));
+    assert.deepEqual([r.verdict, r.freezeCandidates.length], ["WARN", 0]);
+  }],
+  ["flow: giả dạng chi lương nhưng người nhận đồng loạt gom về một nơi vẫn bị phát hiện", () => {
+    const ledger = [...payroll("GIA", 20, 8), ...Array.from({ length: 20 }, (_, i) => tx(`e${i}`, "BOSS", 7.9, 10 + i * 0.1))];
+    assert.ok(patternsOf(ledger).includes("SMURFING_SPLIT"));
+  }],
+  ["flow 0 báo nhầm: hoàn tiền đầy đủ, trả nợ và chi tiêu thường ngày", () => {
+    assert.deepEqual(patternsOf([tx("KH", "SHOP", 20, 0), tx("SHOP", "KH", 20, 2)]), []);
+    const random = seededRandom(7);
+    const daily = Array.from({ length: 300 }, (_, i) => tx(`u${Math.floor(random() * 80)}`, `v${Math.floor(random() * 80)}`, 0.05 + random() * 2, i * 9));
+    const r = analyzeLedger({ transactions: daily });
+    assert.deepEqual([r.findings.length, r.verdict], [0, "ALLOW"]);
+  }],
+  ["flow: kết quả không phụ thuộc thứ tự giao dịch gửi lên", () => {
+    const ledger = [tx("A", "B", 100, 0), tx("B", "C", 98, 2), tx("C", "A", 96, 4), tx("V", "M", 50, 1), tx("M", "X", 50, 3)];
+    const normalize = (transactions: LedgerTransaction[]) => JSON.stringify(analyzeLedger({ transactions }).findings.map((f) => [f.pattern, f.severity, f.totalVnd]).sort());
+    assert.equal(normalize([...ledger].reverse()), normalize(ledger));
+  }],
+  ["flow: sổ cái dày đặc không làm treo server và báo rõ khi dừng sớm", () => {
+    const random = seededRandom(11);
+    const dense = Array.from({ length: 2_500 }, (_, i) => tx(`n${Math.floor(random() * 25)}`, `n${Math.floor(random() * 25)}`, 8 + random(), i * 0.01));
+    const hubs = [
+      ...Array.from({ length: 1_200 }, (_, i) => tx("V", `h${i % 3}`, 9, i * 0.001)), ...Array.from({ length: 1_200 }, (_, i) => tx(`h${i % 3}`, `z${i}`, 9, 2 + i * 0.001)),
+    ];
+    for (const transactions of [dense, hubs]) {
+      const started = performance.now();
+      const r = analyzeLedger({ transactions });
+      assert.ok(performance.now() - started < 3_000, `${performance.now() - started} ms`);
+      assert.ok(r.findings.length <= 100);
+    }
+    assert.equal(analyzeLedger({ transactions: dense }).searchTruncated, true);
+  }],
+  ["flow: sổ cái sai định dạng bị từ chối", () => {
+    const good = tx("a", "b", 1, 0);
+    const bad: [object, string][] = [
+      [{ id: "" }, "INVALID_LEDGER"], [{ id: "<script>" }, "INVALID_LEDGER"], [{ amountVnd: 0 }, "INVALID_AMOUNT"], [{ amountVnd: 1.5 }, "INVALID_AMOUNT"],
+      [{ amountVnd: "1" }, "INVALID_AMOUNT"], [{ timestampMs: -1 }, "INVALID_TIMESTAMP"], [{ timestampMs: "2026" }, "INVALID_TIMESTAMP"],
+      [{ fromAccount: "abc" }, "UNRECOGNIZED_INDICATOR"], [{ toAccount: null }, "UNRECOGNIZED_INDICATOR"],
+    ];
+    for (const [change, code] of bad) rejects(() => analyzeLedger({ transactions: [{ ...good, ...change }] }), code);
+    rejects(() => analyzeLedger({ transactions: [good, good] }), "INVALID_LEDGER");
+    for (const transactions of [[], null, "x", [null], Array(5_001).fill(good)]) rejects(() => analyzeLedger({ transactions } as never), "INVALID_LEDGER");
+  }],
+
+  // ------------------------------------------------------------------ M4 Phase 6 và HTTP
+  ["dashboard P6: bot 8 ms, dán trong cuộc gọi, gõ tự nhiên ra đúng profile và metrics", () => {
+    const bot = behavioralScoreForDashboard({ interKeyIntervalsMs: [8, 8, 8, 9, 8, 8, 8, 8], pasteDetected: false, activeCallDetected: false });
+    assert.deepEqual([bot.verdict, bot.behavioralProfile], ["BLOCK", "AUTOMATED_RAT_BOT_KEYSTROKES"]);
+    assert.deepEqual(bot.metrics, { sampleCount: 8, meanIntervalMs: 8.1, stdDevMs: 0.3, pasteDetected: false, activeCallDetected: false });
+    const coerced = behavioralScoreForDashboard({ interKeyIntervalsMs: [], pasteDetected: true, activeCallDetected: true });
+    assert.deepEqual([coerced.verdict, coerced.behavioralProfile], ["WARN", "COERCED_VICTIM_PASTE_IN_CALL"]);
+    const human = behavioralScoreForDashboard({ interKeyIntervalsMs: [142, 98, 210, 175, 88, 320, 130, 160], pasteDetected: false, activeCallDetected: true });
+    assert.deepEqual([human.verdict, human.behavioralProfile, human.signals.length], ["ALLOW", "ORGANIC_HUMAN_TYPING", 1]);
+  }],
+  ["dashboard P6: mảng rỗng, giá trị hỏng, phiên gõ rất dài vẫn có kết quả", () => {
+    const run = (interKeyIntervalsMs: unknown) => behavioralScoreForDashboard({ interKeyIntervalsMs: interKeyIntervalsMs as number[], pasteDetected: false, activeCallDetected: false });
+    for (const value of [[], null, "x", [null, "8", -1, 1e9], [8, 8]]) assert.deepEqual([run(value).behavioralProfile, run(value).verdict], ["INSUFFICIENT_DATA", "ALLOW"]);
+    const long = run(Array.from({ length: 5_000 }, (_, i) => (i < 3_000 ? 120 + (i % 7) * 30 : 8)));
+    assert.deepEqual([long.metrics.sampleCount, long.verdict], [2_000, "BLOCK"]);
+  }],
+  ["http: cả 16 route của intel-hub trả 200 với payload hợp lệ, API gốc giữ nguyên định dạng", async () => {
+    const account = "870000000101";
+    const pkg = buildFederationPackage("BANK_HTTP", syntheticAccounts("79", 3), new Date());
+    const sealed = sealBatch({ records: [{ a: 1 }] });
+    const payloads: Record<string, unknown> = {
+      lookup: { value: "0600000101" },
+      report: { value: "http-route.example", category: "PHISHING_TYPOSQUATTING", reporterId: "http" },
+      "evaluate-transfer": { amountVnd: 1_000_000 },
+      "evidence-dossier": { message: { text: "Công an yêu cầu chuyển ngay" } },
+      "behavioral-score": { interKeyIntervalsMs: Array(10).fill(8) },
+      "risk-fusion": { amountVnd: 1_000_000 },
+      "guardian/challenge": { protectedAccount: account, ...riskyTransfer },
+      "guardian/decide": { challengeToken: openChallenge(newAccount(), new Date()).token, decision: "REJECT", pin: PIN },
+      "guardian/register-pin": { protectedAccount: account, currentPin: "135790", newPin: "777888" },
+      "guardian/panic-lock": { protectedAccount: account, pin: "777888" },
+      "federation/publish-filter": pkg,
+      "federation/query-psi": { value: "990000000101", kind: "BANK_ACCOUNT" },
+      "notary/seal-batch": { records: [{ a: 1 }, { b: 2 }] },
+      "notary/verify-proof": { record: { a: 1 }, ...sealed.proofs[0] },
+      "flow/analyze-ledger": { transactions: [tx("A", "B", 100, 0), tx("B", "C", 98, 2), tx("C", "A", 96, 4)] },
+    };
+    assert.equal(INTEL_HUB_ROUTES.length, 16);
+    assert.deepEqual(INTEL_HUB_ROUTES.filter((r) => r.startsWith("POST ")).map((r) => r.slice(5)).sort(), Object.keys(payloads).sort());
+    const data: Record<string, any> = {};
+    for (const [name, body] of Object.entries(payloads)) {
+      const { status, json } = await postHttp(name, body);
+      assert.deepEqual([status, json.success, json.meta.service], [200, true, "anti-scam"], `${name}: ${JSON.stringify(json.error)}`);
+      data[name] = json.data;
+    }
+    assert.equal(data["behavioral-score"].pattern, "AUTOMATION_BOT");
+    assert.equal((data["notary/seal-batch"] as SealBatchResponse).treeSize, 2);
+    assert.equal((data["notary/verify-proof"] as VerifyProofResponse).valid, true);
+    const stats = await fetch(`${process.env.ANTI_SCAM_URL}/api/v1/scam/intel/federation/stats`);
+    const json = (await stats.json()) as ApiEnvelope<ReturnType<typeof federationStats>>;
+    assert.ok(stats.status === 200 && json.data!.banks.filter((b) => b.simulated).length === 3 && json.data!.limitation);
+  }],
+  ["http: sai phương thức trả 405 ở mọi route, mã lỗi mật mã đúng", async () => {
+    for (const route of INTEL_HUB_ROUTES) {
+      const [method, name] = route.split(" ");
+      const envelope = handleIntelHubRoute(method === "GET" ? "POST" : "GET", `/api/v1/scam/intel/${name}`, "{}")!;
+      assert.equal(intelHubHttpStatus(envelope), 405, route);
+    }
+    const pkg = buildFederationPackage("BANK_BAD", syntheticAccounts("78", 3), new Date());
+    assert.equal((await postHttp("federation/publish-filter", { ...pkg, itemCount: 9 })).status, 401);
+    assert.equal((await postHttp("federation/publish-filter", pkg)).status, 200);
+    assert.equal((await postHttp("federation/publish-filter", pkg)).status, 409);
+    assert.equal((await postHttp("notary/verify-proof", {})).status, 400);
+  }],
+  ["fuzz: 4.000 body ngẫu nhiên trên mọi route POST không gây lỗi 500", () => {
+    const random = seededRandom(20_261_212);
+    const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)];
+    const fields = [
+      "value", "kind", "identifier", "category", "reporterId", "amountVnd", "timestamp", "recentTransfers", "session", "recipientAccount", "transfersVnd", "windowMinutes",
+      "message", "victim", "narrative", "receipt", "transfer", "suspectIndicators", "incidentTitle", "incidentSummary", "suspectPhone", "interKeyIntervalsMs", "pasteRatio",
+      "baseline", "pasteDetected", "currentLocation", "previousSession", "behavior", "recipient", "hourOfDay", "prevLat", "prevLng", "currLat", "currLng", "elapsedMinutes",
+      "recentTransferCount15m", "dailyCumulativeVnd", "account", "protectedAccount", "pin", "challengeToken", "challengeId", "decision", "currentPin", "newPin", "bankId", "epoch",
+      "itemToken", "hmacSignature", "bloomBase64", "records", "source", "record", "salt", "auditPath", "merkleRoot", "leafIndex", "treeSize", "transactions", "__proto__", "constructor",
+    ];
+    const scalars = [
+      null, true, false, 0, -1, 1.5, 1e308, Number.MAX_SAFE_INTEGER, 9_900_000, "", " ", "a", "0600000101", "990000000101", "https://x.example/a?b", "http://[::1]", "//", "%00", "\u0000",
+      "2026-12-12T00:00:00Z", "2026-13-45", "999999999999999999999", "\ud800", "𝟘𝟡𝟙𝟚", "BANK_ACCOUNT", "URL", "APPROVE", "a.b", "a.b.c", "135790", "x".repeat(3_000), "0".repeat(64),
+    ];
+    const generate = (depth: number): unknown => {
+      const roll = random();
+      if (depth === 0 || roll < 0.6) return pick(scalars);
+      if (roll < 0.8) return Array.from({ length: Math.floor(random() * 4) }, () => generate(depth - 1));
+      return Object.fromEntries(Array.from({ length: Math.floor(random() * 5) }, () => [pick([...fields, "text", "id", "latitude", "longitude", "meanMs", "stdDevMs", "result"]), generate(depth - 1)]));
+    };
+    const routes = INTEL_HUB_ROUTES.filter((r) => r.startsWith("POST ")).map((r) => r.slice(5));
+    for (let i = 0; i < 4_000; i++) {
+      const name = routes[i % routes.length];
+      const body = JSON.stringify(Object.fromEntries(Array.from({ length: 1 + Math.floor(random() * 8) }, () => [pick(fields), generate(3)])));
+      const res = handleIntelHubRoute("POST", `/api/v1/scam/intel/${name}`, body)!;
+      assert.notEqual(res.error?.code, "INTERNAL_ERROR", `${name} ${body.slice(0, 400)}`);
+      assert.ok(res.success || (res.error!.code && res.error!.message));
+    }
+  }],
+  ["fuzz: JSON hỏng và lồng rất sâu không làm sập tiến trình", () => {
+    for (const body of ["[".repeat(100_000), '{"a":'.repeat(40_000), "\u0000", "{\"a\":1}}", "NaN", `{"records":${"[".repeat(50_000)}${"]".repeat(50_000)}}`]) {
+      for (const name of ["lookup", "notary/seal-batch", "federation/publish-filter", "flow/analyze-ledger"]) {
+        const status = intelHubHttpStatus(handleIntelHubRoute("POST", `/api/v1/scam/intel/${name}`, body)!);
+        assert.ok([400, 413].includes(status), `${name}: ${status}`);
+      }
+    }
+  }],
 ];
 
 const phase4Url = m4Client("phase4-client.ts");
@@ -1116,6 +1792,30 @@ if (existsSync(phase4Url)) {
   }]);
 } else {
   console.log("SKIP  dashboard P4: chưa có apps/web-dashboard/src/phase4-client.ts trên nhánh này");
+}
+
+const phase6Url = m4Client("phase6-client.ts");
+if (existsSync(phase6Url)) {
+  tests.push(["dashboard P6: client thật của M4 nhận dữ liệu sống cho behavioral-score", async () => {
+    await startContractServer();
+    const client = (await import(phase6Url.href)) as {
+      behavioralScoreResilient(body: unknown): Promise<ApiEnvelope<DashboardBehaviorResponse> & { viaLiveService: boolean }>;
+    };
+    const bodies = [
+      { interKeyIntervalsMs: [8, 8, 8, 9, 8, 8, 8, 8], pasteDetected: false, activeCallDetected: false },
+      { interKeyIntervalsMs: [], pasteDetected: true, activeCallDetected: true, fieldName: "recipient_account" },
+      { interKeyIntervalsMs: [Number.NaN, 120], pasteDetected: false, activeCallDetected: false },
+    ];
+    const profiles: string[] = [];
+    for (const body of bodies) {
+      const res = await client.behavioralScoreResilient(body);
+      assert.deepEqual([res.viaLiveService, res.meta.service], [true, "anti-scam"], JSON.stringify(body));
+      profiles.push(res.data!.behavioralProfile);
+    }
+    assert.deepEqual(profiles, ["AUTOMATED_RAT_BOT_KEYSTROKES", "COERCED_VICTIM_PASTE_IN_CALL", "INSUFFICIENT_DATA"]);
+  }]);
+} else {
+  console.log("SKIP  dashboard P6: chưa có apps/web-dashboard/src/phase6-client.ts trên nhánh này");
 }
 
 let failed = 0;

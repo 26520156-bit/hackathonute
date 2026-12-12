@@ -1,11 +1,12 @@
 import { createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
-import { readFileSync, renameSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type AuditChainEntry, appendAuditEntry, canonicalJson, sha256HexSync, verifyAuditChain } from "@hackathon/security-core";
+import { type AuditChainEntry, canonicalJson, sha256HexSync } from "@hackathon/security-core";
 import { writeFileAtomic } from "./atomic-file";
-import { IntelInputError, keyedSeal, lookupIndicator } from "./community-threat-registry";
+import { IntelInputError, lookupIndicator } from "./community-threat-registry";
 import { type RiskFusionRequest, type RiskFusionResponse, assessRiskFusion } from "./risk-fusion-engine";
+import { SealedLog } from "./sealed-log";
 
 /**
  * Người giám hộ đồng thuận cho lệnh chuyển tiền rủi ro cao và khóa khẩn cấp 24 giờ.
@@ -110,21 +111,17 @@ interface PinRecord {
  */
 type PinScope = "DECIDE" | "PANIC";
 
-// shortcut: dành cho một tiến trình, mỗi quyết định ghi lại cả file nhật ký; chuyển sang DB khi chạy nhiều instance.
+// shortcut: trạng thái dành cho một tiến trình, chuyển sang DB khi chạy nhiều instance.
 const pinRecords = new Map<string, PinRecord>();
 const pinFailures = new Map<string, { count: number; lockedUntil: number }>();
 const consumedNonces = new Map<string, number>();
 const panicLocks = new Map<string, number>();
-const auditChain: AuditChainEntry[] = [];
+const auditLog = new SealedLog("GUARDIAN_AUDIT", "guardian");
 
-function audit(eventKind: string, accountHash: string, now: Date, extra: AuditChainEntry["summary"] = {}): string {
-  const entry = appendAuditEntry(auditChain.at(-1) ?? null, eventKind, { accountHash, ...extra }, now.toISOString());
-  auditChain.push(entry);
-  saveState("audit");
-  return entry.hash;
-}
+const audit = (eventKind: string, accountHash: string, now: Date, extra: AuditChainEntry["summary"] = {}) =>
+  auditLog.append(eventKind, { accountHash, ...extra }, now).hash;
 
-export const getGuardianAuditChain = (): readonly AuditChainEntry[] => auditChain;
+export const getGuardianAuditChain = (): readonly AuditChainEntry[] => auditLog.entries;
 
 function resolveAccount(value: string): { hash: string; masked: string } {
   const { indicatorHash, maskedValue } = lookupIndicator({ value, kind: "BANK_ACCOUNT" });
@@ -388,24 +385,20 @@ const DEFAULT_STATE_DIR = fileURLToPath(new URL("../../.cache", import.meta.url)
 const STATE_FILES = {
   locks: "guardian-panic-locks.json",
   pins: "guardian-pins.json",
-  audit: ".local-guardian-audit.json",
 } as const;
+const AUDIT_FILE = ".local-guardian-audit.json";
 type StateKind = keyof typeof STATE_FILES;
 
 let stateDir: string | null = null;
 let pinStoreBroken = false;
-let auditSavePaused = false;
 
 function serializeState(kind: StateKind): string {
   if (kind === "locks") return JSON.stringify([...panicLocks].filter(([, until]) => until > Date.now()));
-  if (kind === "pins") return JSON.stringify([...pinRecords]);
-  const entries = JSON.stringify(auditChain);
-  return `{"seal":"${keyedSeal("GUARDIAN_AUDIT", entries)}","entries":${entries}}`;
+  return JSON.stringify([...pinRecords]);
 }
 
 function saveState(kind: StateKind): boolean {
   if (stateDir === null) return true;
-  if (kind === "audit" && auditSavePaused) return false;
   try {
     writeFileAtomic(join(stateDir, STATE_FILES[kind]), serializeState(kind), true);
     return true;
@@ -450,34 +443,6 @@ function loadPins(): void {
   }
 }
 
-function loadAudit(now: Date): void {
-  let text: string | null = null;
-  let brokenAt: number | null = null;
-  try {
-    text = readState("audit");
-    if (text === null) return;
-    const entries = JSON.parse(text).entries as AuditChainEntry[];
-    const chain = verifyAuditChain(entries);
-    brokenAt = chain.brokenAt;
-    auditChain.push(...entries);
-    // So cả file: bắt được cả việc cắt bớt cuối chuỗi, thêm trường lạ hoặc tính lại chuỗi băm.
-    if (chain.ok && text === serializeState("audit")) return;
-  } catch {
-    // Không phân tích được cũng là dấu hiệu bị sửa.
-  }
-  auditChain.length = 0;
-  const file = join(stateDir!, STATE_FILES.audit);
-  const evidence = `${file}.tampered-${now.getTime()}`;
-  console.error(`[guardian] CẢNH BÁO: nhật ký quyết định đã bị sửa hoặc hỏng (mắt xích ${brokenAt ?? "không xác định"}). Giữ bản gốc tại ${evidence}`);
-  try {
-    renameSync(file, evidence);
-  } catch (err) {
-    auditSavePaused = true;
-    console.error(`[guardian] không tách được file bằng chứng (${(err as NodeJS.ErrnoException).code}), ngừng ghi nhật ký xuống đĩa để không đè mất nó.`);
-  }
-  audit("AUDIT_TAMPER_DETECTED", "SYSTEM", now, { brokenAt: brokenAt ?? -1, fileSha256: sha256HexSync(text ?? "") });
-}
-
 /** Nạp khóa khẩn cấp, PIN và nhật ký đã lưu rồi bật tự động lưu. Chỉ server gọi; gọi lại là vô hại. */
 export function enableGuardianPersistence(dir: string = DEFAULT_STATE_DIR): void {
   if (stateDir !== null) return;
@@ -485,5 +450,5 @@ export function enableGuardianPersistence(dir: string = DEFAULT_STATE_DIR): void
   getSharedPin();
   loadLocks();
   loadPins();
-  loadAudit(new Date());
+  auditLog.enable(join(dir, AUDIT_FILE), new Date());
 }
